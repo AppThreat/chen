@@ -1,0 +1,44 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/dependency/DependencyResolver.scala
+  s_b5affced86454c::t_1f69aece545670 86-88,93-99,106,109-110
+  s_b5affced86454c::t_8a51fda593b72c 4
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/passes/frontend/XConfigFileCreationPassTests.scala
+  s_b5affced86454c::t_33f2553747abd3 1-8,10-73
+  s_b5affced86454c::t_47f16becbf3e63 9
+platform/frontends/jimple2cpg/src/main/scala/io/appthreat/jimple2cpg/util/ProgramHandlingUtil.scala
+  s_b5affced86454c::t_70b00b810a2502 93-99,103-104
+  s_b5affced86454c::t_f232a58feb6223 4
+platform/frontends/c2cpg/src/main/scala/io/appthreat/c2cpg/utils/IncludeAutoDiscovery.scala
+  s_b5affced86454c::t_40c85eff6d733a 5
+  s_b5affced86454c::t_2d861d03be731b 261-263,271
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/XConfigFileCreationPass.scala
+  s_b5affced86454c::t_0e96da249a2c77 36-38
+  s_b5affced86454c::t_2e501e8f914941 4
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/PythonSymlinkWalkTests.scala
+  s_b5affced86454c::t_8853a2db513b24 1-6,8-63
+  s_b5affced86454c::t_9c782ec464ba9e 7
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/PythonArchiveHandler.scala
+  s_b5affced86454c::t_f17c3c2f234f4b 3
+  s_b5affced86454c::t_ab5c22cc9db2f0 197-199,202-205
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/PythonDependencyStubs.scala
+  s_b5affced86454c::t_ab4d2d783a7f49 268
+  s_b5affced86454c::t_00850b35071835 353-358,360-361,369-370
+  s_b5affced86454c::t_811b76746f0f6a 12
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/CpgCacheStore.scala
+  s_b5affced86454c::t_9cdacb45fe9a84 122,148-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c4b53aac8f180e41873da3ee307b12335a830900",
+  "prompts": {},
+  "sessions": {
+    "s_b5affced86454c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cc92d870-c4f3-47c7-b100-4345f46e814a",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
