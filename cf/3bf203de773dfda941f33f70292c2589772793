@@ -1,0 +1,36 @@
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/PythonArchiveHandlerTests.scala
+  s_b5affced86454c::t_6de87ef5e6abb6 373,375
+  s_b5affced86454c::t_157c4dc486515f 225,237,240-241,243,248,250-251,260-282,286-312,314-343,348-372,374,376-406
+  s_b5affced86454c::t_10b7c247decbf3 283-285
+  s_b5affced86454c::t_bc39eb69f744cc 83-86
+  s_b5affced86454c::t_78f71570060ae4 313
+  s_b5affced86454c::t_8b1d2903a88c63 344-347
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/PythonArchiveHandler.scala
+  s_b5affced86454c::t_d5e3c9c653485d 423-424,431-432,440
+  s_b5affced86454c::t_19a59a310f415d 7-13
+  s_b5affced86454c::t_fa3bcfa9741228 449-452,461-464,500-501,505-511,513-519,522,525,540-558,580
+  s_b5affced86454c::t_1b91b89e48b27e 564-565,573
+  s_b5affced86454c::t_86a98a3628606f 561-562
+  s_b5affced86454c::t_06bcba5d7f4ac9 559,563,566-567,569-572,574-579,581-589,592,607-615,617-640
+  s_b5affced86454c::t_f0d7afefb20c75 590-591,593-600,604-606
+  s_b5affced86454c::t_cab091a84b5011 601-603
+  s_b5affced86454c::t_4383288aa872ca 560
+  s_b5affced86454c::t_f2a7f81ea496c5 568
+  s_b5affced86454c::t_efb996209c492f 49-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf3bf203de773dfda941f33f70292c2589772793",
+  "prompts": {},
+  "sessions": {
+    "s_b5affced86454c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cc92d870-c4f3-47c7-b100-4345f46e814a",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
