@@ -1,0 +1,37 @@
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/PythonDependencyStubs.scala
+  s_05adfe6e994e55::t_a9d22d4fe47f76 355-358
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/PythonSymlinkWalkTests.scala
+  s_05adfe6e994e55::t_15df9a48ff3217 28-35,39-61
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/astgen/AstGenRunner.scala
+  s_05adfe6e994e55::t_13c452df8384ea 54-57
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/CpgCacheStore.scala
+  s_05adfe6e994e55::t_ac922430132a66 156-161,164,166
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/SourceFilesTests.scala
+  s_05adfe6e994e55::t_5d8608c3ac62e7 74-75,80,99,122,128,134,147,152
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/passes/frontend/XConfigFileCreationPassTests.scala
+  s_05adfe6e994e55::t_22397d632e59be 34-37,41-48,50,52-59,61,63-64,70-71
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/ExecutableLookupTests.scala
+  s_05adfe6e994e55::t_38179d134b415d 105-106,118-123
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/ExternalCommandTest.scala
+  s_05adfe6e994e55::t_c7919fe4d536e6 13-14
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/codedumper/SourceHighlighter.scala
+  s_05adfe6e994e55::t_9f31e926dab1cc 52
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/CommandLookup.scala
+  s_05adfe6e994e55::t_757df9464dcb05 8-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c352e57bcb812dfd394aecb05df381d0102d32c1",
+  "prompts": {},
+  "sessions": {
+    "s_05adfe6e994e55": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cede5428-4573-4fb7-bae6-6735f3353900",
+        "model": "unknown"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
