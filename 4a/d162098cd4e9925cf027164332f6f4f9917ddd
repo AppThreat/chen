@@ -1,0 +1,61 @@
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/PhpParser.scala
+  s_b5affced86454c::t_ed50e7ecdf6f6f 353-360
+  s_b5affced86454c::t_3bb91d12284801 49-52,62-65
+  s_b5affced86454c::t_af47af938c5635 59,61
+  s_b5affced86454c::t_40a94ea8cca53a 157,159-196
+  s_b5affced86454c::t_ed95c8cc0f10dc 93-106,111,115-116,119-132,134,136,138-139
+  s_b5affced86454c::t_1a2921929c876c 518
+  s_b5affced86454c::t_5cd754eb33da5a 114
+  s_b5affced86454c::t_6ffef483bf83f8 7
+  s_b5affced86454c::t_e417e45c44053c 226
+  s_b5affced86454c::t_cc6122f87a822c 211
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/BatchIngestionWiringTests.scala
+  s_b5affced86454c::t_b70ae58d4363d6 35
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/parser/ProbeGatedIngestionTests.scala
+  s_b5affced86454c::t_b70ae58d4363d6 32
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/ParseFailureReportingTests.scala
+  s_b5affced86454c::t_b70ae58d4363d6 27,33
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/language/dotextension/Shared.scala
+  s_b5affced86454c::t_68cd39a72b64d2 4,26-47
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/ParseFailureReportingTests.scala
+  s_b5affced86454c::t_7a073c705a6d92 34-38
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/Php2Atom.scala
+  s_b5affced86454c::t_2b7ed4d424b881 14,21-30,45
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/astgen/AstGenRunner.scala
+  s_b5affced86454c::t_57577275102d59 7
+  s_b5affced86454c::t_988adcade0994c 54-79
+  s_b5affced86454c::t_a5b13ed192d9bc 158
+  s_b5affced86454c::t_55e17da5826434 12
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/dependency/DependencyResolverTests.scala
+  s_b5affced86454c::t_90555a2274d171 38
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/parser/IgnoredFilesBatchTests.scala
+  s_b5affced86454c::t_b70ae58d4363d6 19
+platform/frontends/edg2atom/src/main/scala/io/appthreat/edg2atom/parser/EdgaRunner.scala
+  s_b5affced86454c::t_bfbb2a2cfef1d5 408-411,413-427
+  s_b5affced86454c::t_fc29c8afc1d1e5 53-57
+  s_b5affced86454c::t_dfb284f9f18af8 381,388-389
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/codedumper/SourceHighlighter.scala
+  s_b5affced86454c::t_ef76f11bc467a1 5,8
+  s_b5affced86454c::t_c2eadd8652d31b 31-32
+  s_b5affced86454c::t_822e95910cbcb9 33-42
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/io/ParseFailureReportingTests.scala
+  s_b5affced86454c::t_b70ae58d4363d6 27
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/CommandLookup.scala
+  s_b5affced86454c::t_643894c7a6f9c5 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ad162098cd4e9925cf027164332f6f4f9917ddd",
+  "prompts": {},
+  "sessions": {
+    "s_b5affced86454c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cc92d870-c4f3-47c7-b100-4345f46e814a",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
