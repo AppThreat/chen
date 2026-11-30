@@ -1,0 +1,23 @@
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/PythonArchiveHandler.scala
+  s_05adfe6e994e55::t_8df37ce150e03b 570
+  s_05adfe6e994e55::t_e7033e9e7d070f 512-513,521-522,544-553,560-561,573-575
+  s_05adfe6e994e55::t_259f602c00f42f 8,44-56,203,466,572,576-580,582-585,588-590,603-612,615-618
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/PythonArchiveHandlerTests.scala
+  s_05adfe6e994e55::t_e8f719407e64ec 281,311,335-340,375,458-497
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cbda9213fb35b1e1e54d9d5ba4f3e55d5f1a97af",
+  "prompts": {},
+  "sessions": {
+    "s_05adfe6e994e55": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cede5428-4573-4fb7-bae6-6735f3353900",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
