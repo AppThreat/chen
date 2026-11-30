@@ -1,0 +1,32 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/ExternalCommand.scala
+  s_b5affced86454c::t_149c2115a33f69 52-53
+  s_b5affced86454c::t_64c7bfa81db278 18-24
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/ExternalCommandTest.scala
+  s_b5affced86454c::t_1a6fb27dc03d70 23
+  s_b5affced86454c::t_a03a7b16a2226e 10,13-14
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/ExecutableLookup.scala
+  s_b5affced86454c::t_395621559d8017 117-129,131-134,139-140,143
+  s_b5affced86454c::t_625bd0e6cdc4f3 20-26
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/ExecutableLookupTests.scala
+  s_b5affced86454c::t_c106c71a436c3f 136,169-189
+  s_b5affced86454c::t_b957fffa0a0433 142-144,153
+  s_b5affced86454c::t_650b65597a9918 105-108,115,117,128-129,131-132,135
+  s_b5affced86454c::t_97e8523f6fbd79 104,109-114,116,118,126-127,130,133-134
+  s_b5affced86454c::t_1f707611d7776e 190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35525bc0ef8bf083c33d4e0ecb7befcb1dc67904",
+  "prompts": {},
+  "sessions": {
+    "s_b5affced86454c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cc92d870-c4f3-47c7-b100-4345f46e814a",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
