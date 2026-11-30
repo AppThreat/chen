@@ -59,7 +59,7 @@ object SourceFiles:
     def files(): Array[File] = seenFiles.map(File(_)).toArray
 
     override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
-        if !staysWithinInput(dir, realRoot) then FileVisitResult.SKIP_SUBTREE
+        if !isInside(dir, alwaysResolve = true) then FileVisitResult.SKIP_SUBTREE
         else if filterFile(
             dir.toString,
             inputPath,
@@ -74,7 +74,7 @@ object SourceFiles:
 
     override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
       if
-        staysWithinInput(file, realRoot) &&
+        isInside(file, alwaysResolve = Files.isSymbolicLink(file)) &&
         hasSourceFileExtension(file, sourceFileExtensions) &&
         filterFile(
           file.toString,
@@ -98,46 +98,39 @@ object SourceFiles:
 
     def skippedLinkCount: Int = skippedLinks
 
-    /** One per-directory decision whether this entry may be walked or read: a non-link path in an
-      * already-accepted directory is inside, and a link is followed only while its real path stays
-      * under the real path of the input root. A link out of the input would bring foreign code into
-      * the analysis under a path that looks internal, so it is skipped and counted. Windows
-      * junctions are covered by the same check: their real path differs from their textual path.
+    /** Whether `path` may be walked or read. A directory is always checked by its real path (once
+      * per directory, which also catches a Windows junction, whose real path differs from its
+      * spelling); a file only when it is a link itself, since a plain file in an accepted directory
+      * is inside. A link out of the input, or one that leads nowhere, is skipped and counted: it
+      * would bring foreign code into the analysis under a path that looks internal.
       */
-    private def staysWithinInput(path: Path, realRoot: Path): Boolean =
-      if !Files.isSymbolicLink(path) && isDirectoryPathUnderRoot(path, realRoot) then true
-      else
-        Try(realPathOf(path)) match
-          case scala.util.Success(real) if real.startsWith(realRoot) => true
-          case _ =>
-              skippedLinks += 1
-              logger.debug(s"Ignoring '$path' (link out of the input directory)")
-              false
-    end staysWithinInput
-
-    /** Cheap containment pre-check that avoids `toRealPath` for the common case: a path whose
-      * normalised textual form is not even under the root can never be inside. A directory whose
-      * textual form IS under the root still gets its real path checked by the caller.
-      */
-    private def isDirectoryPathUnderRoot(path: Path, realRoot: Path): Boolean =
-        path.toAbsolutePath.normalize.startsWith(realRoot)
+    private def isInside(path: Path, alwaysResolve: Boolean): Boolean =
+        if !alwaysResolve then true
+        else if realPathWithin(path, realRoot) then true
+        else
+          skippedLinks += 1
+          logger.debug(s"Ignoring '$path' (link out of the input directory, or dangling)")
+          false
   end FailsafeFileVisitor
 
-  /** The real path of a path, falling back to the path itself when it cannot be resolved (a
-    * dangling link, or a root that vanished mid-run).
+  /** The real path of a path, falling back to the path itself when it cannot be resolved. Used for
+    * the input root only, which may legitimately vanish or be unreadable in tests.
     */
   private def realPathOf(path: Path): Path =
-      Try(path.toRealPath()).getOrElse(path)
+      Try(path.toRealPath()).getOrElse(path.toAbsolutePath.normalize)
 
-  /** True when `path` may be read or walked as part of an analysis rooted at `inputPath`: a link
-    * is followed only when its real path stays under the real path of the input root. Shared by
-    * the file walk and the other passes that enumerate the analysed input.
+  /** Whether the real path of `path` lies under `realRoot`. A path that cannot be resolved (a
+    * dangling link, an unreadable component) is not inside.
+    */
+  private def realPathWithin(path: Path, realRoot: Path): Boolean =
+      Try(path.toRealPath()).toOption.exists(_.startsWith(realRoot))
+
+  /** True when `path` may be read or walked as part of an analysis rooted at `inputPath`: its real
+    * path stays under the real path of the input root. A link out of the input, or a dangling one,
+    * is not. Shared by the file walk and the other passes that enumerate the analysed input.
     */
   def staysWithinInput(path: Path, inputPath: Path): Boolean =
-    val realRoot = realPathOf(inputPath)
-    Try(realPathOf(path)) match
-      case scala.util.Success(real) => real.startsWith(realRoot)
-      case scala.util.Failure(_)    => false
+      realPathWithin(path, realPathOf(inputPath))
 
   private def isIgnoredByFileList(filePath: String, ignoredFiles: Seq[String]): Boolean =
     val filePathFile = File(filePath)
@@ -312,7 +305,7 @@ object SourceFiles:
       // One summary per run at the level the walk uses for similar skips (a cyclic link is
       // warned about there); the per-link detail is at debug.
       logger.warn(
-        s"Ignored ${visitor.skippedLinkCount} link(s) pointing outside the input directory"
+        s"Ignored ${visitor.skippedLinkCount} link(s) pointing outside the input directory or nowhere"
       )
     val matchingFiles = visitor.files().map(_.pathAsString)
     matchingFiles.toList.sorted
