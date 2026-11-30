@@ -1,0 +1,19 @@
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/passes/frontend/CpgCacheStoreTests.scala
+  s_b5affced86454c::t_b204cd45ef7cc7 221,224-225,227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b2b413cb18b847d6376f5a4c343666069bcb103b",
+  "prompts": {},
+  "sessions": {
+    "s_b5affced86454c": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cc92d870-c4f3-47c7-b100-4345f46e814a",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
