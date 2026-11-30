@@ -50,7 +50,11 @@ final class EdgaRunner(config: Config, sources: ProjectSources):
   def macroFilePaths: Set[String] =
       macroFiles.values().asScala.map(p => AstCreator.realPath(p).toString).toSet
 
-  val executable: Option[String] = EdgaRunner.locate()
+  /** The exporter to run: named by system property, environment or the absolute `PATH` directories
+    * outside the scanned project, never by a bare name looked up in the working directory.
+    */
+  val executable: Option[String] =
+      EdgaRunner.locate(Seq(Paths.get(config.inputPath)))
 
   /** What identifies the edga build: its version, the EDG commit and its configuration. An AST
     * built by another build is not reused.
@@ -374,14 +378,15 @@ object EdgaRunner:
           "__edga_va_start(ap, last, ...)=__builtin_va_start(ap, last)"
         )
 
-  def locate(): Option[String] =
+  def locate(excluded: Seq[Path] = Nil): Option[String] =
       sys.props.get("edga.path").orElse(sys.env.get("EDGA_PATH")).filter(p =>
           new File(p).canExecute
       )
           .orElse(
             EdgaRunner.locateInPath(
               EdgaRunner.pathEnvironment(),
-              EdgaRunner.binaryName(EdgaRunner.onWindows)
+              EdgaRunner.binaryName(EdgaRunner.onWindows),
+              excluded
             )
           )
 
@@ -400,12 +405,26 @@ object EdgaRunner:
           .getOrElse("")
 
   /** The first directory on `path` (the PATH environment variable) holding the binary as a file
-    * that runs. On Windows every file can run, and `canExecute` says yes for any of them, so only a
-    * regular file named like the binary qualifies.
+    * that runs, outside `excluded`. Only absolute directories are searched: a relative entry
+    * depends on the working directory, which can be the project being scanned, and is skipped.
+    * On Windows every file can run, and `canExecute` says yes for any of them, so only a regular
+    * file named like the binary qualifies.
     */
-  def locateInPath(path: String, name: String): Option[String] =
-      path.split(File.pathSeparator).toSeq.filter(_.nonEmpty).map(d => new File(d, name))
-          .find(f => f.isFile && f.canExecute).map(_.getAbsolutePath)
+  def locateInPath(path: String, name: String, excluded: Seq[Path] = Nil): Option[String] =
+      path.split(File.pathSeparator).toSeq.filter(_.nonEmpty).flatMap { d =>
+          Option(Paths.get(d)).filter(_.isAbsolute)
+      }.map(d => new File(d.toFile, name))
+          .find(f => f.isFile && f.canExecute)
+          .map(_.getAbsolutePath)
+          .filter(found =>
+              val foundPath = Paths.get(found)
+              val realFound = Try(foundPath.toRealPath()).getOrElse(foundPath)
+              excluded.forall { root =>
+                  val rootPath = root.toAbsolutePath.normalize
+                  val realRoot = Try(rootPath.toRealPath()).getOrElse(rootPath)
+                  !foundPath.startsWith(rootPath) && !realFound.startsWith(realRoot)
+              }
+          )
 
   /** The compiler the CDT frontend asks for its macros when no compilation database names one. */
   def hostIdentity(config: Config, language: SourceLanguage): Option[CompilerIdentity] =

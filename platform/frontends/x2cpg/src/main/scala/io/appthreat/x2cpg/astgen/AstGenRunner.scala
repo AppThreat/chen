@@ -4,11 +4,12 @@ import better.files.File
 import com.typesafe.config.ConfigFactory
 import io.appthreat.x2cpg.utils.Environment.ArchitectureType.ArchitectureType
 import io.appthreat.x2cpg.utils.Environment.OperatingSystemType.OperatingSystemType
-import io.appthreat.x2cpg.utils.{Environment, ExternalCommand}
+import io.appthreat.x2cpg.utils.{Environment, ExecutableLookup, ExternalCommand}
 import io.appthreat.x2cpg.{SourceFiles, X2CpgConfig}
 import versionsort.VersionHelper
 
 import java.net.URL
+import java.nio.file.Path
 import java.nio.file.Paths
 import scala.util.{Failure, Success, Try}
 
@@ -50,22 +51,32 @@ object AstGenRunner:
           .resolve("astgen")
           .toString
 
-  def hasCompatibleAstGenVersion(compatibleVersion: String)(implicit
-    metaData: AstGenProgramMetaData
-  ): Boolean =
-      ExternalCommand.runWithResult(Seq(metaData.name, "-version"), ".").successOption.map(
-        _.mkString.strip()
-      ) match
-        case Some(installedVersion)
-            if installedVersion != "unknown" &&
-                Try(VersionHelper.compare(installedVersion, compatibleVersion)).toOption.getOrElse(
-                  -1
-                ) >= 0 =>
-            true
-        case Some(installedVersion) =>
-            false
-        case _ =>
-            false
+  /** Whether the generator found under its bare name on the `PATH` (outside `excluded`) is at
+    * least `compatibleVersion`. The bare name is resolved with [[ExecutableLookup]] first: it is
+    * never handed to the operating system, which on Windows would find a program of that name in
+    * the working directory (the scanned project) before the `PATH` directories.
+    */
+  def hasCompatibleAstGenVersion(
+    compatibleVersion: String,
+    excluded: Seq[Path] = Nil
+  )(implicit metaData: AstGenProgramMetaData): Boolean =
+      ExecutableLookup.command(metaData.name, Seq("-version"), excluded) match
+        case Right(commandLine) =>
+            ExternalCommand.runWithResult(commandLine, ".").successOption.map(
+              _.mkString.strip()
+            ) match
+              case Some(installedVersion)
+                  if installedVersion != "unknown" &&
+                      Try(VersionHelper.compare(installedVersion, compatibleVersion)).toOption
+                          .getOrElse(
+                            -1
+                          ) >= 0 =>
+                  true
+              case Some(installedVersion) =>
+                  false
+              case _ =>
+                  false
+        case Left(_) => false
 end AstGenRunner
 
 trait AstGenRunnerBase(config: X2CpgConfig[?] & AstGenConfig[?]):
@@ -144,7 +155,7 @@ trait AstGenRunnerBase(config: X2CpgConfig[?] & AstGenConfig[?]):
   protected def astGenCommand(implicit metaData: AstGenProgramMetaData): String =
     val conf          = ConfigFactory.load
     val astGenVersion = conf.getString(s"${metaData.configPrefix}.${metaData.name}_version")
-    if hasCompatibleAstGenVersion(astGenVersion) then
+    if hasCompatibleAstGenVersion(astGenVersion, excluded = Seq(Paths.get(config.inputPath))) then
       metaData.name
     else
       s"$executableDir/$executableName"

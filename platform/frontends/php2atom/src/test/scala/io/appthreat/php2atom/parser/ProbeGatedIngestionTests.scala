@@ -29,7 +29,7 @@ class ProbeGatedIngestionTests extends AnyWordSpec with Matchers with BeforeAndA
 
   /** True only when a real `php` interpreter is available to run the stub scripts. */
   private val phpAvailable: Boolean =
-      Try(ExternalCommand.run("php --version", ".", true)) match
+      Try(ExternalCommand.runProgram("php", Seq("--version"), ".")) match
         case Success(Success(_)) => true
         case _                   => false
 

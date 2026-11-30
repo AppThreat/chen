@@ -31,7 +31,11 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
       ((probe / "src").createDirectoryIfNotExists() / "a.rb").writeText("x = 1\n")
       val out = probe / "out"
       io.appthreat.x2cpg.utils.ExternalCommand
-          .run(s"rbastgen -i ${probe / "src"} -o $out", probe.toString, true)
+          .runProgram(
+            "rbastgen",
+            Seq("-i", (probe / "src").pathAsString, "-o", out.pathAsString),
+            probe.toString
+          )
           .isSuccess && out.exists && out.list.exists(_.name.endsWith(".json"))
     finally probe.delete(swallowIOExceptions = true)
 
