@@ -119,6 +119,7 @@ object CpgCacheStore:
     // one flag per directory entered: whether it is itself a metadata-only directory
     val enteredMetadataOnly = scala.collection.mutable.ArrayDeque.empty[Boolean]
     var metadataDepth       = 0
+    val realRoot            = Try(root.toRealPath()).getOrElse(root)
 
     // Without FOLLOW_LINKS a symbolic link is reported as a file and never descended into
     Files.walkFileTree(
@@ -144,9 +145,16 @@ object CpgCacheStore:
           else if metadataDepth > 0 || metadataOnlyPath(asSpelled) then
             val mode = if attrs.isSymbolicLink then Mode.Metadata else Mode.Stats(statsOf(attrs))
             entries += Entry(relPath.toString, file, mode)
-          else if attrs.isSymbolicLink && !Files.isRegularFile(file) then
-            // a link to a directory (not followed), or one that leads nowhere
-            entries += Entry(relPath.toString, file, Mode.Metadata)
+          else if attrs.isSymbolicLink then
+            // A link to a directory (not followed), or one that leads nowhere, stays metadata.
+            // A link to a file is fingerprinted as content only while its real path stays under
+            // the real root: reading through one that leaves the input would hash foreign
+            // bytes into the cache key under an in-project name.
+            val insideFileLink =
+                Files.isRegularFile(file) &&
+                    Try(file.toRealPath()).toOption.getOrElse(file).startsWith(realRoot)
+            entries += Entry(relPath.toString, file, if insideFileLink then Mode.Content
+            else Mode.Metadata)
           else if attrs.isRegularFile || Files.isRegularFile(file) then
             entries += Entry(relPath.toString, file, Mode.Content)
           FileVisitResult.CONTINUE

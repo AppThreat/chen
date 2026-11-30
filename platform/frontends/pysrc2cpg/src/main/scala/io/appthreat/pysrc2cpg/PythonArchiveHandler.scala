@@ -1,5 +1,6 @@
 package io.appthreat.pysrc2cpg
 
+import io.appthreat.x2cpg.SourceFiles
 import org.slf4j.LoggerFactory
 
 import java.io.{BufferedInputStream, InputStream}
@@ -193,9 +194,15 @@ object PythonArchiveHandler:
     refuseUnsupportedInput(input)
     val budget = Budget(0, 0, maxTotalUncompressedBytes, maxEntries)
     val out    = Seq.newBuilder[ExtractedArchive]
+    // The same link rule the source walk applies: a top-level archive reached through a link
+    // out of the input is not unpacked, while a link that stays inside (or the input path
+    // itself being a link) keeps working.
     val archives =
         if isArchive(input) then Seq(input)
-        else if Files.isDirectory(input) then listDirSorted(input).filter(isArchive)
+        else if Files.isDirectory(input) then
+          listDirSorted(input)
+              .filter(isArchive)
+              .filter(archive => SourceFiles.staysWithinInput(archive, input))
         else Seq.empty
     unpackAll(archives, tempRoot, depth = 0, budget, maxDepth, out, AtomicInteger(0))
     out.result()

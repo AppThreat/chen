@@ -1,6 +1,7 @@
 package io.appthreat.jimple2cpg.util
 
 import better.files.*
+import io.appthreat.x2cpg.SourceFiles
 import io.appthreat.x2cpg.parse.ParseReporter
 import org.objectweb.asm.ClassReader.SKIP_CODE
 import org.objectweb.asm.{ClassReader, ClassVisitor, Opcodes}
@@ -89,9 +90,18 @@ object ProgramHandlingUtil:
 
     def shouldExtract(e: Entry) =
         !e.isZipSlip && e.maybeRegularFile() && (isArchive(e) || isClass(e))
+
+    // A link out of the input is not followed: a directory link would bring foreign class
+    // files in under in-project names, a file link would be read as a project class. Entries
+    // under chen's own extraction temp directory are exempt - that tree is chen's, not the
+    // input's, and the rule applies to walks over the analysed input.
+    def outsideViaLink(f: File): Boolean =
+        f.path.startsWith(src.path) && !SourceFiles.staysWithinInput(f.path, src.path)
     unfoldArchives(
       src,
       {
+          case f if outsideViaLink(f) =>
+              Right(List.empty)
           case f if isClass(Entry(f)) =>
               Left(ClassFile(f, rootArchivePath))
           case f if f.isDirectory() =>

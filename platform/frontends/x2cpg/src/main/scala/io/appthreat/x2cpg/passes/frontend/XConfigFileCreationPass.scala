@@ -1,6 +1,7 @@
 package io.appthreat.x2cpg.passes.frontend
 
 import better.files.File
+import io.appthreat.x2cpg.SourceFiles
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.nodes.NewConfigFile
 import io.shiftleft.passes.ConcurrentWriterCpgPass
@@ -32,6 +33,9 @@ abstract class XConfigFileCreationPass(cpg: Cpg) extends ConcurrentWriterCpgPass
           case Success(file) if file.isDirectory =>
               file.listRecursively
                   .filter(isConfigFile)
+                  // A config file reached through a link out of the input would put foreign
+                  // content (credentials, keys) into a CONFIG_FILE node under an in-project name.
+                  .filter(file => SourceFiles.staysWithinInput(file.path, File(rootDir).path))
                   .toArray
 
           case Success(file) if isConfigFile(file) =>
