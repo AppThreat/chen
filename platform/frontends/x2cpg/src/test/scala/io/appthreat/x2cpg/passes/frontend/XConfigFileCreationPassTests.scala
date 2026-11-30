@@ -66,7 +66,11 @@ class XConfigFileCreationPassTests extends AnyWordSpec with Matchers:
             (repo / "lib" / "app.toml").write("[app]\nkey = \"inside\"\n")
             symlink((repo / "settings.toml").path, (repo / "lib" / "app.toml").path)
             val cpg = cpgFor(repo)
-            cpg.configFile.name.l.sorted shouldBe List("lib/app.toml", "settings.toml")
+            // names are relative paths with the platform's separator, as the pass writes them
+            cpg.configFile.name.l.sorted shouldBe List(
+              Seq("lib", "app.toml").mkString(java.io.File.separator),
+              "settings.toml"
+            )
           }
       }
   }
