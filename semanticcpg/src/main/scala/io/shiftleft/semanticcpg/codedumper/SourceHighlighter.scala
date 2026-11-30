@@ -49,5 +49,6 @@ object SourceHighlighter:
           Some(source.code)
     finally
       tmpSrcFile.delete()
+    end try
   end highlight
 end SourceHighlighter

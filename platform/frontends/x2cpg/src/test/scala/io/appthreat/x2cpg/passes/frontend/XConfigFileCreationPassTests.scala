@@ -31,43 +31,43 @@ class XConfigFileCreationPassTests extends AnyWordSpec with Matchers:
         protected val configFileFilters: List[File => Boolean] = List(extensionFilter(".toml"))
 
   private def cpgFor(root: File): Cpg =
-      val cpg = new Cpg()
-      new MetaDataPass(cpg, "PYTHON", root.pathAsString).createAndApply()
-      tomlPass(cpg).createAndApply()
-      cpg
+    val cpg = new Cpg()
+    new MetaDataPass(cpg, "PYTHON", root.pathAsString).createAndApply()
+    tomlPass(cpg).createAndApply()
+    cpg
 
   "XConfigFileCreationPass" should {
 
-    "read a config file inside the input into a CONFIG_FILE node" in {
-        File.usingTemporaryDirectory("chen-config-") { outside =>
-          File.usingTemporaryDirectory("chen-config-repo-") { repo =>
-              (repo / "settings.toml").write("[app]\nkey = \"in-project\"\n")
-              val cpg = cpgFor(repo)
-              cpg.configFile.name.l shouldBe List("settings.toml")
-              cpg.configFile.content.l shouldBe List("[app]\nkey = \"in-project\"\n")
+      "read a config file inside the input into a CONFIG_FILE node" in {
+          File.usingTemporaryDirectory("chen-config-") { outside =>
+              File.usingTemporaryDirectory("chen-config-repo-") { repo =>
+                (repo / "settings.toml").write("[app]\nkey = \"in-project\"\n")
+                val cpg = cpgFor(repo)
+                cpg.configFile.name.l shouldBe List("settings.toml")
+                cpg.configFile.content.l shouldBe List("[app]\nkey = \"in-project\"\n")
+              }
           }
-        }
-    }
+      }
 
-    "not read a config file reached through a link out of the input" in {
-        File.usingTemporaryDirectory("chen-config-") { outside =>
-          File.usingTemporaryDirectory("chen-config-repo-") { repo =>
-              (outside / "secret.toml").write("[secret]\ntoken = \"outside\"\n")
-              symlink((repo / "settings.toml").path, (outside / "secret.toml").path)
-              val cpg = cpgFor(repo)
-              cpg.configFile.l shouldBe empty
+      "not read a config file reached through a link out of the input" in {
+          File.usingTemporaryDirectory("chen-config-") { outside =>
+              File.usingTemporaryDirectory("chen-config-repo-") { repo =>
+                (outside / "secret.toml").write("[secret]\ntoken = \"outside\"\n")
+                symlink((repo / "settings.toml").path, (outside / "secret.toml").path)
+                val cpg = cpgFor(repo)
+                cpg.configFile.l shouldBe empty
+              }
           }
-        }
-    }
+      }
 
-    "still read a config file whose link stays inside the input" in {
-        File.usingTemporaryDirectory("chen-config-repo-") { repo =>
+      "still read a config file whose link stays inside the input" in {
+          File.usingTemporaryDirectory("chen-config-repo-") { repo =>
             (repo / "lib").createDirectory()
             (repo / "lib" / "app.toml").write("[app]\nkey = \"inside\"\n")
             symlink((repo / "settings.toml").path, (repo / "lib" / "app.toml").path)
             val cpg = cpgFor(repo)
             cpg.configFile.name.l.sorted shouldBe List("lib/app.toml", "settings.toml")
-        }
-    }
+          }
+      }
   }
 end XConfigFileCreationPassTests

@@ -102,8 +102,8 @@ class ExecutableLookupTests extends AnyWordSpec with Matchers:
       }
 
       "be started through the absolute cmd.exe by its absolute path only when it is a batch file" in {
-          val dir     = Paths.get("").toAbsolutePath
-          val env     = Map("SystemRoot" -> "C:\\Windows")
+          val dir = Paths.get("").toAbsolutePath
+          val env = Map("SystemRoot" -> "C:\\Windows")
           // built the same way windowsCmdPath resolves it, so the spelling holds on both platforms
           val cmdPath = Paths.get("C:\\Windows").resolve("System32").resolve("cmd.exe").toString
           ExecutableLookup.commandLine(
@@ -115,7 +115,12 @@ class ExecutableLookupTests extends AnyWordSpec with Matchers:
               Seq(cmdPath, "/d", "/c", "call", dir.resolve("mvn.cmd").toString, "-B")
           ExecutableLookup.commandLine(dir.resolve("gradle.BAT"), Nil, windows = true, env) shouldBe
               Seq(cmdPath, "/d", "/c", "call", dir.resolve("gradle.BAT").toString)
-          ExecutableLookup.commandLine(dir.resolve("gcc.exe"), Seq("-v"), windows = true, env) shouldBe
+          ExecutableLookup.commandLine(
+            dir.resolve("gcc.exe"),
+            Seq("-v"),
+            windows = true,
+            env
+          ) shouldBe
               Seq(dir.resolve("gcc.exe").toString, "-v")
           ExecutableLookup.commandLine(dir.resolve("mvn.cmd"), Nil, windows = false) shouldBe
               Seq(dir.resolve("mvn.cmd").toString)

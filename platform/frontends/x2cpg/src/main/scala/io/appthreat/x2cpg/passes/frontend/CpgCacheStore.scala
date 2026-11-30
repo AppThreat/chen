@@ -153,11 +153,17 @@ object CpgCacheStore:
             val insideFileLink =
                 Files.isRegularFile(file) &&
                     Try(file.toRealPath()).toOption.getOrElse(file).startsWith(realRoot)
-            entries += Entry(relPath.toString, file, if insideFileLink then Mode.Content
-            else Mode.Metadata)
+            entries += Entry(
+              relPath.toString,
+              file,
+              if insideFileLink then Mode.Content
+              else Mode.Metadata
+            )
           else if attrs.isRegularFile || Files.isRegularFile(file) then
             entries += Entry(relPath.toString, file, Mode.Content)
+          end if
           FileVisitResult.CONTINUE
+        end visitFile
 
         override def visitFileFailed(file: Path, e: IOException): FileVisitResult =
           logger.warn(s"Could not read $file for CPG fingerprint: ${e.getMessage}")

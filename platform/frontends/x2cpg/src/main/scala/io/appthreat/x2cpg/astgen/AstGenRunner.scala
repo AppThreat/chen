@@ -51,10 +51,10 @@ object AstGenRunner:
           .resolve("astgen")
           .toString
 
-  /** Whether the generator found under its bare name on the `PATH` (outside `excluded`) is at
-    * least `compatibleVersion`. The bare name is resolved with [[ExecutableLookup]] first: it is
-    * never handed to the operating system, which on Windows would find a program of that name in
-    * the working directory (the scanned project) before the `PATH` directories.
+  /** Whether the generator found under its bare name on the `PATH` (outside `excluded`) is at least
+    * `compatibleVersion`. The bare name is resolved with [[ExecutableLookup]] first: it is never
+    * handed to the operating system, which on Windows would find a program of that name in the
+    * working directory (the scanned project) before the `PATH` directories.
     */
   def hasCompatibleAstGenVersion(
     compatibleVersion: String,

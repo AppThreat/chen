@@ -5,11 +5,11 @@ import scala.util.Try
 
 /** Finds a host tool by name before it is started, so the operating system never searches for it.
   *
-  * semanticcpg sits below x2cpg, which carries the full [[io.appthreat.x2cpg.utils.ExecutableLookup]]
-  * with the same rule; this is the small subset the REPL helpers here need. The tool is looked up
-  * in the absolute directories of the `PATH` only: a relative entry (or an empty one, which POSIX
-  * reads as the working directory) depends on where the process was started, which can be the
-  * project being scanned, and is skipped.
+  * semanticcpg sits below x2cpg, which carries the full
+  * [[io.appthreat.x2cpg.utils.ExecutableLookup]] with the same rule; this is the small subset the
+  * REPL helpers here need. The tool is looked up in the absolute directories of the `PATH` only: a
+  * relative entry (or an empty one, which POSIX reads as the working directory) depends on where
+  * the process was started, which can be the project being scanned, and is skipped.
   */
 object CommandLookup:
 
@@ -28,4 +28,3 @@ object CommandLookup:
           .map(_.normalize.resolve(name))
           .find(p => Files.isRegularFile(p) && Files.isExecutable(p))
           .map(_.toString)
-end CommandLookup

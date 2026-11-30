@@ -352,10 +352,10 @@ object PythonDependencyStubs:
     * also the only spelling that exists. `__pycache__`, `*.dist-info` and `*.egg-info` are skipped.
     *
     * An origin inside the analysed input (the project's venv or `__pypackages__`) is walked under
-    * the same link rule as the input: a link out of it would parse foreign code under an
-    * in-project module name. An origin outside the input by design (a conda or system
-    * site-packages) is left alone; its trees legitimately carry links into their own distribution
-    * cache, and dropping them would lose real modules.
+    * the same link rule as the input: a link out of it would parse foreign code under an in-project
+    * module name. An origin outside the input by design (a conda or system site-packages) is left
+    * alone; its trees legitimately carry links into their own distribution cache, and dropping them
+    * would lose real modules.
     */
   private def collectOriginFiles(origin: Origin, inputPath: Path): Seq[ResolvedFile] =
     val originInsideInput = SourceFiles.staysWithinInput(origin.root, inputPath)

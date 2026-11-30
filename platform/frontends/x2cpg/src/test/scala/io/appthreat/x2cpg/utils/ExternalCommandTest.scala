@@ -10,8 +10,8 @@ class ExternalCommandTest extends AnyWordSpec with Matchers:
   "ExternalCommand.runProgram" should {
       "be able to run `date` successfully" taggedAs IgnoreInWindows in {
           File.usingTemporaryDirectory("sample") { sourceDir =>
-            (ExternalCommand.runProgram("date", Seq.empty, sourceDir.pathAsString) should be)
-                .a(Symbol("success"))
+              (ExternalCommand.runProgram("date", Seq.empty, sourceDir.pathAsString) should be)
+                  .a(Symbol("success"))
           }
       }
   }
