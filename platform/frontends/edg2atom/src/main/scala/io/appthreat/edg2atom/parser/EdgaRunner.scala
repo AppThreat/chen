@@ -14,6 +14,7 @@ import io.appthreat.c2cpg.parser.{
 }
 import io.appthreat.c2cpg.utils.IncludeAutoDiscovery
 import io.appthreat.x2cpg.parse.{ParseReporter, ParseUnitRecord, UnitSettingsReporter}
+import io.appthreat.x2cpg.utils.ExecutableLookup
 import org.slf4j.LoggerFactory
 
 import java.io.File
@@ -406,25 +407,15 @@ object EdgaRunner:
 
   /** The first directory on `path` (the PATH environment variable) holding the binary as a file
     * that runs, outside `excluded`. Only absolute directories are searched: a relative entry
-    * depends on the working directory, which can be the project being scanned, and is skipped.
-    * On Windows every file can run, and `canExecute` says yes for any of them, so only a regular
-    * file named like the binary qualifies.
+    * depends on the working directory, which can be the project being scanned, and is skipped. On
+    * Windows every file can run, and `canExecute` says yes for any of them, so only a regular file
+    * named like the binary qualifies.
     */
   def locateInPath(path: String, name: String, excluded: Seq[Path] = Nil): Option[String] =
-      path.split(File.pathSeparator).toSeq.filter(_.nonEmpty).flatMap { d =>
-          Option(Paths.get(d)).filter(_.isAbsolute)
-      }.map(d => new File(d.toFile, name))
-          .find(f => f.isFile && f.canExecute)
+      ExecutableLookup.absolutePathDirectories(path).iterator
+          .map(d => d.resolve(name).toFile)
+          .find(f => f.isFile && f.canExecute && ExecutableLookup.isOutside(f.toPath, excluded))
           .map(_.getAbsolutePath)
-          .filter(found =>
-              val foundPath = Paths.get(found)
-              val realFound = Try(foundPath.toRealPath()).getOrElse(foundPath)
-              excluded.forall { root =>
-                  val rootPath = root.toAbsolutePath.normalize
-                  val realRoot = Try(rootPath.toRealPath()).getOrElse(rootPath)
-                  !foundPath.startsWith(rootPath) && !realFound.startsWith(realRoot)
-              }
-          )
 
   /** The compiler the CDT frontend asks for its macros when no compilation database names one. */
   def hostIdentity(config: Config, language: SourceLanguage): Option[CompilerIdentity] =

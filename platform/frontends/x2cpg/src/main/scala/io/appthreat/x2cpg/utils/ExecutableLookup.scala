@@ -52,7 +52,7 @@ object ExecutableLookup:
 
   /** Whether `candidate` is outside every directory of `excluded`, by its path and its real path.
     */
-  private def isOutside(candidate: Path, excluded: Seq[Path]): Boolean =
+  def isOutside(candidate: Path, excluded: Seq[Path]): Boolean =
     val outside = excluded.map(_.toAbsolutePath.normalize)
     val real    = Try(candidate.toRealPath()).toOption
     real.isDefined && !outside.exists(candidate.startsWith) &&
@@ -114,11 +114,11 @@ object ExecutableLookup:
       case Some(exe) => Right(commandLine(exe, args, windows))
   end command
 
-  /** The absolute path of the Windows command interpreter, `<SystemRoot>\System32\cmd.exe`. A
-    * batch file is started through this absolute path rather than the bare `cmd`, because the
-    * interpreter itself is looked up in the working directory of this process (often the scanned
-    * project) before `PATH`. `SystemRoot` is used only when it names an absolute existing
-    * directory; otherwise the default installation directory applies.
+  /** The absolute path of the Windows command interpreter, `<SystemRoot>\System32\cmd.exe`. A batch
+    * file is started through this absolute path rather than the bare `cmd`, because the interpreter
+    * itself is looked up in the working directory of this process (often the scanned project)
+    * before `PATH`. `SystemRoot` is used only when it names an absolute existing directory;
+    * otherwise the default installation directory applies.
     */
   def windowsCmdPath(env: Map[String, String] = sys.env): Path =
     val root = env.get("SystemRoot")
@@ -128,10 +128,10 @@ object ExecutableLookup:
     root.resolve("System32").resolve("cmd.exe")
 
   /** The arguments that start the tool at `executable` with `args`. A Windows batch file, which
-    * `CreateProcess` does not start by itself, goes through the absolute `cmd.exe` with
-    * `cmd /d /c call` and its absolute path: `/d` skips the AutoRun commands, and `call` keeps
-    * `cmd` from removing the quotes around a path with spaces. Anything else is started directly,
-    * and no shell parses `args`.
+    * `CreateProcess` does not start by itself, goes through the absolute `cmd.exe` with `cmd /d /c
+    * call` and its absolute path: `/d` skips the AutoRun commands, and `call` keeps `cmd` from
+    * removing the quotes around a path with spaces. Anything else is started directly, and no shell
+    * parses `args`.
     */
   def commandLine(
     executable: Path,

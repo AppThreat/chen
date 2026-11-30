@@ -84,6 +84,11 @@ object ExternalCommand:
     */
   private val DESTROY_SETTLE_MS = 5000L
 
+  /** Runs `command` as given, its first element an absolute path to the program (resolve a bare
+    * name with [[ExecutableLookup]] first, or use [[runProgram]]). A program that is not named by
+    * an absolute path is not started: the operating system would look a bare name up in this
+    * process's working directory, often the scanned project, before `PATH`.
+    */
   def runWithResult(
     command: Seq[String],
     cwd: String,
@@ -91,6 +96,15 @@ object ExternalCommand:
     extraEnv: Map[String, String] = Map.empty,
     timeoutMillis: Long = -1L
   ): ExternalCommandResult =
+    if !command.headOption.exists(p => Try(Paths.get(p).isAbsolute).getOrElse(false)) then
+      return ExternalCommandResult(
+        1,
+        Seq.empty,
+        Seq(
+          s"'${command.headOption.getOrElse("")}' is not an absolute path; programs are " +
+              "resolved before they are started"
+        )
+      )
     val builder = new ProcessBuilder()
         .command(command.toArray*)
         .directory(new File(cwd))
