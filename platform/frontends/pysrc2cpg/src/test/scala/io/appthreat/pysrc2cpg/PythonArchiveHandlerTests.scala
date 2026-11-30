@@ -278,7 +278,7 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
             ))
             write(dir / "escape.tar.gz", tgz)
             File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
-              val tmp = (outer / "extract").createDirectories()
+              val tmp       = (outer / "extract").createDirectories()
               val extracted = extractOk(dir.path, tmp)
               // The single top-level directory becomes the package root, so the entry's path
               // below the root starts at "link".
@@ -308,7 +308,7 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
             ))
             write(dir / "escapefile.tar.gz", tgz)
             File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
-              val tmp = (outer / "extract").createDirectories()
+              val tmp       = (outer / "extract").createDirectories()
               val extracted = extractOk(dir.path, tmp)
               Files.readString(extracted.head.root.resolve("link/s2/w.py")) shouldBe "import os\n"
               (outer / "file_payload.py").exists shouldBe false
@@ -332,8 +332,12 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
                 typeFlag = '2',
                 linkName = "../../../secret.py"
               ),
-              tarEntry("stolen_copy.py", "".getBytes, typeFlag = '1',
-                  linkName = "sub/link/s2/stolen_link.py")
+              tarEntry(
+                "stolen_copy.py",
+                "".getBytes,
+                typeFlag = '1',
+                linkName = "sub/link/s2/stolen_link.py"
+              )
             ))
             write(dir / "hardread.tar.gz", tgz)
             File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
@@ -368,7 +372,7 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
             ))
             write(dir / "deep.tar.gz", tgz)
             File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
-              val tmp = (outer / "extract").createDirectories()
+              val tmp       = (outer / "extract").createDirectories()
               val extracted = extractOk(dir.path, tmp)
               // The single top-level directory becomes the package root.
               Files.readString(
@@ -447,6 +451,46 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
                   maxDepth = 10
                 )
             ex.getMessage should include("total-uncompressed-bytes ceiling")
+            tmp.delete(swallowIOExceptions = true)
+          }
+      }
+
+      "charge the bytes a link entry copies to the same ceiling" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // One 16 KiB file under a 64 KiB ceiling, then link entries that copy it: each copy
+            // writes 16 KiB again, so the fifth one crosses the ceiling.
+            val body  = ("0" * (16 * 1024)).getBytes(StandardCharsets.UTF_8)
+            val links = (1 to 8).map(i => tarEntry(s"pkg/copy$i.py", "".getBytes, '1', "pkg/a.py"))
+            write(dir / "aliases.tar.gz", gz(tar(tarEntry("pkg/a.py", body) +: links*)))
+            val tmp = tempDir("chen-extract-")
+            val ex = the[RuntimeException] thrownBy
+                PythonArchiveHandler.extractArchivesWithLimits(
+                  dir.path,
+                  tmp.path,
+                  maxTotalUncompressedBytes = 64L * 1024,
+                  maxEntries = 200000,
+                  maxDepth = 10
+                )
+            ex.getMessage should include("total-uncompressed-bytes ceiling")
+            tmp.delete(swallowIOExceptions = true)
+          }
+      }
+
+      "skip a link entry that names itself" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            write(
+              dir / "self.tar.gz",
+              gz(tar(
+                tarEntry("pkg/a.py", "A = 1\n".getBytes),
+                tarEntry("pkg/a.py", "".getBytes, '2', "a.py"),
+                tarEntry("pkg/b.py", "".getBytes, '1', "pkg/a.py")
+              ))
+            )
+            val tmp  = tempDir("chen-extract-")
+            val root = extractOk(dir.path, tmp).head.root
+            Files.readString(root.resolve("a.py")) shouldBe "A = 1\n"
+            Files.readString(root.resolve("b.py")) shouldBe "A = 1\n"
+            noLinkUnder(tmp)
             tmp.delete(swallowIOExceptions = true)
           }
       }
