@@ -17,8 +17,13 @@ import scala.util.Try
   */
 object ExecutableLookup:
 
-  /** Set for every process started through [[commandLine]] on Windows: `cmd` and `CreateProcess`
-    * then do not search the working directory for the programs a batch file starts.
+  /** Added to the environment of every child process on Windows. The variable is honoured by the
+    * process that carries it in its OWN environment: a child started with it does not search its
+    * working directory for the programs it starts by name, and neither does a `cmd.exe` the child
+    * starts. It does NOT govern the lookup this process itself makes - `CreateProcessW` reads the
+    * variable from the environment of the process performing the lookup, and a running JVM cannot
+    * change its own environment - so the protection for the starts this codebase makes is the
+    * absolute-path rule of [[command]] and [[commandLine]], never this variable.
     */
   val WindowsEnvironment: Map[String, String] = Map("NoDefaultCurrentDirectoryInExePath" -> "1")
 
@@ -109,18 +114,33 @@ object ExecutableLookup:
       case Some(exe) => Right(commandLine(exe, args, windows))
   end command
 
+  /** The absolute path of the Windows command interpreter, `<SystemRoot>\System32\cmd.exe`. A
+    * batch file is started through this absolute path rather than the bare `cmd`, because the
+    * interpreter itself is looked up in the working directory of this process (often the scanned
+    * project) before `PATH`. `SystemRoot` is used only when it names an absolute existing
+    * directory; otherwise the default installation directory applies.
+    */
+  def windowsCmdPath(env: Map[String, String] = sys.env): Path =
+    val root = env.get("SystemRoot")
+        .flatMap(value => Try(Paths.get(value)).toOption)
+        .filter(p => p.isAbsolute && Files.isDirectory(p))
+        .getOrElse(Paths.get("C:\\Windows"))
+    root.resolve("System32").resolve("cmd.exe")
+
   /** The arguments that start the tool at `executable` with `args`. A Windows batch file, which
-    * `CreateProcess` does not start by itself, goes through `cmd /d /c call` with its absolute
-    * path: `/d` skips the AutoRun commands, and `call` keeps `cmd` from removing the quotes around
-    * a path with spaces. Anything else is started directly, and no shell parses `args`.
+    * `CreateProcess` does not start by itself, goes through the absolute `cmd.exe` with
+    * `cmd /d /c call` and its absolute path: `/d` skips the AutoRun commands, and `call` keeps
+    * `cmd` from removing the quotes around a path with spaces. Anything else is started directly,
+    * and no shell parses `args`.
     */
   def commandLine(
     executable: Path,
     args: Seq[String],
-    windows: Boolean = scala.util.Properties.isWin
+    windows: Boolean = scala.util.Properties.isWin,
+    env: Map[String, String] = sys.env
   ): Seq[String] =
       if windows && isBatchFile(executable) then
-        Seq("cmd", "/d", "/c", "call", executable.toString) ++ args
+        Seq(windowsCmdPath(env).toString, "/d", "/c", "call", executable.toString) ++ args
       else executable.toString +: args
 
   /** The environment additions for a process started through [[commandLine]] on this host. */

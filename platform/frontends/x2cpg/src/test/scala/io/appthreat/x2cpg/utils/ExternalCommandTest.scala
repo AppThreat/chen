@@ -7,11 +7,11 @@ import org.scalatest.wordspec.AnyWordSpec
 import scala.util.{Failure, Success}
 
 class ExternalCommandTest extends AnyWordSpec with Matchers:
-  "ExternalCommand.run" should {
+  "ExternalCommand.runProgram" should {
       "be able to run `date` successfully" taggedAs IgnoreInWindows in {
           File.usingTemporaryDirectory("sample") { sourceDir =>
-            val cmd = "date"
-            (ExternalCommand.run(cmd, sourceDir.pathAsString) should be).a(Symbol("success"))
+            (ExternalCommand.runProgram("date", Seq.empty, sourceDir.pathAsString) should be)
+                .a(Symbol("success"))
           }
       }
   }
@@ -20,7 +20,7 @@ class ExternalCommandTest extends AnyWordSpec with Matchers:
       "stop a command and the processes it started when the timeout expires" taggedAs IgnoreInWindows in {
           File.usingTemporaryDirectory("timeout") { dir =>
             val result = ExternalCommand.runWithResult(
-              Seq("sh", "-c", "sleep 30 & echo $!; wait"),
+              Seq("/bin/sh", "-c", "sleep 30 & echo $!; wait"),
               dir.pathAsString,
               timeoutMillis = 1000
             )

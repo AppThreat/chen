@@ -101,13 +101,21 @@ class ExecutableLookupTests extends AnyWordSpec with Matchers:
           }
       }
 
-      "be started through cmd by its absolute path only when it is a batch file" in {
-          val dir = Paths.get("").toAbsolutePath
-          ExecutableLookup.commandLine(dir.resolve("mvn.cmd"), Seq("-B"), windows = true) shouldBe
-              Seq("cmd", "/d", "/c", "call", dir.resolve("mvn.cmd").toString, "-B")
-          ExecutableLookup.commandLine(dir.resolve("gradle.BAT"), Nil, windows = true) shouldBe
-              Seq("cmd", "/d", "/c", "call", dir.resolve("gradle.BAT").toString)
-          ExecutableLookup.commandLine(dir.resolve("gcc.exe"), Seq("-v"), windows = true) shouldBe
+      "be started through the absolute cmd.exe by its absolute path only when it is a batch file" in {
+          val dir     = Paths.get("").toAbsolutePath
+          val env     = Map("SystemRoot" -> "C:\\Windows")
+          // built the same way windowsCmdPath resolves it, so the spelling holds on both platforms
+          val cmdPath = Paths.get("C:\\Windows").resolve("System32").resolve("cmd.exe").toString
+          ExecutableLookup.commandLine(
+            dir.resolve("mvn.cmd"),
+            Seq("-B"),
+            windows = true,
+            env
+          ) shouldBe
+              Seq(cmdPath, "/d", "/c", "call", dir.resolve("mvn.cmd").toString, "-B")
+          ExecutableLookup.commandLine(dir.resolve("gradle.BAT"), Nil, windows = true, env) shouldBe
+              Seq(cmdPath, "/d", "/c", "call", dir.resolve("gradle.BAT").toString)
+          ExecutableLookup.commandLine(dir.resolve("gcc.exe"), Seq("-v"), windows = true, env) shouldBe
               Seq(dir.resolve("gcc.exe").toString, "-v")
           ExecutableLookup.commandLine(dir.resolve("mvn.cmd"), Nil, windows = false) shouldBe
               Seq(dir.resolve("mvn.cmd").toString)
@@ -115,12 +123,25 @@ class ExecutableLookupTests extends AnyWordSpec with Matchers:
               Map("NoDefaultCurrentDirectoryInExePath" -> "1")
           ExecutableLookup.environment(windows = false) shouldBe empty
       }
+
+      "name cmd.exe by its absolute path from SystemRoot, never the bare cmd" in {
+          val cmdPath = Paths.get("C:\\Windows").resolve("System32").resolve("cmd.exe").toString
+          ExecutableLookup.windowsCmdPath(Map("SystemRoot" -> "C:\\Windows")).toString shouldBe cmdPath
+          // a missing, relative or non-directory SystemRoot falls back to the default location
+          ExecutableLookup.windowsCmdPath(Map.empty).toString shouldBe cmdPath
+          ExecutableLookup.windowsCmdPath(Map("SystemRoot" -> "relative\\dir")).toString shouldBe cmdPath
+          ExecutableLookup
+              .windowsCmdPath(Map("SystemRoot" -> "C:\\no\\such\\directory"))
+              .toString shouldBe cmdPath
+      }
   }
   "a command" should {
       "not start a batch file with an argument cmd would interpret" in {
           withDirs { (tools, project) =>
             tool(tools, "astgen.cmd")
-            val path = tools.pathAsString
+            val path    = tools.pathAsString
+            val env     = Map("SystemRoot" -> "C:\\Windows")
+            val cmdPath = Paths.get("C:\\Windows").resolve("System32").resolve("cmd.exe").toString
             ExecutableLookup.command(
               "astgen",
               Seq("-o", "out dir"),
@@ -129,7 +150,7 @@ class ExecutableLookupTests extends AnyWordSpec with Matchers:
               true
             ) shouldBe
                 Right(Seq(
-                  "cmd",
+                  cmdPath,
                   "/d",
                   "/c",
                   "call",
@@ -145,6 +166,28 @@ class ExecutableLookupTests extends AnyWordSpec with Matchers:
             tool(tools, "astgen.exe")
             ExecutableLookup.command("astgen", Seq("a&b"), Seq(project.path), path, true) shouldBe
                 Right(Seq(tools.path.resolve("astgen.exe").toString, "a&b"))
+            // no matter the branch, no command line ever starts with a bare cmd
+            ExecutableLookup.command("astgen", Nil, Seq(project.path), path, true).toOption.foreach {
+                argv => argv.head.toLowerCase should not be "cmd"
+            }
+          }
+      }
+
+      "ignore empty PATH entries, which the POSIX lookup reads as the working directory" in {
+          assume(!scala.util.Properties.isWin)
+          withDirs { (tools, _) =>
+            tool(tools, "mvn")
+            ExecutableLookup.find("mvn", Nil, s":$pathSeparator${tools.pathAsString}") shouldBe
+                Some(tools.path.normalize.resolve("mvn"))
+            ExecutableLookup.find("mvn", Nil, s"$pathSeparator$pathSeparator") shouldBe None
+          }
+      }
+
+      "fail with a reason rather than a bare name when the tool is missing" in {
+          withDirs { (tools, _) =>
+            val result = ExecutableLookup.command("no-such-tool", Nil, Nil, tools.pathAsString)
+            result.isLeft shouldBe true
+            result.left.toOption.get should include("no-such-tool")
           }
       }
 
