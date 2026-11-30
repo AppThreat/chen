@@ -4,7 +4,13 @@ import org.slf4j.LoggerFactory
 
 import java.io.{BufferedInputStream, InputStream}
 import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.file.{
+  Files,
+  LinkOption,
+  Path,
+  StandardCopyOption,
+  StandardOpenOption
+}
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipFile
 import scala.jdk.CollectionConverters.*
@@ -40,12 +46,19 @@ import scala.util.{Try, Using}
   *
   * Security posture - this unpacks UNTRUSTED third-party archives inside a security tool, so every
   * extraction path is adversarial by default:
-  *   - traversal entries (`..` segments) and absolute entry paths are refused;
-  *   - the final destination is re-verified to sit under the extraction root after normalisation
-  *     (defence in depth - the guard is not only the name check);
-  *   - tar link entries are materialised only when they resolve inside the extraction root, and zip
-  *     entries are ALWAYS written as regular files (a zip-encoded symlink's stored "target" becomes
-  *     inert file content);
+ *   - traversal entries (`..` segments) and absolute entry paths are refused;
+ *   - the final destination is re-verified to sit under the extraction root after normalisation
+ *     (defence in depth - the guard is not only the name check);
+ *   - tar link entries are NEVER materialised as links. The kernel resolves every later path
+ *     through a link on disk, so even an "inside-root" link redirects entries written after it;
+ *     instead, a link entry whose target names a regular file already extracted from the SAME
+ *     archive is written as a copy of that file (resolved from the map of entries this extraction
+ *     wrote, never by resolving a path on the file system), and every other link entry is skipped
+ *     with a debug log. Zip entries are ALWAYS written as regular files (a zip-encoded symlink's
+ *     stored "target" becomes inert file content);
+ *   - every write re-checks, without following links, that no component of the destination below
+ *     the extraction root is a symlink, and creates the file with `CREATE_NEW` after removing a
+ *     previous regular file, so a write can never land through (or replace into) a link;
   *   - decompression bombs are bounded by a total-uncompressed-bytes and an entry-count ceiling
   *     shared across the WHOLE extraction (nested archives draw from one budget), with a clear
   *     error when exceeded. The byte ceiling is charged AS BYTES ARE WRITTEN, not per completed
@@ -407,23 +420,24 @@ object PythonArchiveHandler:
   /** Safe zip extraction. Unlike the shared `FileUtil.unzipTo`, every entry name is validated (no
     * traversal, no absolute path) and the written destination is re-verified against the extraction
     * root after normalisation. Zip-encoded symlinks (unix mode bits in the external attributes) are
-    * written as regular files: their stored "target" becomes inert content.
+    * written as regular files: their stored "target" becomes inert content. Every entry goes
+    * through the same hardened write helper as the tar side.
     */
   private def unzipTo(archive: Path, dest: Path, budget: Budget): Unit =
       Using.resource(new ZipFile(archive.toFile)) { zipFile =>
         Files.createDirectories(dest)
         zipFile.entries().asScala.toSeq.sortBy(_.getName).foreach { entry =>
           budget.chargeEntry()
-          if entry.isDirectory then Files.createDirectories(safeDestination(dest, entry.getName))
+          if entry.isDirectory then
+            createEntryDirectory(dest, safeDestination(dest, entry.getName))
           else
             val child = safeDestination(dest, entry.getName)
-            Files.createDirectories(child.getParent)
             // Scoped PER ENTRY. A `Using.Manager` registration inside this loop releases
             // nothing until the whole archive is done, so a wheel with ten thousand entries
             // held ten thousand open descriptors at once and died on `EMFILE` long before any
             // ceiling applied. Small test fixtures hid it completely.
             Using.resource(zipFile.getInputStream(entry)) { in =>
-                Using.resource(Files.newOutputStream(child))(out => pipe(in, out, budget))
+                Using.resource(writeRegularEntry(dest, child))(out => pipe(in, out, budget))
             }
         }
       }
@@ -432,9 +446,10 @@ object PythonArchiveHandler:
 
   /** Safe tar+gzip extraction (sdists). The tar container is read sequentially in 512-byte blocks;
     * GNU long names ('L'), pax extended headers ('x') and the ustar prefix field are honoured. Link
-    * entries are materialised only when they resolve inside the extraction root; anything escaping
-    * it is refused. Each entry is exactly one 512-byte header block followed by its data padded to
-    * a block boundary.
+    * entries are never materialised as links: one whose target names a regular file already
+    * extracted from this archive is written as a copy of it, every other link entry is skipped.
+    * Each entry is exactly one 512-byte header block followed by its data padded to a block
+    * boundary.
     */
   private def untarGzTo(archive: Path, dest: Path, budget: Budget): Unit =
       Using.resource(
@@ -443,6 +458,10 @@ object PythonArchiveHandler:
         )
       ) { gzipIn =>
         Files.createDirectories(dest)
+        // Regular files this extraction has written: normalised entry name to destination path.
+        // Link entries resolve their target against this map and never against the file system,
+        // because a path on disk can pass through a link and land anywhere.
+        val writtenFiles = collection.mutable.Map.empty[String, Path]
         var pendingLongName: Option[String] = None
         var pendingPaxPath: Option[String]  = None
         var continue                        = true
@@ -478,19 +497,32 @@ object PythonArchiveHandler:
                         budget.chargeEntry()
                         entry.typeFlag match
                           case TarHeader.TypeFlagDir =>
-                              Files.createDirectories(
+                              createEntryDirectory(
+                                dest,
                                 safeDestination(dest, stripTrailingSlash(name))
                               )
                           case TarHeader.TypeFlagSymlink =>
-                              extractTarSymlink(dest, name, entry.linkName)
+                              extractTarLinkEntry(
+                                dest,
+                                name,
+                                entry.linkName,
+                                isHardlink = false,
+                                writtenFiles
+                              )
                           case TarHeader.TypeFlagHardLink =>
-                              extractTarHardLink(dest, name, entry.linkName)
+                              extractTarLinkEntry(
+                                dest,
+                                name,
+                                entry.linkName,
+                                isHardlink = true,
+                                writtenFiles
+                              )
                           case TarHeader.TypeFlagRegular | '\u0000' =>
                               val child = safeDestination(dest, name)
-                              Files.createDirectories(child.getParent)
-                              Using.resource(Files.newOutputStream(child))(out =>
+                              Using.resource(writeRegularEntry(dest, child))(out =>
                                   pipeCounting(gzipIn, out, entry.size, budget)
                               )
+                              writtenFiles.update(normalisedEntryName(name), child)
                           case flag =>
                               // Character/block devices, fifos, sparse files: not Python
                               // source; skipped without materialising anything.
@@ -505,32 +537,107 @@ object PythonArchiveHandler:
       }
   end untarGzTo
 
-  private def extractTarSymlink(dest: Path, name: String, linkName: String): Unit =
-    val child  = safeDestination(dest, name)
-    val target = child.getParent.resolve(linkName).normalize
-    if !target.startsWith(dest) then
-      throw RuntimeException(
-        s"Refusing tar symlink '$name' -> '$linkName': target escapes the extraction directory"
-      )
-    Files.createDirectories(child.getParent)
-    // Some archives emit the same symlink twice; POSIX link creation would fail on the second.
-    Files.deleteIfExists(child)
-    Files.createSymbolicLink(child, child.getParent.relativize(target))
+  /** A tar symlink or hardlink entry, which is never created as a link on disk. The kernel
+    * resolves every later path through a link, so an "inside-root" link to a directory redirects
+    * every entry written after it (and one to a file redirects its own later rewrite): materialised
+    * links turned archive extraction into writes and reads anywhere the links pointed. A link
+    * entry whose target names a regular file already extracted from this SAME archive is written
+    * as a copy of it, resolved textually against the map of entries this extraction wrote. Every
+    * other link entry (to a directory, to a later entry, to a missing entry, out of the archive)
+    * is skipped: in-tree links are rare in real sdists, and a skipped entry keeps the analysis of
+    * the remaining archive alive. A symlink target resolves relative to the link's directory, a
+    * hardlink target relative to the archive root, as POSIX tar defines them.
+    */
+  private def extractTarLinkEntry(
+    dest: Path,
+    name: String,
+    linkName: String,
+    isHardlink: Boolean,
+    writtenFiles: collection.mutable.Map[String, Path]
+  ): Unit =
+    val entryName = normalisedEntryName(name)
+    // A symlink target is relative to the link's directory; a hardlink target to the archive root.
+    val slash     = entryName.lastIndexOf('/')
+    val parentDir = if slash < 0 then "" else entryName.substring(0, slash)
+    val baseDir   = if isHardlink then "" else parentDir
+    val child     = safeDestination(dest, name)
+    val target    = resolveTextually(baseDir, linkName)
+    target.flatMap(writtenFiles.get) match
+      case Some(source) =>
+        // The copy rule keeps a benign sdist's in-tree alias working without creating a link.
+        verifyNoSymlinkComponent(dest, child)
+        Files.createDirectories(child.getParent)
+        Files.copy(source, child, StandardCopyOption.REPLACE_EXISTING)
+        writtenFiles.update(entryName, child)
+        logger.debug(
+          s"Tar link entry '$name' -> '$linkName' written as a copy of '${target.get}'"
+        )
+      case None =>
+        logger.debug(
+          s"Skipping tar link entry '$name' -> '$linkName': not a regular file this archive " +
+              "wrote earlier (links are never created on disk)"
+        )
+  end extractTarLinkEntry
 
-  private def extractTarHardLink(dest: Path, name: String, linkName: String): Unit =
-    val child  = safeDestination(dest, name)
-    val target = dest.resolve(linkName).normalize
-    if !target.startsWith(dest) then
-      throw RuntimeException(
-        s"Refusing tar hardlink '$name' -> '$linkName': target escapes the extraction directory"
-      )
-    if Files.isRegularFile(target) then
-      Files.createDirectories(child.getParent)
-      Files.copy(target, child, StandardCopyOption.REPLACE_EXISTING)
-    else
-      logger.debug(
-        s"Tar hardlink '$name' -> '$linkName' referenced a missing or non-file entry; skipped"
-      )
+  /** The entry name in the form the written-entries map is keyed by: slash-separated, without
+    * `.` segments, empty segments or a trailing slash. `..` segments cannot appear here - an entry
+    * name carrying them is refused outright by [[safeDestination]].
+    */
+  private def normalisedEntryName(rawName: String): String =
+      rawName.replace('\\', '/').split('/').filter(s => s.nonEmpty && s != ".").mkString("/")
+
+  /** Resolve a link target against `baseDir` textually: join, then fold `..` and `.` segments
+    * without ever touching the file system. `None` when the target climbs above the archive root,
+    * i.e. points outside the archive, which can never name a written entry.
+    */
+  private def resolveTextually(baseDir: String, target: String): Option[String] =
+      target.replace('\\', '/').split('/').filter(s => s.nonEmpty && s != ".").foldLeft(
+        Option(baseDir)
+      ) { (dirOpt, seg) =>
+        dirOpt.flatMap { dir =>
+          if seg == ".." then
+            // Climbing above the archive root leaves the archive; further segments cannot re-enter it.
+            if dir.isEmpty then None
+            else
+              val slash = dir.lastIndexOf('/')
+              Some(if slash < 0 then "" else dir.substring(0, slash))
+          else if dir.isEmpty then Some(seg)
+          else Some(s"$dir/$seg")
+        }
+      }
+
+  /** Opens (after preparing) the destination of a regular entry: no component below `dest` may be
+    * a symlink, a previous regular file at the same name is replaced, and the stream is created
+    * with `CREATE_NEW`, so the write can never land through a link. Never throws on the normal
+    * path; a link at the destination can only be pre-existing and is refused.
+    */
+  private def writeRegularEntry(dest: Path, child: Path): java.io.OutputStream =
+    verifyNoSymlinkComponent(dest, child)
+    Files.createDirectories(child.getParent)
+    if Files.exists(child, LinkOption.NOFOLLOW_LINKS) then Files.delete(child)
+    Files.newOutputStream(child, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+
+  /** Creates a directory entry's directory with the same below-root link check. */
+  private def createEntryDirectory(dest: Path, child: Path): Unit =
+    verifyNoSymlinkComponent(dest, child)
+    Files.createDirectories(child)
+
+  /** Defence in depth for every write into an extraction root: no component of the destination
+    * below `dest` may be a symlink, checked WITHOUT following links. The extractor itself no longer
+    * creates links, so this cannot trip within one archive; it keeps a write from riding a link
+    * that exists at the destination for any other reason.
+    */
+  private def verifyNoSymlinkComponent(dest: Path, child: Path): Unit =
+    val root = dest.toAbsolutePath.normalize
+    val rel  = root.relativize(child.toAbsolutePath.normalize)
+    var cur  = root
+    val it   = rel.iterator()
+    while it.hasNext do
+      cur = cur.resolve(it.next())
+      if Files.isSymbolicLink(cur) then
+        throw RuntimeException(
+          s"Refusing to write through a symlink at '$cur': the extraction root must not carry links"
+        )
 
   /** The one name-shape gate every entry passes: no absolute paths, no `..` segments, no backslash
     * tricks - and the resolved destination is re-verified to sit under `dest` after normalisation,
