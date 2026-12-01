@@ -247,7 +247,10 @@ trait AstForConstantsCreator(implicit withSchemaValidation: ValidationMode):
   private def instantiatedConstant(rhs: RubyExpression): Option[ExternalConstant] = rhs match
     case SimpleObjectInstantiation(ExternalReceiverRef(c), _)       => Some(c)
     case ObjectInstantiationWithBlock(ExternalReceiverRef(c), _, _) => Some(c)
-    case _                                                          => None
+    case MemberCall(ExternalReceiverRef(c), _, "generate", _)
+        if c.fullName.startsWith("OpenSSL.PKey.") =>
+        Some(c)
+    case _ => None
 
   private def singleNewBindingsOf(decl: ProcedureDeclaration): Map[String, ExternalConstant] =
     val counts     = mutable.Map.empty[String, Int].withDefaultValue(0)
