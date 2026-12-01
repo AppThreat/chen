@@ -4,9 +4,17 @@ import io.appthreat.x2cpg.parse.ParseReporter
 import io.appthreat.x2cpg.utils.AtomicWrites
 import org.slf4j.LoggerFactory
 
-import java.nio.file.{Files, LinkOption, Path, Paths, StandardCopyOption}
-import scala.jdk.CollectionConverters.*
-import scala.util.{Try, Using}
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.{
+    FileVisitResult,
+    Files,
+    LinkOption,
+    Path,
+    Paths,
+    SimpleFileVisitor,
+    StandardCopyOption
+}
+import scala.util.Try
 
 /** Caches the output directory of an external parser (e.g. astgen for JavaScript/TypeScript, which
   * shells out to a Node.js process to emit Babel JSON ASTs).
@@ -112,32 +120,57 @@ class ExternalParseCache(
   /** Store the artifacts under `outDir` for `fingerprint`. The entry is built in an unpredictable
     * temporary directory beside its final name and renamed onto it, so a link committed at the
     * entry's name is replaced rather than written through, and an older entry at that name is
-    * removed as part of the swap.
+    * removed as part of the swap. When `outDir` holds this cache directory (for example when a
+    * caller writes parser output into the analysed input directory), the cache directory and the
+    * temporary entry directory are skipped so the copy never walks into itself or stores `.chen`.
     */
   def store(fingerprint: String, outDir: Path): Unit =
       if enabled && Files.isDirectory(outDir) then
         Try {
             AtomicWrites.directory(entryDir(fingerprint)) { tmp =>
-                copyTree(outDir, tmp)
+              val skip = Set(
+                Paths.get(cacheDir).toAbsolutePath.normalize,
+                tmp.toAbsolutePath.normalize
+              )
+              copyTree(outDir, tmp, skip)
             }
         }.failed.foreach { e =>
             logger.warn(s"Failed to store $kind cache: ${e.getMessage}")
         }
 
+  private def isExcludedDir(dir: Path, excludeDirs: Set[Path]): Boolean =
+      if excludeDirs.isEmpty then false
+      else
+        val normalized = dir.toAbsolutePath.normalize
+        excludeDirs.exists { excluded =>
+            normalized == excluded ||
+            (Files.exists(excluded, LinkOption.NOFOLLOW_LINKS) &&
+                Try(Files.isSameFile(dir, excluded)).getOrElse(false))
+        }
+
   /** Copies one directory tree into another, both of them real directories. Regular files are
     * copied and directories recreated; anything else, a symbolic link above all, is skipped, so the
     * copy never reads through a link in either direction and never descends into a linked
-    * directory.
+    * directory. Directories in `excludeDirs` are pruned before traversal.
     */
-  private def copyTree(from: Path, to: Path): Unit =
-      Using.resource(Files.walk(from)) { stream =>
-          stream.iterator().asScala.foreach { src =>
-            val dst = to.resolve(from.relativize(src))
-            if Files.isDirectory(src, LinkOption.NOFOLLOW_LINKS) then Files.createDirectories(dst)
-            else if Files.isRegularFile(src, LinkOption.NOFOLLOW_LINKS) then
+  private def copyTree(from: Path, to: Path, excludeDirs: Set[Path] = Set.empty): Unit =
+      Files.walkFileTree(
+        from,
+        new SimpleFileVisitor[Path]:
+          override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+              if isExcludedDir(dir, excludeDirs) || (dir != from && Files.isSymbolicLink(dir)) then
+                FileVisitResult.SKIP_SUBTREE
+              else
+                val dst = to.resolve(from.relativize(dir))
+                Files.createDirectories(dst)
+                FileVisitResult.CONTINUE
+
+          override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
+            if Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) then
+              val dst = to.resolve(from.relativize(file))
               Option(dst.getParent).foreach(Files.createDirectories(_))
-              Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING)
-          }
-      }
+              Files.copy(file, dst, StandardCopyOption.REPLACE_EXISTING)
+            FileVisitResult.CONTINUE
+      )
 
 end ExternalParseCache

@@ -12,7 +12,7 @@ import io.appthreat.jssrc2cpg.Config
 import org.slf4j.LoggerFactory
 import versionsort.VersionHelper
 
-import java.nio.file.Paths
+import java.nio.file.{Files, LinkOption, Path, Paths}
 import scala.collection.mutable
 import scala.util.Failure
 import scala.util.Success
@@ -151,13 +151,32 @@ class AstGenRunner(config: Config):
     else
       false
 
-  private def filterFiles(files: List[String], out: File): List[String] =
+  private def isUnderNestedCacheDir(filePath: String, out: File, cacheDir: Option[Path]): Boolean =
+      cacheDir.exists { cache =>
+        val normCache = cache.toAbsolutePath.normalize
+        val normOut   = out.path.toAbsolutePath.normalize
+        if normOut.startsWith(normCache) then false
+        else
+          val normFile = Paths.get(filePath).toAbsolutePath.normalize
+          normFile.startsWith(normCache) || (
+            Files.exists(normCache, LinkOption.NOFOLLOW_LINKS) &&
+                Try(normFile.toRealPath().startsWith(normCache.toRealPath())).getOrElse(false)
+          )
+      }
+
+  private def filterFiles(
+    files: List[String],
+    out: File,
+    cacheDir: Option[Path] = None
+  ): List[String] =
       files.filter { file =>
-          file.stripSuffix(".json").replace(out.pathAsString, config.inputPath) match
-            case filePath if TypeDefinitionFileExtensions.exists(filePath.endsWith) => false
-            case filePath if isIgnoredByUserConfig(filePath)                        => false
-            case filePath if isTranspiledCopy(filePath)                             => false
-            case _                                                                  => true
+          if isUnderNestedCacheDir(file, out, cacheDir) then false
+          else
+            file.stripSuffix(".json").replace(out.pathAsString, config.inputPath) match
+              case filePath if TypeDefinitionFileExtensions.exists(filePath.endsWith) => false
+              case filePath if isIgnoredByUserConfig(filePath)                        => false
+              case filePath if isTranspiledCopy(filePath)                             => false
+              case _                                                                  => true
       }
 
   /** A `dist/` directory next to a `src/` sibling is the transpiled copy of that source: it
@@ -323,8 +342,10 @@ class AstGenRunner(config: Config):
               runAstGenNative(in, out).map { res =>
                 cache.store(fp, out.path); res
               }
+    val cacheDirPath =
+        Option(resolveCacheDir(config.inputPath, "")).filter(_.nonEmpty).map(Paths.get(_))
     def written =
-        filterFiles(SourceFiles.determine(out.toString(), Set(".json")), out).map((
+        filterFiles(SourceFiles.determine(out.toString(), Set(".json")), out, cacheDirPath).map((
           in.toString(),
           _
         ))
