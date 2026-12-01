@@ -6,7 +6,7 @@ import Delombok.DelombokMode.*
 import io.appthreat.x2cpg.SourceFiles
 import io.appthreat.x2cpg.parse.ParseReporter
 import io.appthreat.x2cpg.utils.SourceDecoding
-import com.github.javaparser.{JavaParser, ParserConfiguration}
+import com.github.javaparser.{JavaParser, ParseResult, ParserConfiguration}
 import com.github.javaparser.ParserConfiguration.LanguageLevel
 import com.github.javaparser.ast.CompilationUnit
 import com.github.javaparser.ast.Node.Parsedness
@@ -25,7 +25,7 @@ import scala.util.Try
 import scala.util.Success
 import org.slf4j.LoggerFactory
 
-class SourceParser private (originalInputPath: Path, analysisRoot: Path, typesRoot: Path):
+class SourceParser protected[util] (originalInputPath: Path, analysisRoot: Path, typesRoot: Path):
 
   private val logger = LoggerFactory.getLogger(this.getClass)
 
@@ -88,6 +88,12 @@ class SourceParser private (originalInputPath: Path, analysisRoot: Path, typesRo
         .getOrElse(file.path)
     SourceDecoding.read(file.path, encodings.forFile(original)).text
 
+  protected[util] def runJavaParser(
+    javaParserConfig: ParserConfiguration,
+    text: String
+  ): ParseResult[CompilationUnit] =
+      new JavaParser(javaParserConfig).parse(text)
+
   /** Parse `file`. `analysisFile`, set only on the analysis path, names the file relative to the
     * project root so a file JavaParser cannot read can be recorded; types files are auxiliary and
     * their failures are not losses from the graph.
@@ -100,7 +106,8 @@ class SourceParser private (originalInputPath: Path, analysisRoot: Path, typesRo
     val text = textOf(file)
     // Unicode escapes are translated before lexing, as javac does (JLS 3.3): `// \u000a code()`
     // compiles code() and `int \u0061b` declares ab. Node positions stay those of the file.
-    // Lexical preservation cannot follow the translation, and nothing reads it back.
+    // Lexical preservation cannot follow the translation; for files without escapes it stays on
+    // because it changes `Node.toString()`, which feeds CPG `CODE` properties.
     val hasEscapes = text.contains("\\u")
     val javaParserConfig =
         new ParserConfiguration()
@@ -109,42 +116,62 @@ class SourceParser private (originalInputPath: Path, analysisRoot: Path, typesRo
             .setLexicalPreservationEnabled(!hasEscapes)
             .setStoreTokens(storeTokens)
             .setPreprocessUnicodeEscapes(hasEscapes)
-    val parseResult = new JavaParser(javaParserConfig).parse(text)
+    val parseResultOpt =
+        try Some(runJavaParser(javaParserConfig, text))
+        catch
+          case err @ (_: StackOverflowError | _: LinkageError) =>
+              val reason = Option(err.getMessage)
+                  .filter(_.nonEmpty)
+                  .fold(err.getClass.getSimpleName)(m => s"${err.getClass.getSimpleName}: $m")
+              val label = analysisFile.getOrElse(file.pathAsString)
+              logger.debug(s"Unable to parse '$label', so it is left out: $reason")
+              analysisFile.foreach { rel =>
+                  ParseReporter.record(
+                    ParseReporter.Frontend.JavaSrc,
+                    rel,
+                    ParseReporter.Outcome.Unparsed,
+                    ParseReporter.Stage.Parse,
+                    reason
+                  )
+              }
+              None
 
-    def problemsText: String =
-        parseResult.getProblems.asScala.map(problem => problem.getMessage).mkString("; ")
+    parseResultOpt.flatMap { parseResult =>
+      def problemsText: String =
+          parseResult.getProblems.asScala.map(problem => problem.getMessage).mkString("; ")
 
-    parseResult.getResult.toScala match
-      case Some(result) if result.getParsed == Parsedness.PARSED =>
-          analysisFile.foreach(file =>
-              if !parseResult.getProblems.isEmpty then
-                // Recovered enough to be in the graph, but the parser still reported problems
-                logger.debug(s"Parsed '$file' with problems: $problemsText")
-                ParseReporter.record(
-                  ParseReporter.Frontend.JavaSrc,
-                  file,
-                  ParseReporter.Outcome.Partial,
-                  ParseReporter.Stage.Parse,
-                  problemsText
-                )
-          )
-          Some(result)
-      case _ =>
-          analysisFile.foreach(file =>
-            val reason =
-                if parseResult.getProblems.isEmpty then "JavaParser produced no AST"
-                else problemsText
-            logger.debug(s"Unable to parse '$file', so it is left out: $reason")
-            ParseReporter.record(
-              ParseReporter.Frontend.JavaSrc,
-              file,
-              ParseReporter.Outcome.Unparsed,
-              ParseReporter.Stage.Parse,
-              reason
+      parseResult.getResult.toScala match
+        case Some(result) if result.getParsed == Parsedness.PARSED =>
+            analysisFile.foreach(file =>
+                if !parseResult.getProblems.isEmpty then
+                  // Recovered enough to be in the graph, but the parser still reported problems
+                  logger.debug(s"Parsed '$file' with problems: $problemsText")
+                  ParseReporter.record(
+                    ParseReporter.Frontend.JavaSrc,
+                    file,
+                    ParseReporter.Outcome.Partial,
+                    ParseReporter.Stage.Parse,
+                    problemsText
+                  )
             )
-          )
-          None
-    end match
+            Some(result)
+        case _ =>
+            analysisFile.foreach(file =>
+              val reason =
+                  if parseResult.getProblems.isEmpty then "JavaParser produced no AST"
+                  else problemsText
+              logger.debug(s"Unable to parse '$file', so it is left out: $reason")
+              ParseReporter.record(
+                ParseReporter.Frontend.JavaSrc,
+                file,
+                ParseReporter.Outcome.Unparsed,
+                ParseReporter.Stage.Parse,
+                reason
+              )
+            )
+            None
+      end match
+    }
   end parse
 end SourceParser
 

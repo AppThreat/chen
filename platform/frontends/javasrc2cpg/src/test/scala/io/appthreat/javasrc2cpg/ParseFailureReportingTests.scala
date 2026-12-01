@@ -151,5 +151,35 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
           ) shouldBe true
           debugOut.exists(message => message.contains("Good.java")) shouldBe false
       }
+
+      "record a file whose JavaParser run throws StackOverflowError and keep the rest of the project" in withReporterEnabled {
+          val root = Files.createTempDirectory("javasrc-parse-so")
+          val src  = Files.createDirectories(root.resolve("src/main/java/pkg"))
+          Files.writeString(
+            src.resolve("Good.java"),
+            """package pkg;
+              |public class Good {
+              |    public int add(int a, int b) { return a + b; }
+              |}
+              |""".stripMargin
+          )
+          // Deeply nested parentheses trigger StackOverflowError inside JavaParser (atom#436).
+          val depth = 25000
+          val deep  = "(" * depth + "1" + ")" * depth
+          Files.writeString(
+            src.resolve("Deep.java"),
+            s"package pkg;\npublic class Deep { int x = $deep; }\n"
+          )
+          val out = Files.createTempDirectory("javasrc-parse-so-out")
+          val cpg = buildCpg(root, out.resolve("cpg.bin"))
+          try
+            val failed = ParseReporter.records.filter(_.file.endsWith("Deep.java"))
+            failed should have size 1
+            failed.head.outcome shouldBe "unparsed"
+            failed.head.stage shouldBe "parse"
+            failed.head.message should include("StackOverflowError")
+            cpg.method.name("add").l should have size 1
+          finally cpg.close()
+      }
   }
 end ParseFailureReportingTests
