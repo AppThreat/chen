@@ -1,0 +1,26 @@
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/util/SourceParserTests.scala
+  s_c0ec28ee5ae4b4::t_62a49a33249f2f 3-5,9-10,35-61
+  s_c0ec28ee5ae4b4::t_5e8a7532797e96 62-63
+platform/frontends/javasrc2cpg/src/main/scala/io/appthreat/javasrc2cpg/util/SourceParser.scala
+  s_c0ec28ee5ae4b4::t_172b6e1cce759d 9
+  s_c0ec28ee5ae4b4::t_9643b35d9b24c1 28
+  s_c0ec28ee5ae4b4::t_87534a7ca6fee4 91-96,109-110,119-155,157-174
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/ParseFailureReportingTests.scala
+  s_c0ec28ee5ae4b4::t_fdd2ac6ecb4a8b 154-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15202fc3b9581cf48d04149b4983355c0d38e2d3",
+  "prompts": {},
+  "sessions": {
+    "s_c0ec28ee5ae4b4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_5bf718f7-1991-4bcd-a737-0d66e9396776",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
