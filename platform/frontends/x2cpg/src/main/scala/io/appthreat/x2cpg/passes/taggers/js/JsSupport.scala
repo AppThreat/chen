@@ -444,7 +444,7 @@ object JsModules:
   )
 
   /** True for a Node built-in specifier or package name: `fs`, `fs/promises`, `node:test`. */
-  private[js] def isNodeBuiltin(specifier: String): Boolean =
+  private[appthreat] def isNodeBuiltin(specifier: String): Boolean =
       specifier.startsWith("node:") || NodeBuiltinNames.contains(specifier.takeWhile(_ != '/'))
 
   def packageOf(module: String): Option[String] =
