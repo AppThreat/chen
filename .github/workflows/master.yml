@@ -14,15 +14,16 @@ permissions: {}
 env:
   COURSIER_REPOSITORIES: "ivy2Local|https://maven-central.storage-download.googleapis.com/maven2|https://repo1.maven.org/maven2|https://appthreats-mini.tailf64ad.ts.net/maven"
 jobs:
-  test:
+  # A push to main from the merge queue is the commit the queue's pr.yml run already passed (or
+  # reused from the pull request's run of the same tree): testing it again proves nothing. Tags,
+  # release branches and manual runs still test.
+  queue:
     runs-on: ubuntu-latest
     permissions:
       actions: read
-      contents: read
+    outputs:
+      tested: ${{ steps.queue.outputs.tested }}
     steps:
-      # A push to main from the merge queue is the commit the queue's pr-tests already passed (or
-      # reused from the pull request's run of the same tree): testing it again proves nothing.
-      # Tags, release branches and manual runs still test.
       - name: Tested by the merge queue?
         id: queue
         env:
@@ -36,6 +37,12 @@ jobs:
           fi
           echo "tested=$tested" >> "$GITHUB_OUTPUT"
           echo "Passed the merge queue: $tested" >> "$GITHUB_STEP_SUMMARY"
+  test:
+    needs: queue
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
@@ -80,19 +87,19 @@ jobs:
           brew install sbt
         if: runner.os == 'macOS'
       - name: Install and test
-        if: steps.queue.outputs.tested != 'true'
+        if: needs.queue.outputs.tested != 'true'
         run: |
           bash ./platform/frontends/php2atom/install.sh
           npm install -g @appthreat/atom-parsetools
       # the same server heap cap as pr.yml's tests, so the forked test JVMs have room
       - run: sbt ${{ runner.os == 'Linux' && '-J-Xmx8G' || '' }} --server "scalafmtCheck; +testFull"
-        if: steps.queue.outputs.tested != 'true'
+        if: needs.queue.outputs.tested != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JAVA_TOOL_OPTIONS: "-Dfile.encoding=UTF-8"
       # no tests to fill a missing cache: resolve the dependencies so the cache is saved whole
       - run: sbt --server update
-        if: steps.queue.outputs.tested == 'true' && steps.java.outputs.cache-hit != 'true'
+        if: needs.queue.outputs.tested == 'true' && steps.java.outputs.cache-hit != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Generate SBOM with cdxgen
@@ -111,6 +118,9 @@ jobs:
   # (after `go build -o parsa/_deps/bin/parsa ./cmd/parsa`), until 2.0.0 is published and the
   # unpinned install in pr-tests becomes the 2.x side.
   jssrc2cpg-astgen-1x:
+    needs: queue
+    # pr.yml runs this job on the pull request and in the merge queue
+    if: needs.queue.outputs.tested != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
