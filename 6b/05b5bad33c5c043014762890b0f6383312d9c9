@@ -1,0 +1,21 @@
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/querying/JavaParserCodeTextTests.scala
+  s_c0ec28ee5ae4b4::t_3f442526ce0610 39
+  s_c0ec28ee5ae4b4::t_17a82f98d4d4ca 6-9,35-38
+  s_c0ec28ee5ae4b4::t_ddbbff8f324a68 1-5,10-34,40-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b05b5bad33c5c043014762890b0f6383312d9c9",
+  "prompts": {},
+  "sessions": {
+    "s_c0ec28ee5ae4b4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_5bf718f7-1991-4bcd-a737-0d66e9396776",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
