@@ -11,14 +11,23 @@ import io.shiftleft.codepropertygraph.generated.Languages
 import io.shiftleft.passes.CpgPassBase
 import org.slf4j.LoggerFactory
 
+import java.nio.file.Paths
 import scala.collection.mutable
 import scala.util.{Failure, Success, Try}
 
 class Php2Atom extends X2CpgFrontend[Config]:
   private val logger = LoggerFactory.getLogger(this.getClass)
 
-  private def isPhpVersionSupported: Boolean =
-    val result = ExternalCommand.run("php --version", ".")
+  private def isPhpVersionSupported(inputPath: String): Boolean =
+    // The interpreter is resolved by absolute path from the PATH directories outside the scanned
+    // project: a bare name is looked up in the working directory first, which is the project.
+    val result =
+        ExternalCommand.runProgram(
+          "php",
+          Seq("--version"),
+          ".",
+          excluded = Seq(Paths.get(inputPath))
+        )
     result match
       case Success(listString) =>
           true
@@ -33,7 +42,7 @@ class Php2Atom extends X2CpgFrontend[Config]:
 
     if parser.isEmpty then
       errorMessages.append("Could not initialize PhpParser")
-    if !isPhpVersionSupported then
+    if !isPhpVersionSupported(config.inputPath) then
       errorMessages.append(
         "PHP version not supported. Is PHP 7.1.0 or above installed and available on your path?"
       )

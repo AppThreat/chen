@@ -2,9 +2,10 @@ package io.shiftleft.semanticcpg.codedumper
 
 import better.files.File
 import io.shiftleft.codepropertygraph.generated.Languages
+import io.shiftleft.semanticcpg.utils.CommandLookup
 import org.slf4j.{Logger, LoggerFactory}
 
-import scala.sys.process.Process
+import scala.util.Try
 
 /** language must be one of io.shiftleft.codepropertygraph.generated.Languages TODO: generate enums
   * instead of Strings for the languages
@@ -27,9 +28,18 @@ object SourceHighlighter:
     val tmpSrcFile = File.newTemporaryFile("dump")
     tmpSrcFile.writeText(source.code)
     try
-      val highlightedCode =
-          Process(Seq("source-highlight-esc.sh", tmpSrcFile.path.toString, langFlag)).!!
-      Some(highlightedCode)
+      // The highlighter is resolved by absolute path from the PATH directories: a bare name is
+      // looked up in the working directory first, which on Windows can be the scanned project.
+      Try {
+          CommandLookup.find("source-highlight-esc.sh") match
+            case Some(script) =>
+                scala.sys.process.Process(
+                  Seq(script, tmpSrcFile.path.toString, langFlag)
+                ).!!.trim
+            case None => throw new RuntimeException(
+                  "source-highlight-esc.sh was not found in the PATH directories"
+                )
+      }.toOption.orElse(Some(source.code))
     catch
       case exception: Exception =>
           logger.debug(
@@ -39,5 +49,6 @@ object SourceHighlighter:
           Some(source.code)
     finally
       tmpSrcFile.delete()
+    end try
   end highlight
 end SourceHighlighter

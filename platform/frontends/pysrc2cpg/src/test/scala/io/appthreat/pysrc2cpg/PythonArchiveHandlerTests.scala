@@ -80,6 +80,10 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
   private def write(path: File, bytes: Array[Byte]): Unit =
       path.writeByteArray(bytes)
 
+  /** The extractor must never leave a link on disk under an extraction root. */
+  private def noLinkUnder(tmp: File): Unit =
+      File(tmp.path).listRecursively.exists(_.isSymbolicLink) shouldBe false
+
   private def extractOk(input: Path, tempRoot: File): Seq[PythonArchiveHandler.ExtractedArchive] =
       PythonArchiveHandler.extractArchives(input, tempRoot.path)
 
@@ -218,7 +222,7 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
           }
       }
 
-      "refuse a tar symlink pointing outside the extraction root" in {
+      "skip a tar symlink pointing outside the extraction root" in {
           File.usingTemporaryDirectory("chen-arch-") { dir =>
             val tgz = gz(tar(
               tarEntry("pkg/__init__.py", "ok\n".getBytes),
@@ -230,17 +234,21 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
               )
             ))
             write(dir / "evil.tar.gz", tgz)
-            // As above: assert on a directory this test owns, not the shared system temp.
+            // Assert on a directory this test owns, not the shared system temp.
             File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
               val tmp = (outer / "extract").createDirectories()
-              an[RuntimeException] should be thrownBy extractOk(dir.path, tmp)
+              // A link entry is skipped, not fatal: the rest of the archive still unpacks.
+              noException should be thrownBy extractOk(dir.path, tmp)
               outer.children.map(_.name).toSet shouldBe Set("extract")
+              noLinkUnder(tmp)
             }
           }
       }
 
-      "materialise an inside-root tar symlink as a link, not content" in {
+      "write an inside-root tar symlink as a copy of the entry it names, never as a link" in {
           File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // The benign sdist shape: an in-tree alias for a file written earlier in the same
+            // archive. The alias keeps its content as a copy, and no link ever exists on disk.
             val tgz = gz(tar(
               tarEntry("pkg/__init__.py", "ok\n".getBytes),
               tarEntry("pkg/real.py", "VALUE = 42\n".getBytes),
@@ -249,9 +257,157 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
             write(dir / "linked.tar.gz", tgz)
             val tmp       = tempDir("chen-extract-")
             val extracted = extractOk(dir.path, tmp)
-            val link      = extracted.head.root.resolve("alias.py")
-            Files.isSymbolicLink(link) shouldBe true
-            Files.readString(link) shouldBe "VALUE = 42\n"
+            val alias     = extracted.head.root.resolve("alias.py")
+            Files.isSymbolicLink(alias) shouldBe false
+            Files.readString(alias) shouldBe "VALUE = 42\n"
+            noLinkUnder(tmp)
+            tmp.delete(swallowIOExceptions = true)
+          }
+      }
+
+      "write the escaped sdist shape inside the extraction root, never through its links" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // The reported three-entry escape: a directory link to "..", an aliased path through
+            // it pointing "../../..", then a regular entry written "through" that path. With the
+            // links never materialised, the entry lands at its literal path INSIDE the root, and
+            // nothing exists outside it.
+            val tgz = gz(tar(
+              tarEntry("sub/link", "".getBytes, typeFlag = '2', linkName = ".."),
+              tarEntry("sub/link/s2/escape", "".getBytes, typeFlag = '2', linkName = "../../.."),
+              tarEntry("sub/link/s2/escape/payload.py", "import os\n".getBytes)
+            ))
+            write(dir / "escape.tar.gz", tgz)
+            File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
+              val tmp       = (outer / "extract").createDirectories()
+              val extracted = extractOk(dir.path, tmp)
+              // The single top-level directory becomes the package root, so the entry's path
+              // below the root starts at "link".
+              Files.readString(extracted.head.root.resolve("link/s2/escape/payload.py")) shouldBe
+                  "import os\n"
+              (outer / "payload.py").exists shouldBe false
+              outer.children.map(_.name).toSet shouldBe Set("extract")
+              noLinkUnder(tmp)
+            }
+          }
+      }
+
+      "write the dangling-file-link shape inside the extraction root" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // The file-level variant: a regular entry written through a dangling file link whose
+            // textual target resolves outside the root. The rewrite must land at the entry's
+            // literal path inside the root, never through the (skipped) link.
+            val tgz = gz(tar(
+              tarEntry("sub/link", "".getBytes, typeFlag = '2', linkName = ".."),
+              tarEntry(
+                "sub/link/s2/w.py",
+                "".getBytes,
+                typeFlag = '2',
+                linkName = "../../../file_payload.py"
+              ),
+              tarEntry("sub/link/s2/w.py", "import os\n".getBytes)
+            ))
+            write(dir / "escapefile.tar.gz", tgz)
+            File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
+              val tmp       = (outer / "extract").createDirectories()
+              val extracted = extractOk(dir.path, tmp)
+              Files.readString(extracted.head.root.resolve("link/s2/w.py")) shouldBe "import os\n"
+              (outer / "file_payload.py").exists shouldBe false
+              outer.children.map(_.name).toSet shouldBe Set("extract")
+              noLinkUnder(tmp)
+            }
+          }
+      }
+
+      "not read an outside file through a link and hardlink pair" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // The read primitive: a symlink landing on a file OUTSIDE the root, then a hardlink
+            // entry whose textual target stays inside the root and resolves through it. The
+            // hardlink's target names no regular entry this archive wrote, so nothing is copied
+            // and the outside content never enters the analysis.
+            val tgz = gz(tar(
+              tarEntry("sub/link", "".getBytes, typeFlag = '2', linkName = ".."),
+              tarEntry(
+                "sub/link/s2/stolen_link.py",
+                "".getBytes,
+                typeFlag = '2',
+                linkName = "../../../secret.py"
+              ),
+              tarEntry(
+                "stolen_copy.py",
+                "".getBytes,
+                typeFlag = '1',
+                linkName = "sub/link/s2/stolen_link.py"
+              )
+            ))
+            write(dir / "hardread.tar.gz", tgz)
+            File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
+              val secret = (outer / "secret.py")
+              secret.write("MARKER = 'stolen'\n")
+              val tmp = (outer / "extract").createDirectories()
+              extractOk(dir.path, tmp)
+              // Nothing from this archive is written at all: the link is skipped and the
+              // hardlink names no regular entry the archive wrote, so no outside content can
+              // have been copied in either.
+              File(tmp.path).listRecursively.filter(_.isRegularFile).toList shouldBe empty
+              noLinkUnder(tmp)
+            }
+          }
+      }
+
+      "end the chained-aliasing shape without writing outside the extraction root" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // The deep shape: link aliases chained through each other, so a single materialised
+            // link would carry the write one level above the root per hop.
+            val tgz = gz(tar(
+              tarEntry("sub/link", "".getBytes, typeFlag = '2', linkName = ".."),
+              tarEntry("sub/link/s2/escape", "".getBytes, typeFlag = '2', linkName = "../../.."),
+              tarEntry("a/b/c/l1", "".getBytes, typeFlag = '2', linkName = "../../.."),
+              tarEntry(
+                "a/b/c/l1/a/b/c/l1/x/y/z/up",
+                "".getBytes,
+                typeFlag = '2',
+                linkName = "../../../../../.."
+              ),
+              tarEntry("a/b/c/l1/a/b/c/l1/x/y/z/up/deep_payload.py", "x = 1\n".getBytes)
+            ))
+            write(dir / "deep.tar.gz", tgz)
+            File.usingTemporaryDirectory("chen-arch-outer-") { outer =>
+              val tmp       = (outer / "extract").createDirectories()
+              val extracted = extractOk(dir.path, tmp)
+              // The single top-level directory becomes the package root.
+              Files.readString(
+                extracted.head.root.resolve("b/c/l1/a/b/c/l1/x/y/z/up/deep_payload.py")
+              ) shouldBe "x = 1\n"
+              (outer / "deep_payload.py").exists shouldBe false
+              outer.children.map(_.name).toSet shouldBe Set("extract")
+              noLinkUnder(tmp)
+            }
+          }
+      }
+
+      "keep a benign sdist carrying an in-tree symlink analysable" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // The case a fix must not break: an sdist whose package dir aliases one of its own
+            // files. The sdist root is unwrapped, the real module keeps its name, and the alias
+            // is content, not a link.
+            val tgz = gz(tar(
+              tarEntry(
+                "pkg-1.0/PKG-INFO",
+                "Metadata-Version: 2.1\nName: pkg\nVersion: 1.0\n\n".getBytes
+              ),
+              tarEntry("pkg-1.0/pkg/__init__.py", "".getBytes),
+              tarEntry("pkg-1.0/pkg/real.py", "import os\n".getBytes),
+              tarEntry("pkg-1.0/pkg/alias.py", "".getBytes, typeFlag = '2', linkName = "real.py")
+            ))
+            write(dir / "benign.tar.gz", tgz)
+            val tmp       = tempDir("chen-extract-")
+            val extracted = extractOk(dir.path, tmp)
+            extracted should have size 1
+            val root = extracted.head.root
+            root.getFileName.toString shouldBe "pkg-1.0"
+            Files.readString(root.resolve("pkg/real.py")) shouldBe "import os\n"
+            Files.readString(root.resolve("pkg/alias.py")) shouldBe "import os\n"
+            noLinkUnder(tmp)
             tmp.delete(swallowIOExceptions = true)
           }
       }
@@ -295,6 +451,46 @@ class PythonArchiveHandlerTests extends AnyWordSpec with Matchers:
                   maxDepth = 10
                 )
             ex.getMessage should include("total-uncompressed-bytes ceiling")
+            tmp.delete(swallowIOExceptions = true)
+          }
+      }
+
+      "charge the bytes a link entry copies to the same ceiling" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            // One 16 KiB file under a 64 KiB ceiling, then link entries that copy it: each copy
+            // writes 16 KiB again, so the fifth one crosses the ceiling.
+            val body  = ("0" * (16 * 1024)).getBytes(StandardCharsets.UTF_8)
+            val links = (1 to 8).map(i => tarEntry(s"pkg/copy$i.py", "".getBytes, '1', "pkg/a.py"))
+            write(dir / "aliases.tar.gz", gz(tar(tarEntry("pkg/a.py", body) +: links*)))
+            val tmp = tempDir("chen-extract-")
+            val ex = the[RuntimeException] thrownBy
+                PythonArchiveHandler.extractArchivesWithLimits(
+                  dir.path,
+                  tmp.path,
+                  maxTotalUncompressedBytes = 64L * 1024,
+                  maxEntries = 200000,
+                  maxDepth = 10
+                )
+            ex.getMessage should include("total-uncompressed-bytes ceiling")
+            tmp.delete(swallowIOExceptions = true)
+          }
+      }
+
+      "skip a link entry that names itself" in {
+          File.usingTemporaryDirectory("chen-arch-") { dir =>
+            write(
+              dir / "self.tar.gz",
+              gz(tar(
+                tarEntry("pkg/a.py", "A = 1\n".getBytes),
+                tarEntry("pkg/a.py", "".getBytes, '2', "a.py"),
+                tarEntry("pkg/b.py", "".getBytes, '1', "pkg/a.py")
+              ))
+            )
+            val tmp  = tempDir("chen-extract-")
+            val root = extractOk(dir.path, tmp).head.root
+            Files.readString(root.resolve("a.py")) shouldBe "A = 1\n"
+            Files.readString(root.resolve("b.py")) shouldBe "A = 1\n"
+            noLinkUnder(tmp)
             tmp.delete(swallowIOExceptions = true)
           }
       }

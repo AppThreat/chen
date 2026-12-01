@@ -16,7 +16,7 @@ import scala.util.{Success, Try}
 class IgnoredFilesBatchTests extends AnyWordSpec with Matchers with BeforeAndAfterAll:
 
   private val phpAvailable: Boolean =
-      Try(ExternalCommand.run("php --version", ".", true)) match
+      Try(ExternalCommand.runProgram("php", Seq("--version"), ".")) match
         case Success(Success(_)) => true
         case _                   => false
 

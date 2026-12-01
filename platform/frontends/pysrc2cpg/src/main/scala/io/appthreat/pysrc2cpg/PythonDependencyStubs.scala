@@ -9,6 +9,7 @@ import io.appthreat.dataflowengineoss.queryengine.summaries.{
 }
 import io.appthreat.pythonparser.ast
 import io.appthreat.x2cpg.X2Cpg
+import io.appthreat.x2cpg.SourceFiles
 import io.appthreat.x2cpg.passes.frontend.CacheControl
 import io.appthreat.x2cpg.utils.AtomicWrites
 import io.shiftleft.codepropertygraph.Cpg
@@ -264,7 +265,7 @@ object PythonDependencyStubs:
     val selected = mutable.LinkedHashMap.empty[String, ResolvedFile] // rel -> file
     val seenAbs  = mutable.HashSet.empty[Path]
     origins.foreach { origin =>
-        collectOriginFiles(origin).foreach { f =>
+        collectOriginFiles(origin, inputPath).foreach { f =>
           val abs = f.abs.toAbsolutePath.normalize
           if seenAbs.add(abs) then selected.getOrElseUpdate(f.rel, f)
         }
@@ -349,8 +350,15 @@ object PythonDependencyStubs:
   /** Every `.py`/`.pyi` under `origin.root`, as package-relative `ResolvedFile`s. Where a module
     * ships both spellings the `.pyi` wins - the stub is the API contract; for stdlib modules it is
     * also the only spelling that exists. `__pycache__`, `*.dist-info` and `*.egg-info` are skipped.
+    *
+    * An origin inside the analysed input (the project's venv or `__pypackages__`) is walked under
+    * the same link rule as the input: a link out of it would parse foreign code under an in-project
+    * module name. An origin outside the input by design (a conda or system site-packages) is left
+    * alone; its trees legitimately carry links into their own distribution cache, and dropping them
+    * would lose real modules.
     */
-  private def collectOriginFiles(origin: Origin): Seq[ResolvedFile] =
+  private def collectOriginFiles(origin: Origin, inputPath: Path): Seq[ResolvedFile] =
+    val originInsideInput = SourceFiles.staysWithinInput(origin.root, inputPath)
     // One bounded walk per directory level would be clumsy; Files.walk is depth-unlimited but
     // the venv trees are finite and this runs once per build (cached afterwards).
     val all = Try {
@@ -358,7 +366,8 @@ object PythonDependencyStubs:
     }.getOrElse(Nil)
     val pyFiles = all.filter { p =>
       val n = p.getFileName.toString
-      Files.isRegularFile(p) && (n.endsWith(".py") || n.endsWith(".pyi"))
+      Files.isRegularFile(p) && (n.endsWith(".py") || n.endsWith(".pyi")) &&
+      (!originInsideInput || SourceFiles.staysWithinInput(p, inputPath))
     }
     pyFiles
         .map(p => ResolvedFile(origin, origin.root.relativize(p).toString.replace('\\', '/'), p))

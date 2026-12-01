@@ -218,13 +218,13 @@ class CpgCacheStoreTests extends AnyWordSpec with Matchers:
           CpgCacheStore.projectFingerprint(dir.toString, Seq.empty) should not be before
       }
 
-      "read the content behind a symbolic link to a file the project owns" in {
+      "read the content behind a symbolic link to a file inside the project" in {
           assume(!System.getProperty("os.name").toLowerCase.contains("win"))
           val dir    = project("a.js" -> "var a;")
-          val target = write(Files.createTempDirectory("fp-target"), "real.js", "one")
-          Files.createSymbolicLink(dir.resolve("alias.js"), target)
+          val inside = write(dir, "real.js", "one")
+          Files.createSymbolicLink(dir.resolve("alias.js"), inside)
           val before = CpgCacheStore.projectFingerprint(dir.toString, Seq.empty)
-          Files.writeString(target, "two")
+          Files.writeString(inside, "two")
           CpgCacheStore.projectFingerprint(dir.toString, Seq.empty) should not be before
       }
 

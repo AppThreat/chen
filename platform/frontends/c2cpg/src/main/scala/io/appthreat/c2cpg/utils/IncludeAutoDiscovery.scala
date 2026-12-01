@@ -2,6 +2,7 @@ package io.appthreat.c2cpg.utils
 
 import io.appthreat.c2cpg.Config
 import io.appthreat.c2cpg.parser.FileDefaults
+import io.appthreat.x2cpg.SourceFiles
 import io.appthreat.x2cpg.utils.ExecutableLookup
 import org.slf4j.LoggerFactory
 
@@ -257,6 +258,9 @@ object IncludeAutoDiscovery:
 
     Try {
         val roots = Set(rootPath.toAbsolutePath)
+        // A candidate whose real path leaves the input (a committed `include -> ../elsewhere`
+        // link) would have its whole subtree walked and its headers preprocessed into the CPG,
+        // so it is dropped here before `containsHeaderFile` ever opens it.
         val candidateDirs = Files.walk(rootPath, 8)
             .filter(Files.isDirectory(_))
             .filter { p =>
@@ -264,6 +268,7 @@ object IncludeAutoDiscovery:
               (name.startsWith("include") || name == "headers" || name == "library") &&
               !isExcludedPath(p)
             }
+            .filter(p => SourceFiles.staysWithinInput(p, rootPath))
             .map(_.toAbsolutePath)
             .collect(Collectors.toSet[Path])
             .asScala

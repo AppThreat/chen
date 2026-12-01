@@ -67,4 +67,90 @@ class SourceFilesTests extends AnyWordSpec with Matchers with Inside:
           }
       }
   }
+
+  "walking a directory that carries links" should {
+
+      /** The shared shape: a project with `app.c` and `lib/inner.c`, a sibling directory outside
+        * it, and every link shape the walk has to decide about. Results are asserted as paths below
+        * the project root, so they hold wherever the temp directories land. Windows needs
+        * privileges for symlink creation, so every case is ignored there.
+        */
+      def withLinkedProject(test: File => Unit): Unit =
+          File.usingTemporaryDirectory("chen-walk-out-") { outside =>
+              File.usingTemporaryDirectory("chen-walk-repo-") { repo =>
+                (repo / "app.c").write("int main(void) { return 0; }\n")
+                (repo / "lib").createDirectory()
+                (repo / "lib" / "inner.c").write("int inner(void) { return 1; }\n")
+                (outside / "outside_module.c").write("int outside(void) { return 2; }\n")
+                (outside / "more").createDirectory()
+                (outside / "more" / "nested.c").write("int nested(void) { return 3; }\n")
+                java.nio.file.Files.createSymbolicLink((repo / "shared").path, outside.path)
+                java.nio.file.Files.createSymbolicLink(
+                  (repo / "helper.c").path,
+                  (outside / "outside_module.c").path
+                )
+                java.nio.file.Files.createSymbolicLink((repo / "alias").path, (repo / "lib").path)
+                java.nio.file.Files.createSymbolicLink((repo / "loop").path, repo.path)
+                java.nio.file.Files.createSymbolicLink(
+                  (repo / "dangling.c").path,
+                  (outside / "nowhere.c").path
+                )
+                test(repo)
+              }
+          }
+
+      /** Determined files as paths below the walked root. */
+      def relNames(root: File, input: File): List[String] =
+          SourceFiles.determine(input.pathAsString, Set(".c"))
+              .map(p => root.path.relativize(java.nio.file.Paths.get(p)).toString)
+              .sorted
+
+      "not follow a link to a directory or to a file outside the input" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+            val names = relNames(repo, repo)
+            names should not contain "shared/outside_module.c"
+            names should not contain "shared/more/nested.c"
+            names should not contain "helper.c"
+            // the links themselves are left untouched on disk
+            (repo / "shared").exists shouldBe true
+            (repo / "helper.c").exists shouldBe true
+          }
+      }
+
+      "still follow a link that stays inside the input" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+              relNames(repo, repo) should contain("alias/inner.c")
+          }
+      }
+
+      "report the in-project files once each with unchanged names" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+              relNames(repo, repo) shouldBe List("alias/inner.c", "app.c", "lib/inner.c")
+          }
+      }
+
+      "end a link cycle without error" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+              noException should be thrownBy relNames(repo, repo)
+          }
+      }
+
+      "ignore a dangling link without failing the walk" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+            noException should be thrownBy relNames(repo, repo)
+            relNames(repo, repo) should not contain "dangling.c"
+          }
+      }
+
+      "walk a project whose input path is itself a link" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+              File.usingTemporaryDirectory("chen-walk-linkroot-") { linkRoot =>
+                java.nio.file.Files.createSymbolicLink((linkRoot / "proj").path, repo.path)
+                val files = SourceFiles.determine((linkRoot / "proj").pathAsString, Set(".c"))
+                files should have size 3
+                files.map(p => File(p).name).sorted shouldBe List("app.c", "inner.c", "inner.c")
+              }
+          }
+      }
+  }
 end SourceFilesTests

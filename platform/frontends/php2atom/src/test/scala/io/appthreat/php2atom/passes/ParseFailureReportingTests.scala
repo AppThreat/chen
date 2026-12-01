@@ -24,13 +24,13 @@ import scala.util.{Success, Try}
 class ParseFailureReportingTests extends AnyWordSpec with Matchers with BeforeAndAfterAll:
 
   private val phpAvailable: Boolean =
-      Try(ExternalCommand.run("php --version", ".", true)) match
+      Try(ExternalCommand.runProgram("php", Seq("--version"), ".")) match
         case Success(Success(_)) => true
         case _                   => false
 
   /** True when the real batch generator is runnable; the stub-generator tests need only php. */
   private val phpAstgenAvailable: Boolean =
-      Try(ExternalCommand.run("phpastgen --help", ".", true)) match
+      Try(ExternalCommand.runProgram("phpastgen", Seq("--help"), ".")) match
         case Success(Success(_)) => true
         case _                   => false
 

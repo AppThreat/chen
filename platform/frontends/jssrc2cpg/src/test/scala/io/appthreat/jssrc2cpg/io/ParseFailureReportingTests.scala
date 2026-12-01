@@ -24,7 +24,7 @@ class ParseFailureReportingTests extends JsSrc2CpgSuite with BeforeAndAfterAll:
 
   /** True when the astgen binary this suite drives is runnable. */
   private val astgenAvailable: Boolean =
-      io.appthreat.x2cpg.utils.ExternalCommand.run("astgen --version", ".", true).isSuccess
+      io.appthreat.x2cpg.utils.ExternalCommand.runProgram("astgen", Seq("--version"), ".").isSuccess
 
   private def cancelUnlessAstgen(): Unit =
       if !astgenAvailable then cancel("astgen is not on PATH")

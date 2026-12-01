@@ -15,12 +15,13 @@ object ExternalCommand:
   private val IS_WIN: Boolean =
       scala.util.Properties.isWin
 
-  private val shellPrefix: Seq[String] =
-      if IS_WIN then "cmd" :: "/c" :: Nil else "sh" :: "-c" :: Nil
-
-  /** Added to the environment of every process started here: on Windows it stops `cmd` from looking
-    * in the working directory, often the project being scanned, for a program named without a path.
-    * A variable of the same name in a caller's `extraEnv` wins.
+  /** Added to the environment of every child process started here. On Windows the variable is
+    * honoured by the child and by a `cmd.exe` the child starts, which then skip the working
+    * directory when resolving a program named without a path. It does NOT affect the lookup this
+    * process makes for the program it is about to start (the variable would have to be in this
+    * JVM's own environment, which a running process cannot change); that lookup is kept safe by
+    * resolving every program through [[ExecutableLookup]] before it is started. A variable of the
+    * same name in a caller's `extraEnv` wins.
     */
   private def withHostEnv(extraEnv: Map[String, String]): Map[String, String] =
       ExecutableLookup.environment(IS_WIN) ++ extraEnv
@@ -45,33 +46,11 @@ object ExternalCommand:
                        |""".stripMargin
           Failure(new RuntimeException(message))
 
-  def run(command: String, cwd: String, separateStdErr: Boolean): Try[Seq[String]] =
-      run(command, cwd, Map.empty, separateStdErr)
-
-  def run(
-    command: String,
-    cwd: String,
-    extraEnv: Map[String, String] = Map.empty,
-    separateStdErr: Boolean = false
-  ): Try[Seq[String]] =
-    val stdOutOutput = new ConcurrentLinkedQueue[String]
-    val stdErrOutput =
-        if separateStdErr then new ConcurrentLinkedQueue[String] else stdOutOutput
-    val processLogger = ProcessLogger(stdOutOutput.add, stdErrOutput.add)
-
-    Process(shellPrefix :+ command, new java.io.File(cwd), withHostEnv(extraEnv).toList*).!(
-      processLogger
-    ) match
-      case 0 =>
-          Success(stdOutOutput.asScala.toSeq)
-      case _ =>
-          Failure(new RuntimeException(stdErrOutput.asScala.mkString(System.lineSeparator())))
-
   /** Runs `program` with `args` in `cwd`, with no shell: each argument reaches the program as it
     * is, whatever characters it holds. The program is resolved with [[ExecutableLookup.command]],
     * so a bare name comes from an absolute `PATH` directory and nothing under `excluded` is run.
-    * The result is as [[run]]'s: the output lines, or a failure whose message is the error output
-    * (all output unless `separateStdErr`).
+    * The result is the output lines, or a failure whose message is the error output (all output
+    * unless `separateStdErr`).
     */
   def runProgram(
     program: String,
@@ -100,38 +79,16 @@ object ExternalCommand:
               case Failure(e) => Failure(e)
   end runProgram
 
-  private val COMMAND_AND: String = " && "
-
-  def toOSCommand(command: String): String = if IS_WIN then command + ".cmd" else command
-
-  def runMultiple(
-    command: String,
-    inDir: String = ".",
-    extraEnv: Map[String, String] = Map.empty
-  ): Try[String] =
-    val dir           = new java.io.File(inDir)
-    val stdOutOutput  = new ConcurrentLinkedQueue[String]
-    val stdErrOutput  = new ConcurrentLinkedQueue[String]
-    val processLogger = ProcessLogger(stdOutOutput.add, stdErrOutput.add)
-    val commands      = command.split(COMMAND_AND).toSeq
-    commands.map { cmd =>
-      val cmdWithQuotesAroundDir = cmd.replace(inDir, s"'$inDir'")
-      Try(Process(cmdWithQuotesAroundDir, dir, withHostEnv(extraEnv).toList*).!(processLogger)).getOrElse(
-        1
-      )
-    }.sum match
-      case 0 =>
-          Success(stdOutOutput.asScala.mkString(System.lineSeparator()))
-      case _ =>
-          val allOutput = stdOutOutput.asScala ++ stdErrOutput.asScala
-          Failure(new RuntimeException(allOutput.mkString(System.lineSeparator())))
-  end runMultiple
-
   /** Milliseconds `waitFor` grants a process started by [[runWithResult]] past its `timeoutMillis`
     * before the exit value is read with a fallback, after it was destroyed.
     */
   private val DESTROY_SETTLE_MS = 5000L
 
+  /** Runs `command` as given, its first element an absolute path to the program (resolve a bare
+    * name with [[ExecutableLookup]] first, or use [[runProgram]]). A program that is not named by
+    * an absolute path is not started: the operating system would look a bare name up in this
+    * process's working directory, often the scanned project, before `PATH`.
+    */
   def runWithResult(
     command: Seq[String],
     cwd: String,
@@ -139,6 +96,15 @@ object ExternalCommand:
     extraEnv: Map[String, String] = Map.empty,
     timeoutMillis: Long = -1L
   ): ExternalCommandResult =
+    if !command.headOption.exists(p => Try(Paths.get(p).isAbsolute).getOrElse(false)) then
+      return ExternalCommandResult(
+        1,
+        Seq.empty,
+        Seq(
+          s"'${command.headOption.getOrElse("")}' is not an absolute path; programs are " +
+              "resolved before they are started"
+        )
+      )
     val builder = new ProcessBuilder()
         .command(command.toArray*)
         .directory(new File(cwd))

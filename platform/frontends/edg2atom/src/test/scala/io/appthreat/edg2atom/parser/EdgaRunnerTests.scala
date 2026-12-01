@@ -24,6 +24,22 @@ class EdgaRunnerTests extends AnyWordSpec with Matchers:
             EdgaRunner.locateInPath(path, EdgaRunner.binaryName(windows = false)) shouldBe empty
           }
       }
+      "skip a PATH directory inside the scanned project and keep searching" in {
+          File.usingTemporaryDirectory("edga-locate-excluded") { dir =>
+            val project = (dir / "project").createDirectory()
+            val tools   = (dir / "tools").createDirectory()
+            Seq(project, tools).foreach { d =>
+              (d / "edga").writeText("binary")
+              (d / "edga").toJava.setExecutable(true)
+            }
+            val sep  = java.io.File.pathSeparator
+            val path = Seq("relative-bin", project.pathAsString, tools.pathAsString).mkString(sep)
+            EdgaRunner.locateInPath(path, "edga", Seq(project.path)) shouldBe Some(
+              (tools / "edga").path.toAbsolutePath.toString
+            )
+            EdgaRunner.locateInPath(project.pathAsString, "edga", Seq(project.path)) shouldBe empty
+          }
+      }
       "read the PATH variable whatever case the host spells it with" in {
           EdgaRunner.pathEnvironment(Map("Path" -> "C:\\bin")) shouldBe "C:\\bin"
           EdgaRunner.pathEnvironment(Map("PATH" -> "/usr/bin")) shouldBe "/usr/bin"

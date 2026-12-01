@@ -1,6 +1,7 @@
 package io.appthreat.x2cpg.utils.dependency
 
 import better.files.File
+import io.appthreat.x2cpg.{SourceFiles, utils}
 import io.appthreat.x2cpg.utils.{ExecutableLookup, ExternalCommand}
 import io.appthreat.x2cpg.utils.dependency.GradleConfigKeys.GradleConfigKey
 
@@ -82,21 +83,30 @@ object DependencyResolver:
       file.pathAsString.endsWith("pom.xml")
 
   private def findSupportedBuildFiles(currentDir: File, depth: Int = 0): List[Path] =
+      findBuildFilesUnder(currentDir, currentDir, depth)
+
+  private def findBuildFilesUnder(root: File, currentDir: File, depth: Int): List[Path] =
       if depth >= MaxSearchDepth then
         Nil
       else
         val (childDirectories, childFiles) = currentDir.children.partition(_.isDirectory)
+        // A link out of the project (to a directory or a build file) is not followed: a build
+        // file behind it would be read and its dependencies fetched under an in-project name.
+        val insideDirectories = childDirectories.filter(dir =>
+            SourceFiles.staysWithinInput(dir.path, root.path)
+        )
+        val childFileList =
+            childFiles.filter(file => SourceFiles.staysWithinInput(file.path, root.path)).toList
         // Only fetch dependencies once for projects with both a build.gradle and a pom.xml file
-        val childFileList = childFiles.toList
         childFileList
             .find(isGradleBuildFile)
             .orElse(childFileList.find(isMavenBuildFile)) match
           case Some(buildFile) => buildFile.path :: Nil
 
-          case None if childDirectories.isEmpty => Nil
+          case None if insideDirectories.isEmpty => Nil
 
           case None =>
-              childDirectories.flatMap { dir =>
-                  findSupportedBuildFiles(dir, depth + 1)
+              insideDirectories.flatMap { dir =>
+                  findBuildFilesUnder(root, dir, depth + 1)
               }.toList
 end DependencyResolver

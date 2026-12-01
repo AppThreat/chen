@@ -48,10 +48,19 @@ object SourceFiles:
 
     private val seenFiles = scala.collection.mutable.ArrayBuffer.empty[Path]
 
+    /** The real path of the input root, computed once: the input itself may be a link (macOS `/tmp`
+      * and `/var`, a symlinked checkout), and every link check below compares against this real
+      * root, not the textual one.
+      */
+    private val realRoot: Path = realPathOf(Paths.get(inputPath))
+
+    private var skippedLinks = 0
+
     def files(): Array[File] = seenFiles.map(File(_)).toArray
 
     override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
-        if filterFile(
+        if !isInside(dir, alwaysResolve = true) then FileVisitResult.SKIP_SUBTREE
+        else if filterFile(
             dir.toString,
             inputPath,
             ignoredDefaultRegex,
@@ -65,6 +74,7 @@ object SourceFiles:
 
     override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
       if
+        isInside(file, alwaysResolve = Files.isSymbolicLink(file)) &&
         hasSourceFileExtension(file, sourceFileExtensions) &&
         filterFile(
           file.toString,
@@ -85,7 +95,42 @@ object SourceFiles:
 
     override def postVisitDirectory(dir: Path, exc: java.io.IOException): FileVisitResult =
         FileVisitResult.CONTINUE
+
+    def skippedLinkCount: Int = skippedLinks
+
+    /** Whether `path` may be walked or read. A directory is always checked by its real path (once
+      * per directory, which also catches a Windows junction, whose real path differs from its
+      * spelling); a file only when it is a link itself, since a plain file in an accepted directory
+      * is inside. A link out of the input, or one that leads nowhere, is skipped and counted: it
+      * would bring foreign code into the analysis under a path that looks internal.
+      */
+    private def isInside(path: Path, alwaysResolve: Boolean): Boolean =
+        if !alwaysResolve then true
+        else if realPathWithin(path, realRoot) then true
+        else
+          skippedLinks += 1
+          logger.debug(s"Ignoring '$path' (link out of the input directory, or dangling)")
+          false
   end FailsafeFileVisitor
+
+  /** The real path of a path, falling back to the path itself when it cannot be resolved. Used for
+    * the input root only, which may legitimately vanish or be unreadable in tests.
+    */
+  private def realPathOf(path: Path): Path =
+      Try(path.toRealPath()).getOrElse(path.toAbsolutePath.normalize)
+
+  /** Whether the real path of `path` lies under `realRoot`. A path that cannot be resolved (a
+    * dangling link, an unreadable component) is not inside.
+    */
+  private def realPathWithin(path: Path, realRoot: Path): Boolean =
+      Try(path.toRealPath()).toOption.exists(_.startsWith(realRoot))
+
+  /** True when `path` may be read or walked as part of an analysis rooted at `inputPath`: its real
+    * path stays under the real path of the input root. A link out of the input, or a dangling one,
+    * is not. Shared by the file walk and the other passes that enumerate the analysed input.
+    */
+  def staysWithinInput(path: Path, inputPath: Path): Boolean =
+      realPathWithin(path, realPathOf(inputPath))
 
   private def isIgnoredByFileList(filePath: String, ignoredFiles: Seq[String]): Boolean =
     val filePathFile = File(filePath)
@@ -256,6 +301,12 @@ object SourceFiles:
       ignoredFilesPath
     )
     Files.walkFileTree(dir.path, visitOptions.toSet.asJava, Int.MaxValue, visitor)
+    if visitor.skippedLinkCount > 0 then
+      // One summary per run at the level the walk uses for similar skips (a cyclic link is
+      // warned about there); the per-link detail is at debug.
+      logger.warn(
+        s"Ignored ${visitor.skippedLinkCount} link(s) pointing outside the input directory or nowhere"
+      )
     val matchingFiles = visitor.files().map(_.pathAsString)
     matchingFiles.toList.sorted
   end determine
