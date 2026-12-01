@@ -1,0 +1,36 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsSupport.scala
+  s_c0ec28ee5ae4b4::t_8d59e54642261c 447
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/types/CommonJsRequirePackageTypingTests.scala
+  s_c0ec28ee5ae4b4::t_e436b904fe0f39 155-156,207-209
+  s_c0ec28ee5ae4b4::t_b96b7c1db706b1 37-38,64,73-93,134,157-206
+  s_c0ec28ee5ae4b4::t_7515e6fe855648 1-36,39-63,65-72,94-133,135-154,211-215,223-230
+  s_c0ec28ee5ae4b4::t_9aed99637fcb66 210,216-222
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/JavaScriptTypeRecovery.scala
+  s_c0ec28ee5ae4b4::t_e36d91c1f727c7 560-578
+  s_c0ec28ee5ae4b4::t_b96b7c1db706b1 98,100-102,104,234-235,305,580-600
+  s_c0ec28ee5ae4b4::t_21334c45320e6e 358-363
+  s_c0ec28ee5ae4b4::t_6c0f97508c5722 232,236,238-239,241-247,249-251,255-257,259-304,306-307,309-313,316-322,327-333,337,341-354
+  s_c0ec28ee5ae4b4::t_16108a93ea43a4 6,14,19-22,24-45,47-56,60-78,80-97,99,103,105-113,141-143,152-154
+  s_c0ec28ee5ae4b4::t_4eef5742551191 79
+  s_c0ec28ee5ae4b4::t_b860408f63e32e 371
+  s_c0ec28ee5ae4b4::t_4aed818e15125b 237,248,252-254,258
+  s_c0ec28ee5ae4b4::t_4299208d8a1ec4 240
+  s_c0ec28ee5ae4b4::t_352a8f90e7780e 57-59
+  s_c0ec28ee5ae4b4::t_1d5b1281e9eca7 233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fcceb89442c719fa4ddb87eb67704447ed41cbbc",
+  "prompts": {},
+  "sessions": {
+    "s_c0ec28ee5ae4b4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_5bf718f7-1991-4bcd-a737-0d66e9396776",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
