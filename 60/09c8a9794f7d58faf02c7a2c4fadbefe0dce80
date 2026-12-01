@@ -1,0 +1,34 @@
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/AbstractPassTest.scala
+  s_c0ec28ee5ae4b4::t_b96b7c1db706b1 43-54,56,65-76,78,110-123,136-152
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/utils/AstGenRunner.scala
+  s_c0ec28ee5ae4b4::t_11b412caf7008c 15
+  s_c0ec28ee5ae4b4::t_863510a9fea34a 154-171,173-179
+  s_c0ec28ee5ae4b4::t_90e6f9245a76d1 345-346,348
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/passes/frontend/ExternalParseCacheTests.scala
+  s_c0ec28ee5ae4b4::t_cc2070e69f3575 278-295
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/ExternalParseCache.scala
+  s_c0ec28ee5ae4b4::t_fda6da19974b0c 123-125,141-150,154,156-168,174
+  s_c0ec28ee5ae4b4::t_2963cdab8df8d3 7-17
+  s_c0ec28ee5ae4b4::t_b96b7c1db706b1 131-135,169-170,172-173
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyAstGenRunner.scala
+  s_c0ec28ee5ae4b4::t_aa1981fd4e32be 174-186,189-195
+  s_c0ec28ee5ae4b4::t_53e0e2ce2952ac 20
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/utils/AstGenRunnerCacheTests.scala
+  s_c0ec28ee5ae4b4::t_3180d40cdec871 85-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6009c8a9794f7d58faf02c7a2c4fadbefe0dce80",
+  "prompts": {},
+  "sessions": {
+    "s_c0ec28ee5ae4b4": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_5bf718f7-1991-4bcd-a737-0d66e9396776",
+        "model": "GLM-5.3-Flash"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
