@@ -25,24 +25,23 @@ class JavaScriptTypeRecoveryPass(cpg: Cpg, config: XTypeRecoveryConfig = XTypeRe
 
 private object JavaScriptTypeRecovery:
 
-  private[passes] def isBareExternalPackage(entity: String): Boolean =
-      entity.nonEmpty &&
-          !entity.startsWith(".") &&
-          !entity.startsWith("/") &&
-          !entity.contains("::program") &&
-          (!entity.contains(':') || (entity.startsWith("node:") && entity.indexOf(':', 5) == -1))
-
+  /** The npm package an imported entity (`express`, `express:Router`, `lodash/fp`, `node:fs`)
+    * belongs to, by [[JsModules.packageOf]]; None for relative paths, path aliases (`#lib/db`,
+    * `~/db`, `$lib/x`, `@/x`) and the framework pseudo-packages `packageOf` reports for them.
+    */
   private[passes] def externalPackageOf(entity: String): Option[String] =
-      if entity.isEmpty || entity.startsWith(".") || entity.startsWith("/") ||
-        entity.contains("::program")
-      then None
-      else if entity.startsWith("node:") then
-        val secondColon = entity.indexOf(':', 5)
-        Some(if secondColon == -1 then entity else entity.substring(0, secondColon))
+      if entity.contains("::program") then None
       else
-        val colon = entity.indexOf(':')
-        val pkg   = if colon == -1 then entity else entity.substring(0, colon)
-        Option.when(pkg.nonEmpty)(pkg)
+        val module =
+            if entity.startsWith("node:") then "node:" + entity.drop(5).takeWhile(_ != ':')
+            else entity.takeWhile(_ != ':')
+        JsModules.packageOf(module).filterNot(p => p.startsWith("#") || p.startsWith("$"))
+
+  /** True when `entity` names a package itself (`express`, `@scope/pkg`, `node:fs`), not one of its
+    * members (`express:Router`) or subpaths (`lodash/fp`).
+    */
+  private[passes] def isBareExternalPackage(entity: String): Boolean =
+      externalPackageOf(entity).contains(entity.stripPrefix("node:"))
 
   /** Maps declaration-only backing packages (such as `express-serve-static-core`, introduced by
     * `@types/express`) to the runtime package imported by the project (`express`) when calls on
@@ -71,9 +70,14 @@ private object JavaScriptTypeRecovery:
                   c.name.startsWith("<operator>") || c.name == "require" || c.name == "import"
               )
               .foreach { c =>
+                // `app.get()` names its receiver as argument 0; a plain `express()` has a
+                // synthetic `this` there and the binding as its receiver. A member call on any
+                // other expression (`res.status(200).send()`) is not a call on the binding.
                 val invokedPkg = c.argumentOption(0) match
                   case Some(id: Identifier) if id.name != "this" => bindingToPkg.get(id.name)
-                  case _                                         => bindingToPkg.get(c.name)
+                  case _ =>
+                      c._receiverOut.collectFirst { case id: Identifier => id.name }
+                          .flatMap(bindingToPkg.get)
                 invokedPkg.foreach { runtimePkg =>
                   val assignedTypes = c.inAssignment.target.collect { case id: Identifier =>
                       id.typeFullName +: id.refsTo.collectAll[Local].typeFullName.l
@@ -232,11 +236,13 @@ private class RecoverForJavaScriptFile(
   private val setTypesCalled = mutable.HashSet.empty[Long]
 
   /** Direct CommonJS module bindings (`const express = require("express")`), excluding destructured
-    * requires (`const { Router } = require("express")`) and property accesses.
+    * requires (`const { Router } = require("express")`) and property accesses: the ids of their
+    * import nodes, and the package of each local that is assigned only that require, so a binding
+    * reassigned later (`e = require("./mock")`) keeps the types the checker gave it.
     */
-  private lazy val directCjsRequireInfo: (Map[String, String], Map[Long, String]) =
-    val byAlias = mutable.HashMap.empty[String, String]
-    val byLocal = mutable.HashMap.empty[Long, String]
+  private lazy val directRequires: (Set[Long], Map[Long, String]) =
+    val imports = mutable.HashSet.empty[Long]
+    val locals  = mutable.HashMap.empty[Long, String]
     importNodes.foreach { imp =>
         if imp.call.nameExact("require").nonEmpty then
           for
@@ -244,19 +250,27 @@ private class RecoverForJavaScriptFile(
             alias  <- imp.importedAs
             lhs    <- imp.call.inAssignment.target.isIdentifier.headOption if lhs.name == alias
           do
-            byAlias.put(alias, entity)
-            lhs.refsTo.collectAll[Local].foreach(l => byLocal.put(l.id(), entity))
+            imports += imp.id()
+            lhs.refsTo.collectAll[Local].foreach { local =>
+                val assignedTimes = local.referencingIdentifiers.count(id =>
+                    id.inAssignment.target.isIdentifier.exists(_ == id)
+                )
+                if assignedTimes == 1 then locals.put(local.id(), entity)
+            }
     }
-    (byAlias.toMap, byLocal.toMap)
+    (imports.toSet, locals.toMap)
 
-  private def directCjsRequires: Map[String, String]    = directCjsRequireInfo._1
-  private def directCjsRequireLocals: Map[Long, String] = directCjsRequireInfo._2
+  private def directRequireImports: Set[Long]        = directRequires._1
+  private def directRequireLocals: Map[Long, String] = directRequires._2
 
-  private def directRequirePackageOf(node: AstNode): Option[String] = node match
-    case l: Local => directCjsRequireLocals.get(l.id())
-    case i: Identifier =>
-        i.refsTo.collectAll[Local].headOption.flatMap(l => directCjsRequireLocals.get(l.id()))
-    case _ => None
+  private def directRequirePackageOf(node: AstNode): Option[String] =
+      if directRequireLocals.isEmpty then None
+      else
+        node match
+          case l: Local => directRequireLocals.get(l.id())
+          case i: Identifier =>
+              i.refsTo.collectAll[Local].headOption.flatMap(l => directRequireLocals.get(l.id()))
+          case _ => None
 
   private def remapDeclarationType(tpe: String): Option[(String, String)] =
       if declarationPackageAliases.isEmpty then None
@@ -268,42 +282,30 @@ private class RecoverForJavaScriptFile(
               (s"$runtimePkg${tpe.substring(colon)}", tpe)
           }
 
-  override protected def visitImport(i: Import): Unit =
-    val isDirectExternalRequire = (for
-      entity <- i.importedEntity
-      alias  <- i.importedAs
-      if directCjsRequires.get(alias).contains(entity)
-    yield ()).isDefined
-    for
-      resolvedImport <- i.call.tag
-      alias          <- i.importedAs
-    do
-      import io.appthreat.x2cpg.passes.frontend.ImportsPass.*
-      ResolvedImport.tagToResolvedImport(resolvedImport).foreach {
-          case UnknownMethod(fullName, a, receiver, _)
-              if isDirectExternalRequire && i.importedEntity.contains(fullName) =>
-              symbolTable.append(CallAlias(a, receiver), s"$fullName${pathSep}default")
-          case UnknownMethod(fullName, a, receiver, _) =>
-              symbolTable.append(CallAlias(a, receiver), fullName)
-          case UnknownTypeDecl(fullName, _) =>
-              symbolTable.append(LocalVar(alias), fullName)
-          case ResolvedMethod(fullName, a, receiver, _) =>
-              symbolTable.append(CallAlias(a, receiver), fullName)
-          case ResolvedTypeDecl(fullName, _) =>
-              symbolTable.append(LocalVar(alias), fullName)
-          case ResolvedMember(basePath, memberName, _) =>
-              val matchingIdentifiers = cpg.method.fullNameExact(basePath).local
-              val matchingMembers     = cpg.typeDecl.fullNameExact(basePath).member
-              val memberTypes = (matchingMembers ++ matchingIdentifiers)
-                  .nameExact(memberName)
-                  .getKnownTypes
-              symbolTable.append(LocalVar(alias), memberTypes)
-          case UnknownImport(path, _) =>
-              symbolTable.append(CallAlias(alias), path)
-              symbolTable.append(LocalVar(alias), path)
+  /** The default export of a directly required package is what calling the binding invokes, so
+    * `express()` resolves to `express:default` rather than to the package itself.
+    */
+  override protected def visitResolvedImport(
+    i: Import,
+    alias: String,
+    resolved: ImportsPass.ResolvedImport
+  ): Unit = resolved match
+    case ImportsPass.UnknownMethod(fullName, callAlias, receiver, _)
+        if directRequireImports.contains(i.id()) && i.importedEntity.contains(fullName) =>
+        symbolTable.append(CallAlias(callAlias, receiver), s"$fullName${pathSep}default")
+    case _ => super.visitResolvedImport(i, alias, resolved)
+
+  /** `x`'s known types with declaration-package types remapped to their runtime package; the
+    * first original type is remembered for the type hints.
+    */
+  private def remappedKnownTypes(x: AstNode): Set[String] =
+      x.getKnownTypes.map { t =>
+          remapDeclarationType(t) match
+            case Some((remapped, origDecl)) =>
+                originalDeclarationTypes.putIfAbsent(x.id(), origDecl)
+                remapped
+            case None => t
       }
-    end for
-  end visitImport
 
   override protected def prepopulateSymbolTableEntry(x: AstNode): Unit = x match
     case x @ (_: Identifier | _: Local) if directRequirePackageOf(x).isDefined =>
@@ -324,32 +326,16 @@ private class RecoverForJavaScriptFile(
         val baseName             = typeFullName.takeWhile(_ != '<')
         val typeHints            = symbolTable.get(LocalVar(baseName)) - typeFullName
         lazy val cpgTypeFullName = typeDeclFullNamesByName.getOrElse(baseName, Set.empty)
-        val remappedKnown = x.getKnownTypes.map { t =>
-            remapDeclarationType(t) match
-              case Some((remapped, origDecl)) =>
-                  originalDeclarationTypes.putIfAbsent(x.id(), origDecl)
-                  remapped
-              case None => t
-        }
         val resolvedTypeHints =
             if typeHints.nonEmpty then symbolTable.put(x, typeHints)
             else if cpgTypeFullName.nonEmpty then symbolTable.put(x, cpgTypeFullName)
-            else symbolTable.put(x, remappedKnown)
+            else symbolTable.put(x, remappedKnownTypes(x))
         if !resolvedTypeHints.contains(typeFullName) && resolvedTypeHints.sizeIs == 1 then
           builder.setNodeProperty(x, PropertyNames.TYPE_FULL_NAME, resolvedTypeHints.head)
     case x @ (_: Identifier | _: Local | _: MethodParameterIn) =>
-        val remappedKnown = x.getKnownTypes.map { t =>
-            remapDeclarationType(t) match
-              case Some((remapped, origDecl)) =>
-                  originalDeclarationTypes.putIfAbsent(x.id(), origDecl)
-                  remapped
-              case None => t
-        }
-        symbolTable.put(x, remappedKnown)
+        symbolTable.put(x, remappedKnownTypes(x))
     case x: Call =>
-        remapDeclarationType(x.typeFullName).foreach { case (remapped, _) =>
-            builder.setNodeProperty(x, PropertyNames.TYPE_FULL_NAME, remapped)
-        }
+        // the call's own type is remapped for every call in prepopulateSymbolTable
         symbolTable.put(x, (x.methodFullName +: x.dynamicTypeHintFullName).toSet)
     case _ =>
 

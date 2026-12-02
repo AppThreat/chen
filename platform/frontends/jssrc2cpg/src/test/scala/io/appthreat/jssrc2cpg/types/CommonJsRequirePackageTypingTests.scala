@@ -38,7 +38,7 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
         (dir / "node_modules" / "@types" / "express-serve-static-core").createDirectories()
     (coreDir / "index.d.ts").write(
       """export interface Request { body: any; }
-        |export interface Response { send(body?: any): this; }
+        |export interface Response { send(body?: any): this; status(code: number): this; }
         |export interface Router {
         |  get(path: string, handler: (req: Request, res: Response) => void): this;
         |}
@@ -119,6 +119,36 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
 
             val List(local) = cpg.local.nameExact("createApp").l
             local.typeFullName shouldBe "express"
+          }
+      }
+  }
+
+  "CommonJS requires that are not a package's default export" should {
+      "leave relative files, path aliases, destructured members and subpaths alone" in {
+          val src =
+              """const local = require("./express");
+                |const db = require("#lib/db");
+                |const { Router } = require("express");
+                |const fp = require("lodash/fp");
+                |local();
+                |db();
+                |Router();
+                |fp();
+                |""".stripMargin
+          runRecovered(src, withTypings = false) { cpg =>
+            cpg.call.nameExact("local", "db", "Router", "fp").methodFullName.l
+                .filter(_.endsWith(":default")) shouldBe empty
+          }
+      }
+
+      "not force the package type on a binding that is assigned again" in {
+          val src =
+              """let e = require("express");
+                |e = require("./mock");
+                |e();
+                |""".stripMargin
+          runRecovered(src, withTypings = false) { cpg =>
+            cpg.local.nameExact("e").typeFullName.l should not contain "express"
           }
       }
   }
@@ -204,6 +234,23 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
                 )
                 cpg.call.nameExact("send").methodFullName.l shouldBe List("express:Response:send")
               }
+          }
+      }
+
+      "keep the remap when a member call shares its name with another required package" in {
+          // `send` is also a package here; `res.status(200).send()` is a call on the response,
+          // not on that binding, so express stays the only runtime package for the declarations.
+          val src =
+              """const express = require("express");
+                |const send = require("send");
+                |const app = express();
+                |app.get("/", (req, res) => {
+                |  res.status(200).send("hello");
+                |});
+                |""".stripMargin
+          runRecovered(src, withTypings = true) { cpg =>
+            cpg.local.nameExact("app").typeFullName.l shouldBe List("express:Express")
+            cpg.parameter.nameExact("res").typeFullName.l shouldBe List("express:Response")
           }
       }
 
