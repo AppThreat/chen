@@ -12,8 +12,23 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
 
   private val RE_CHARS = "[](){}*+&|?.,\\$"
 
+  // Nodes already given a tag name by this pass, so a node matched by two rules of one crypto
+  // tagger carries each tag name once.
+  private val taggedOnce = scala.collection.mutable.HashSet.empty[(Long, String)]
+
+  /** Tags a node unless it already carries a tag of that name, whether from an earlier pass or from
+    * another rule of this one.
+    */
   private def tagNode(node: StoredNode, tagName: String)(using dstGraph: DiffGraphBuilder): Unit =
-      Iterator.single(node).newTagNode(tagName).store()
+      if !taggedOnce.contains((node.id(), tagName)) &&
+        !Iterator.single(node).tag.nameExact(tagName).hasNext
+      then
+        taggedOnce.add((node.id(), tagName))
+        Iterator.single(node).newTagNode(tagName).store()
+
+  private def tagNodes(nodes: Iterator[? <: StoredNode], tagName: String)(using
+    dstGraph: DiffGraphBuilder
+  ): Unit = nodes.foreach(tagNode(_, tagName))
 
   /** A precompiled regex plus the literal substrings every match must contain (P.2 prefilter, the
     * template ChennaiTagsPass established for the juice-shop hot spot). The per-call loop below
@@ -386,7 +401,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         "^(?:OpenSSL|Digest|BCrypt|RbNaCl|SCrypt|Argon2)(?:\\..*)?$".r
     val cryptoGeneratePattern =
         ("^(?:" +
-            "OpenSSL\\.Cipher(?:\\.[A-Za-z0-9_]+)*\\.(?:update|final|encrypt|decrypt|random_key|random_iv)|" +
+            "OpenSSL\\.Cipher(?:\\.[A-Za-z0-9_]+)*\\.(?:update|final|random_key|random_iv)|" +
             "OpenSSL\\.Digest(?:\\.[A-Za-z0-9_]+)*\\.(?:digest|hexdigest|base64digest|update)|" +
             "OpenSSL\\.HMAC\\.(?:digest|hexdigest|base64digest|update)|" +
             "OpenSSL\\.PKey(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|sign|verify|sign_raw|verify_raw|derive|dh_compute_key|public_encrypt|private_decrypt|private_encrypt|public_decrypt)|" +
@@ -407,11 +422,12 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             "Digest\\.(?:MD5|SHA1|SHA2|SHA256|SHA384|SHA512|RMD160)\\..*|" +
             "BCrypt\\.Password\\..*" +
             ")$").r
+    // `cipher.encrypt` and `cipher.decrypt` only select the mode of an OpenSSL::Cipher (the
+    // counterpart of Java's Cipher.init): crypto calls, but the operation is `update` or `final`.
+    val cipherModeOps = Set("encrypt", "decrypt")
     val zeroArgCryptoOps =
         Set(
           "final",
-          "encrypt",
-          "decrypt",
           "digest",
           "hexdigest",
           "base64digest",
@@ -419,14 +435,23 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
           "random_iv"
         )
 
-    atom.identifier
-        .filter(id => cryptoReceiverType.matches(id.typeFullName))
-        .newTagNode("crypto")
-        .store()(using dstGraph)
+    // Every pattern above is anchored at one of these names, so a string that starts with none of
+    // them skips the regexes.
+    val cryptoStarts =
+        Seq("OpenSSL", "Digest", "SecureRandom", "JWT", "BCrypt", "RbNaCl", "SCrypt", "Argon2")
+    def startsCrypto(s: String): Boolean = cryptoStarts.exists(s.startsWith)
+
+    tagNodes(
+      atom.identifier
+          .filter(id =>
+              startsCrypto(id.typeFullName) && cryptoReceiverType.matches(id.typeFullName)
+          ),
+      "crypto"
+    )(using dstGraph)
 
     atom.call.foreach { call =>
       val candidates = (Option(call.methodFullName).filterNot(_.startsWith("<")) ++
-          call.possibleTypes ++ call.dynamicTypeHintFullName).toSeq
+          call.possibleTypes ++ call.dynamicTypeHintFullName).toSeq.filter(startsCrypto)
       val isCryptoCall = candidates.exists(cryptoPrefix.matches)
       if isCryptoCall then
         tagNode(call, "crypto")(using dstGraph)
@@ -434,21 +459,24 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
           tagNode(call, "crypto-generate")(using dstGraph)
         if candidates.exists(cryptoAlgoClassPattern.matches) then
           tagNode(call, "crypto-algorithm")(using dstGraph)
-        call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
-            .newTagNode("crypto-algorithm")
-            .store()(using dstGraph)
+        tagNodes(
+          call.argument.isLiteral
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
       else if call.name == Operators.fieldAccess then
         // Argument-less Ruby calls like `cipher.final` or `digest.hexdigest` lower to fieldAccess.
         val baseIsCrypto = call.argument.argumentIndex(1).isIdentifier.exists(id =>
             cryptoReceiverType.matches(id.typeFullName)
         )
-        val opIsCrypto = call.argument.argumentIndex(2).isFieldIdentifier.exists(fi =>
-            zeroArgCryptoOps.contains(fi.canonicalName.stripPrefix("@"))
-        )
-        if baseIsCrypto && opIsCrypto then
+        val op = call.argument.argumentIndex(2).isFieldIdentifier.map(
+          _.canonicalName.stripPrefix("@")
+        ).headOption
+        if baseIsCrypto && op.exists(o => zeroArgCryptoOps.contains(o) || cipherModeOps.contains(o))
+        then
           tagNode(call, "crypto")(using dstGraph)
-          tagNode(call, "crypto-generate")(using dstGraph)
+          if op.exists(zeroArgCryptoOps.contains) then
+            tagNode(call, "crypto-generate")(using dstGraph)
       end if
     }
   end tagRubyCryptoPatterns
@@ -677,6 +705,8 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
   private def tagJsCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
     val jsCryptoFullName =
         "^(?:(?:node:)?crypto:|jsonwebtoken:|jose:|bcryptjs?:|argon2:).*".r
+    val jsCryptoFullNameLiterals =
+        Seq("crypto:", "jsonwebtoken:", "jose:", "bcrypt", "argon2:")
     // A path segment may be a dummy type (`createCipheriv:<returnValue>:update`,
     // `<member>(subtle):digest`), so the operation on a returned cipher or hash is still a sink.
     val jsCryptoGenerate =
@@ -707,18 +737,23 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     atom.call.foreach { call =>
       val fullName = Option(call.methodFullName).getOrElse("")
       val code     = Option(call.code).getOrElse("")
-      val isSubtle = jsSubtleOps.contains(call.name) && jsSubtleCode.matches(code)
-      val isCrypto = isSubtle || jsCryptoFullName.matches(fullName)
+      // the cheap substring tests keep the regexes off every call that names no crypto module
+      val isSubtle =
+          jsSubtleOps.contains(call.name) && code.contains("crypto.subtle") &&
+              jsSubtleCode.matches(code)
+      val isCrypto = isSubtle || (jsCryptoFullNameLiterals.exists(fullName.contains) &&
+          jsCryptoFullName.matches(fullName))
       if isCrypto then
         tagNode(call, "crypto")(using dstGraph)
         if isSubtle || jsCryptoGenerate.matches(fullName) then
           tagNode(call, "crypto-generate")(using dstGraph)
         // an algorithm is passed as a literal or in an options object, which is lowered to a
         // block of property assignments (`{ algorithm: "HS256" }`, `{ name: "AES-GCM" }`)
-        (call.argument.isLiteral ++ call.argument.isBlock.astChildren.isCall.argument.isLiteral)
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
-            .newTagNode("crypto-algorithm")
-            .store()(using dstGraph)
+        tagNodes(
+          (call.argument.isLiteral ++ call.argument.isBlock.astChildren.isCall.argument.isLiteral)
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
     }
   end tagJsCryptoPatterns
 
@@ -824,7 +859,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     // prefilter can only pass more, but it would let every `cryptography.*` node through to the
     // regex and give back most of what the prefilter is for.
     val cryptoGenerateRegex = PrefilteredRegex(
-      s"$cryptoLibPrefix(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|generate_key|generate_private_key|generate_parameters|encrypt|decrypt|derive|derive_private_key|sign|verify|public_bytes|private_bytes|exchange|new|update|digest|hexdigest|finalize|compare_digest|export_key|import_key|from_string|from_pem|to_pem|load_certificate|load_pem_private_key|load_der_private_key|load_ssh_private_key|load_pem_public_key|load_der_public_key|load_ssh_public_key|pbkdf2_hmac|scrypt|md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256|token_bytes|token_hex|token_urlsafe|randbits|randbelow|encode|decode|hash|hashpw|checkpw|gensalt|wrap_key|unwrap_key|key_wrap|key_unwrap|encapsulate|decapsulate)(?:\\.__init__)?$$",
+      s"$cryptoLibPrefix(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|generate_key|generate_private_key|generate_parameters|encrypt|decrypt|derive|derive_private_key|sign|verify|public_bytes|private_bytes|exchange|new|update|digest|hexdigest|encrypt_and_digest|decrypt_and_verify|finalize|compare_digest|export_key|import_key|from_string|from_pem|to_pem|load_certificate|load_pem_private_key|load_der_private_key|load_ssh_private_key|load_pem_public_key|load_der_public_key|load_ssh_public_key|pbkdf2_hmac|scrypt|md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256|token_bytes|token_hex|token_urlsafe|randbits|randbelow|encode|decode|hash|hashpw|checkpw|gensalt|wrap_key|unwrap_key|key_wrap|key_unwrap|encapsulate|decapsulate)(?:\\.__init__)?$$",
       cryptoLibLiterals,
       Seq(
         "generate",
@@ -881,6 +916,11 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         "^(?:Invalid\\w*|\\w*(?:Error|Exception|Warning)|No\\w+|BestAvailable\\w*|Encoding|PrivateFormat|PublicFormat|ParameterFormat)$".r
     val cryptoHashlibAlgoName =
         "^(md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256)$".r
+    // PyCryptodome names the algorithm by the module whose `new` builds the cipher, hash or
+    // signature scheme: `AES.new(key, AES.MODE_GCM)`, `SHA256.new(data)`, `pkcs1_15.new(key)`.
+    val cryptodomeAlgoNew =
+        "^(?:Crypto|Cryptodome)\\.(?:Cipher|Hash|Signature|PublicKey)\\.[A-Za-z0-9_]+\\.new$".r
+    val cryptodomeModeAttr = "^MODE_[A-Z0-9_]+$".r
     val cryptoSelfAlgoKeyGen =
         "^cryptography\\.hazmat\\.primitives\\.asymmetric\\.[a-z0-9]+\\.(X25519|X448|Ed25519|Ed448)PrivateKey\\.generate$".r
 
@@ -1279,6 +1319,16 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         addTag("crypto-algorithm", call)
       else if cryptoSelfAlgoKeyGen.matches(methodFullName) then
         addTag("crypto-algorithm", call)
+      else if name == "new" && methodFullName.startsWith("Crypto") &&
+        cryptodomeAlgoNew.matches(methodFullName)
+      then
+        addTag("crypto-algorithm", call)
+        // the mode of operation (`AES.MODE_GCM`) is an argument read as a field of the module
+        call.argument.isCall.nameExact(Operators.fieldAccess).filter(
+          _.argument.argumentIndex(2).isFieldIdentifier.exists(fi =>
+              cryptodomeModeAttr.matches(fi.canonicalName)
+          )
+        ).foreach(arg => addTag("crypto-algorithm", arg))
       else if name == Operators.fieldAccess then
         // `hmac.new(key, data, hashlib.sha256)` passes `hashlib.sha256` as a fieldAccess reference.
         val baseIsHashlib = call.argument.argumentIndex(1).isIdentifier.exists(id =>
@@ -1513,7 +1563,33 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     val cCryptoAlgoConstant =
         "^(?:MBEDTLS_(?:CIPHER|MD|PK)_[A-Z0-9_]+|PSA_ALG_[A-Z0-9_]+|GCRY_(?:CIPHER|MD)_[A-Z0-9_]+|EVP_PKEY_[A-Z0-9_]+)$".r
 
-    atom.call.filterNot(_.name.startsWith("<")).foreach { call =>
+    // Every name the three patterns accept starts with one of these, so other calls skip them.
+    val cCryptoStarts = Seq(
+      "EVP_",
+      "PKCS5_",
+      "HMAC",
+      "RAND_",
+      "AES_",
+      "DES_",
+      "RC4_",
+      "BF_",
+      "CAST_",
+      "ChaCha20_",
+      "MD5",
+      "SHA",
+      "RSA_",
+      "ECDSA_",
+      "ECDH_",
+      "crypto_",
+      "randombytes_",
+      "mbedtls_",
+      "psa_",
+      "gcry_"
+    )
+
+    atom.call.filterNot(_.name.startsWith("<")).filter(c =>
+        cCryptoStarts.exists(c.name.startsWith)
+    ).foreach { call =>
       val name    = call.name
       val isGen   = cCryptoGenerate.matches(name)
       val isAlgo  = cCryptoAlgoCall.matches(name)
@@ -1522,14 +1598,15 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         tagNode(call, "crypto")(using dstGraph)
         if isGen then tagNode(call, "crypto-generate")(using dstGraph)
         if isAlgo then tagNode(call, "crypto-algorithm")(using dstGraph)
-        call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
-            .newTagNode("crypto-algorithm")
-            .store()(using dstGraph)
-        call.argument.isIdentifier
-            .filter(id => cCryptoAlgoConstant.matches(id.name))
-            .newTagNode("crypto-algorithm")
-            .store()(using dstGraph)
+        tagNodes(
+          call.argument.isLiteral
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
+        tagNodes(
+          call.argument.isIdentifier.filter(id => cCryptoAlgoConstant.matches(id.name)),
+          "crypto-algorithm"
+        )(using dstGraph)
     }
   end tagCCryptoPatterns
 
@@ -1734,7 +1811,9 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       val isSetupBuiltin = isGlobalBuiltin && phpCryptoSetupBuiltins.contains(name)
       val isSodium       = isGlobalBuiltin && name.startsWith("sodium_crypto_")
       val isSodiumGen    = isSodium && phpSodiumGenerate.matches(name)
-      val isLibGen       = phpCryptoLibraryMethod.matches(fullName)
+      // the library methods all live in a namespace named Crypto, Crypt or JWT
+      val isLibGen = (fullName.contains("Crypt") || fullName.contains("JWT")) &&
+          phpCryptoLibraryMethod.matches(fullName)
       if isGenBuiltin || isSetupBuiltin || isSodium || isLibGen then
         tagNode(call, "crypto")(using dstGraph)
         if isGenBuiltin || isSodiumGen || isLibGen then
@@ -1743,10 +1822,11 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
           (isSodium && phpSodiumSelfAlgo.matches(name))
         then
           tagNode(call, "crypto-algorithm")(using dstGraph)
-        call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
-            .newTagNode("crypto-algorithm")
-            .store()(using dstGraph)
+        tagNodes(
+          call.argument.isLiteral
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
         call.argument.foreach { arg =>
             if phpCryptoAlgoConst.matches(arg.code.trim) then
               tagNode(arg, "crypto-algorithm")(using dstGraph)

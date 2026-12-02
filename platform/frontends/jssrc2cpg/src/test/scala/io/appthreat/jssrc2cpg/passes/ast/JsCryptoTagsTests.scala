@@ -1,7 +1,8 @@
 package io.appthreat.jssrc2cpg.passes.ast
 
 import io.appthreat.jssrc2cpg.testfixtures.DataFlowCodeToCpgSuite
-import io.appthreat.x2cpg.passes.taggers.EasyTagsPass
+import io.appthreat.x2cpg.passes.taggers.{ChennaiTagsPass, EasyTagsPass}
+import io.shiftleft.codepropertygraph.generated.nodes.StoredNode
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.semanticcpg.language.*
 
@@ -49,6 +50,29 @@ class JsCryptoTagsTests extends DataFlowCodeToCpgSuite:
 
           val algoLiterals = cpg.literal.where(_.tag.nameExact("crypto-algorithm")).code.toSet
           algoLiterals shouldBe Set("\"aes-256-gcm\"", "\"sha256\"", "\"HS256\"", "\"SHA-256\"")
+      }
+
+      "give a node matched by two rules or two passes each crypto tag name once" in {
+          val cpg = code(
+            """import crypto from "node:crypto";
+              |
+              |function seal(data, key, iv) {
+              |  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+              |  return cipher.update(data);
+              |}
+              |""".stripMargin,
+            "twice.js"
+          )
+          new ChennaiTagsPass(cpg).createAndApply()
+          new EasyTagsPass(cpg).createAndApply()
+          new EasyTagsPass(cpg).createAndApply()
+
+          val cryptoTags = cpg.all.collect { case n: StoredNode => n }.flatMap(n =>
+              n.tag.name.l.filter(_.startsWith("crypto")).map(t => (n.id(), t))
+          ).l
+          cryptoTags should not be empty
+          cryptoTags.distinct.size shouldBe cryptoTags.size
+          cpg.call.nameExact("createCipheriv").tag.nameExact("crypto").size shouldBe 1
       }
 
       "not tag sign or digest on a non-crypto object" in {

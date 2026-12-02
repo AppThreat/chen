@@ -4,6 +4,7 @@ import better.files.File
 import io.appthreat.c2cpg.{C2Cpg, Config}
 import io.appthreat.x2cpg.passes.taggers.EasyTagsPass
 import io.shiftleft.codepropertygraph.Cpg
+import io.shiftleft.codepropertygraph.generated.nodes.StoredNode
 import io.shiftleft.semanticcpg.language.*
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -82,6 +83,30 @@ class CCryptoTagsTests extends AnyWordSpec with Matchers:
             cpg.identifier.where(_.tag.nameExact("crypto-algorithm")).name.toSet should contain(
               "MBEDTLS_MD_SHA256"
             )
+          }
+      }
+
+      "give a call matching several crypto rules each crypto tag name once" in {
+          withCpg(
+            """void seal(void *ctx, const unsigned char *key, const unsigned char *iv,
+              |          unsigned char *c, const unsigned char *m, unsigned long long mlen,
+              |          const unsigned char *n) {
+              |  EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), 0, key, iv);
+              |  crypto_secretbox_easy(c, m, mlen, n, key);
+              |  EVP_CIPHER_fetch(0, "AES-256-GCM", 0);
+              |}
+              |""".stripMargin
+          ) { cpg =>
+            // a second run over the tagged graph must not add the tags again either
+            new EasyTagsPass(cpg).createAndApply()
+            val cryptoTags = cpg.all.collect { case n: StoredNode => n }.flatMap(n =>
+                n.tag.name.l.filter(_.startsWith("crypto")).map(t => (n.id(), t))
+            ).l
+            cryptoTags should not be empty
+            cryptoTags.distinct.size shouldBe cryptoTags.size
+            // generate and algorithm both match this call
+            val secretbox = cpg.call.nameExact("crypto_secretbox_easy").tag.name.l
+            secretbox.sorted shouldBe List("crypto", "crypto-algorithm", "crypto-generate")
           }
       }
 

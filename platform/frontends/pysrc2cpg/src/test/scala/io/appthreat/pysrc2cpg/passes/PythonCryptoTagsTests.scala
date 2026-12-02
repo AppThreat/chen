@@ -154,6 +154,40 @@ class PythonCryptoTagsTests
       cpg.call.where(_.tag.nameExact("crypto")).l shouldBe empty
       cpg.call.where(_.tag.nameExact("crypto-generate")).l shouldBe empty
       cpg.call.where(_.tag.nameExact("crypto-algorithm")).l shouldBe empty
+  "PyCryptodome tagging" should:
+
+    "tag the cipher, hash and mode of a `new` call as algorithms and the operations as sinks" in:
+      val cpg = code("""
+        |from Crypto.Cipher import AES
+        |from Cryptodome.Hash import SHA256
+        |
+        |
+        |def seal(key, data):
+        |    cipher = AES.new(key, AES.MODE_GCM)
+        |    ct, tag = cipher.encrypt_and_digest(data)
+        |    h = SHA256.new(data).hexdigest()
+        |    return ct, tag, h
+        |""".stripMargin)
+      new EasyTagsPass(cpg).createAndApply()
+
+      def tagsOf(code: String) = cpg.call.codeExact(code).tag.name.toSet
+      tagsOf("AES.new(key, AES.MODE_GCM)") should contain("crypto-algorithm")
+      tagsOf("SHA256.new(data)") should contain("crypto-algorithm")
+      tagsOf("AES.MODE_GCM") should contain("crypto-algorithm")
+      tagsOf("cipher.encrypt_and_digest(data)") should contain("crypto-generate")
+      cpg.call.nameExact("hexdigest").tag.name.toSet should contain("crypto-generate")
+
+    "not tag a `new` call of a non-crypto module" in:
+      val cpg = code("""
+        |from mylib import Widget
+        |
+        |
+        |def build(key):
+        |    return Widget.new(key, Widget.MODE_FAST)
+        |""".stripMargin)
+      new EasyTagsPass(cpg).createAndApply()
+      cpg.call.where(_.tag.nameExact("crypto-algorithm")).l shouldBe empty
+
   "Python type recovery for capitalised module attributes" should:
 
     "not name a project module's variables after a class" in:

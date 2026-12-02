@@ -22,7 +22,10 @@ class RubyCryptoTagsTests extends RubyCode2CpgFixture:
           (genNames should contain).allOf("update", "hexdigest", "generate", "sign", "encode")
           // Zero-arg calls like `cipher.encrypt` / `cipher.final` lower to `<operator>.fieldAccess`.
           genCalls.map(_.code).exists(_.contains("cipher.final")) shouldBe true
-          genCalls.map(_.code).exists(_.contains("cipher.encrypt")) shouldBe true
+          // `cipher.encrypt` only selects the mode (Java's Cipher.init), so it is no sink.
+          genCalls.map(_.code).exists(_.contains("cipher.encrypt")) shouldBe false
+          cpg.call.codeExact("cipher.encrypt").tag.name.toSet should contain("crypto")
+          genCalls.map(_.code).exists(_.contains("cipher.update")) shouldBe true
 
           val algoLiterals = cpg.literal.where(_.tag.nameExact("crypto-algorithm")).code.toSet
           (algoLiterals should contain).allOf("\"AES-256-GCM\"", "\"SHA256\"", "\"HS256\"")
