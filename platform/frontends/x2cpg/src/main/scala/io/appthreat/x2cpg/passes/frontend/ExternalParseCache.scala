@@ -113,13 +113,13 @@ class ExternalParseCache(
     * parser's output into the analysed input itself. Such an output directory holds the whole
     * project, so the cache does not use it: a store would copy the sources, `node_modules` and the
     * cache's own entries into a new entry (the entry being built is under it too), and a restore
-    * would copy all of that back over the sources. The frontends always give the parser a
-    * directory of its own, so only a caller that passes the input is affected, and it runs the
-    * parser as if the cache were off.
+    * would copy all of that back over the sources. The frontends always give the parser a directory
+    * of its own, so only a caller that passes the input is affected, and it runs the parser as if
+    * the cache were off.
     */
   private def holdsCacheDir(outDir: Path, operation: String): Boolean =
-    val out = outDir.toAbsolutePath.normalize
-    val entries = entriesDir.toAbsolutePath.normalize
+    val out                            = outDir.toAbsolutePath.normalize
+    val entries                        = entriesDir.toAbsolutePath.normalize
     def real(path: Path): Option[Path] = Try(path.toRealPath()).toOption
     val holds = entries.startsWith(out) ||
         real(out).exists(realOut =>

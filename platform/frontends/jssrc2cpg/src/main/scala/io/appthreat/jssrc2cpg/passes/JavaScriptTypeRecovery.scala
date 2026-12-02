@@ -252,10 +252,10 @@ private class RecoverForJavaScriptFile(
           do
             imports += imp.id()
             lhs.refsTo.collectAll[Local].foreach { local =>
-                val assignedTimes = local.referencingIdentifiers.count(id =>
-                    id.inAssignment.target.isIdentifier.exists(_ == id)
-                )
-                if assignedTimes == 1 then locals.put(local.id(), entity)
+              val assignedTimes = local.referencingIdentifiers.count(id =>
+                  id.inAssignment.target.isIdentifier.exists(_ == id)
+              )
+              if assignedTimes == 1 then locals.put(local.id(), entity)
             }
     }
     (imports.toSet, locals.toMap)
@@ -295,8 +295,8 @@ private class RecoverForJavaScriptFile(
         symbolTable.append(CallAlias(callAlias, receiver), s"$fullName${pathSep}default")
     case _ => super.visitResolvedImport(i, alias, resolved)
 
-  /** `x`'s known types with declaration-package types remapped to their runtime package; the
-    * first original type is remembered for the type hints.
+  /** `x`'s known types with declaration-package types remapped to their runtime package; the first
+    * original type is remembered for the type hints.
     */
   private def remappedKnownTypes(x: AstNode): Set[String] =
       x.getKnownTypes.map { t =>

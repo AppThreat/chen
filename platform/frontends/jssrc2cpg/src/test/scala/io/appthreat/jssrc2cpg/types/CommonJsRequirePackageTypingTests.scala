@@ -136,8 +136,8 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
                 |fp();
                 |""".stripMargin
           runRecovered(src, withTypings = false) { cpg =>
-            cpg.call.nameExact("local", "db", "Router", "fp").methodFullName.l
-                .filter(_.endsWith(":default")) shouldBe empty
+              cpg.call.nameExact("local", "db", "Router", "fp").methodFullName.l
+                  .filter(_.endsWith(":default")) shouldBe empty
           }
       }
 
@@ -148,7 +148,7 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
                 |e();
                 |""".stripMargin
           runRecovered(src, withTypings = false) { cpg =>
-            cpg.local.nameExact("e").typeFullName.l should not contain "express"
+              cpg.local.nameExact("e").typeFullName.l should not contain "express"
           }
       }
   }

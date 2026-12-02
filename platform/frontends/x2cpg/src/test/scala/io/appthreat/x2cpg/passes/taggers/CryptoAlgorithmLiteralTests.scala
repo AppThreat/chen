@@ -50,8 +50,18 @@ class CryptoAlgorithmLiteralTests extends AnyWordSpec with Matchers:
 
   "a literal passed to a crypto call" should {
       "name an algorithm in the library's own spelling" in {
-          Seq("aes-256-gcm", "sha256", "bf-cbc", "AES-GCM", "RSASSA-PKCS1-v1_5", "HS256", "chacha20-poly1305")
-              .filterNot(n => EasyTagsPass.isCryptoAlgorithmLiteral(quoted(n), anyCase = true)) shouldBe empty
+          Seq(
+            "aes-256-gcm",
+            "sha256",
+            "bf-cbc",
+            "AES-GCM",
+            "RSASSA-PKCS1-v1_5",
+            "HS256",
+            "chacha20-poly1305"
+          )
+              .filterNot(n =>
+                  EasyTagsPass.isCryptoAlgorithmLiteral(quoted(n), anyCase = true)
+              ) shouldBe empty
       }
   }
 end CryptoAlgorithmLiteralTests
