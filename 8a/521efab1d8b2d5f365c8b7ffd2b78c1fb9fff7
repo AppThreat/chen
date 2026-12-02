@@ -1,0 +1,29 @@
+platform/frontends/c2cpg/src/test/scala/io/appthreat/c2cpg/passes/CCryptoTagsTests.scala
+  s_2fdd2512d1bc82::t_34d86bb39bae16 7,89-109
+  s_2fdd2512d1bc82::t_dc5f860eb46304 110-112
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_2fdd2512d1bc82::t_34d86bb39bae16 15-21,23-31,404,425-427,438-450,454,462-466,472-476,478-479,708-709,740-745,752-756,862,919-923,1322-1331,1566-1592,1601-1609,1814-1816,1825-1829
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/passes/PythonCryptoTagsTests.scala
+  s_2fdd2512d1bc82::t_34d86bb39bae16 157-190
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsCryptoTagsTests.scala
+  s_2fdd2512d1bc82::t_34d86bb39bae16 4-5,55-75
+  s_2fdd2512d1bc82::t_bcd8f7be85eb09 76-77
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/RubyCryptoTagsTests.scala
+  s_2fdd2512d1bc82::t_34d86bb39bae16 25-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a521efab1d8b2d5f365c8b7ffd2b78c1fb9fff7",
+  "prompts": {},
+  "sessions": {
+    "s_2fdd2512d1bc82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b41c0d91-7a86-450a-ac6c-00ec71c4b765",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
