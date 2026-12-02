@@ -153,7 +153,10 @@ class JavaCryptoTagsTests extends JavaSrcCode2CpgFixture:
               |    String b = "EC2";
               |    String c = "DESCRIBE";
               |    String d = "IDEAL";
-              |    return sign(a + b) + digest(c + d);
+              |    String e = "aria-label";
+              |    String f = "idea";
+              |    String g = "des";
+              |    return sign(a + b) + digest(c + d) + e + f + g;
               |  }
               |}
               |""".stripMargin,

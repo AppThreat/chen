@@ -435,7 +435,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         if candidates.exists(cryptoAlgoClassPattern.matches) then
           tagNode(call, "crypto-algorithm")(using dstGraph)
         call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code))
+            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
             .newTagNode("crypto-algorithm")
             .store()(using dstGraph)
       else if call.name == Operators.fieldAccess then
@@ -677,16 +677,18 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
   private def tagJsCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
     val jsCryptoFullName =
         "^(?:(?:node:)?crypto:|jsonwebtoken:|jose:|bcryptjs?:|argon2:).*".r
+    // A path segment may be a dummy type (`createCipheriv:<returnValue>:update`,
+    // `<member>(subtle):digest`), so the operation on a returned cipher or hash is still a sink.
     val jsCryptoGenerate =
         ("^(?:" +
-            "(?:node:)?crypto:(?:[A-Za-z0-9_$]+:)*(?:createCipheriv|createDecipheriv|createHash|createHmac|createSign|createVerify|" +
+            "(?:node:)?crypto:(?:[^:]+:)*(?:createCipheriv|createDecipheriv|createHash|createHmac|createSign|createVerify|" +
             "pbkdf2|pbkdf2Sync|scrypt|scryptSync|hkdf|hkdfSync|generateKey|generateKeySync|generateKeyPair|generateKeyPairSync|" +
             "diffieHellman|sign|verify|publicEncrypt|privateDecrypt|privateEncrypt|publicDecrypt|randomBytes|randomFillSync|" +
             "update|final|digest)|" +
-            "jsonwebtoken:(?:[A-Za-z0-9_$]+:)*(?:sign|verify)|" +
-            "jose:(?:[A-Za-z0-9_$]+:)*(?:sign|encrypt|decrypt|verify|compactVerify|jwtVerify|generalVerify|flattenedVerify|generateKeyPair|generateSecret)|" +
-            "bcryptjs?:(?:[A-Za-z0-9_$]+:)*(?:hash|hashSync|compare|compareSync|genSalt|genSaltSync)|" +
-            "argon2:(?:[A-Za-z0-9_$]+:)*(?:hash|verify)" +
+            "jsonwebtoken:(?:[^:]+:)*(?:sign|verify)|" +
+            "jose:(?:[^:]+:)*(?:sign|encrypt|decrypt|verify|compactVerify|jwtVerify|generalVerify|flattenedVerify|generateKeyPair|generateSecret)|" +
+            "bcryptjs?:(?:[^:]+:)*(?:hash|hashSync|compare|compareSync|genSalt|genSaltSync)|" +
+            "argon2:(?:[^:]+:)*(?:hash|verify)" +
             ")$").r
     val jsSubtleOps = Set(
       "encrypt",
@@ -711,8 +713,10 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         tagNode(call, "crypto")(using dstGraph)
         if isSubtle || jsCryptoGenerate.matches(fullName) then
           tagNode(call, "crypto-generate")(using dstGraph)
-        call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code))
+        // an algorithm is passed as a literal or in an options object, which is lowered to a
+        // block of property assignments (`{ algorithm: "HS256" }`, `{ name: "AES-GCM" }`)
+        (call.argument.isLiteral ++ call.argument.isBlock.astChildren.isCall.argument.isLiteral)
+            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
             .newTagNode("crypto-algorithm")
             .store()(using dstGraph)
     }
@@ -871,6 +875,10 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       Seq("primitives", "serialization", "fernet", "Cipher", "Hash", "PublicKey", "Signature")
     )
     val cryptoAlgoNameRegex = "^[A-Z][A-Za-z0-9_]*$".r
+    // Classes of the crypto modules that name no algorithm: errors (`InvalidSignature`,
+    // `InvalidToken`) and serialization options (`NoEncryption`, `PrivateFormat`)
+    val cryptoNonAlgoClass =
+        "^(?:Invalid\\w*|\\w*(?:Error|Exception|Warning)|No\\w+|BestAvailable\\w*|Encoding|PrivateFormat|PublicFormat|ParameterFormat)$".r
     val cryptoHashlibAlgoName =
         "^(md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256)$".r
     val cryptoSelfAlgoKeyGen =
@@ -1254,16 +1262,17 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         // Tag string-literal algorithm arguments passed to crypto calls (e.g. hashlib.new("sha256"),
         // jwt.encode(payload, key, algorithm="HS256")).
         call.argument.isLiteral.foreach { lit =>
-            if EasyTagsPass.isCryptoAlgorithmLiteral(lit.code) then
+            if EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true) then
               addTag("crypto-algorithm", lit)
         }
 
-      if cryptoGenerateRegex.matches(methodFullName) then
-        addTag("crypto-generate", call)
+      // nacl.encoding only converts bytes to text (`HexEncoder.encode`)
+      if cryptoGenerateRegex.matches(methodFullName) && !methodFullName.startsWith("nacl.encoding.")
+      then addTag("crypto-generate", call)
 
-      if name.nonEmpty && cryptoAlgoNameRegex.matches(name) && cryptoAlgorithmRegex.matches(
-          methodFullName
-        )
+      if name.nonEmpty && cryptoAlgoNameRegex.matches(name) &&
+        !cryptoNonAlgoClass.matches(name) && !methodFullName.contains(".exceptions.") &&
+        cryptoAlgorithmRegex.matches(methodFullName)
       then
         addTag("crypto-algorithm", call)
       else if methodFullName.startsWith("hashlib.") && cryptoHashlibAlgoName.matches(name) then
@@ -1445,12 +1454,12 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         ("^(?:" +
             // OpenSSL / BoringSSL / LibreSSL EVP & high-level APIs
             "EVP_(?:Encrypt|Decrypt|Cipher)(?:Init|Init_ex|Init_ex2|Update|Final|Final_ex)|" +
-            "EVP_Digest(?:Init|Init_ex|Update|Final|Final_ex)?|" +
+            "EVP_Digest(?:Init|Init_ex|Update|Final|Final_ex|FinalXOF)?|" +
             "EVP_Digest(?:Sign|Verify)(?:Init|Update|Final)?|" +
             "EVP_(?:Sign|Verify)(?:Init|Init_ex|Update|Final)|" +
-            "EVP_PKEY_(?:keygen|paramgen|sign|verify|encrypt|decrypt|derive|encapsulate|decapsulate|Q_keygen)|" +
+            "EVP_PKEY_(?:keygen|paramgen|generate|sign|verify|encrypt|decrypt|derive|encapsulate|decapsulate|Q_keygen)|" +
             "EVP_MAC_(?:init|update|final)|EVP_Q_mac|EVP_Q_digest|EVP_KDF_derive|" +
-            "PKCS5_PBKDF2_HMAC(?:_SHA1)?|HMAC(?:_Init_ex|_Update|_Final)?|RAND_(?:bytes|priv_bytes)|" +
+            "PKCS5_PBKDF2_HMAC(?:_SHA1)?|HMAC(?:_Init_ex|_Update|_Final)?|RAND_(?:bytes|priv_bytes)(?:_ex)?|" +
             "(?:AES|DES|RC4|BF|CAST|ChaCha20)_(?:encrypt|decrypt|cbc_encrypt|ecb_encrypt|cfb\\w*|ofb\\w*|ctr\\w*|set_encrypt_key|set_decrypt_key)|" +
             "(?:MD5|SHA1|SHA224|SHA256|SHA384|SHA512)(?:_Init|_Update|_Final)?|" +
             "RSA_(?:public_encrypt|private_decrypt|private_encrypt|public_decrypt|sign|verify|generate_key_ex)|" +
@@ -1477,7 +1486,8 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             "mbedtls_ecdsa_(?:write_signature|read_signature|sign|verify|genkey)|" +
             "mbedtls_ecdh_(?:compute_shared|gen_public)|" +
             "mbedtls_hkdf(?:_extract|_expand)?|mbedtls_pkcs5_pbkdf2_hmac(?:_ext)?|mbedtls_ctr_drbg_random|" +
-            "psa_(?:cipher|aead|hash|mac|sign|verify|key_derivation|generate_key|asymmetric)_[a-z0-9_]+|" +
+            "psa_(?:cipher|aead|hash|mac|sign|verify|key_derivation|asymmetric)_[a-z0-9_]+|" +
+            "psa_generate_(?:key|random)|" +
             // libgcrypt
             "gcry_cipher_(?:open|encrypt|decrypt|setkey)|gcry_md_(?:open|hash_buffer|read|write)|" +
             "gcry_pk_(?:sign|verify|encrypt|decrypt|genkey)|gcry_kdf_derive|gcry_randomize" +
@@ -1488,7 +1498,8 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             "EVP_(?:md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|shake128|shake256|blake2b512|blake2s256|ripemd160|sm3|whirlpool)|" +
             "(?:AES|DES|RC4|BF|CAST|ChaCha20)_[a-z0-9_]+|" +
             "(?:MD5|SHA1|SHA224|SHA256|SHA384|SHA512)(?:_Init|_Update|_Final)?|" +
-            "(?:RSA|ECDSA|ECDH)_[a-z0-9_]+|" +
+            // the object's lifecycle and size queries name no operation
+            "(?:RSA|ECDSA|ECDH)_(?!(?:new|free|up_ref|size|bits|security_bits)$)[a-z0-9_]+|" +
             "crypto_(?:aead_[a-z0-9_]+|secretbox[a-z0-9_]*|box[a-z0-9_]*|sign[a-z0-9_]*|generichash[a-z0-9_]*|hash_(?:sha256|sha512)[a-z0-9_]*|auth_hmacsha[0-9_]+|pwhash[a-z0-9_]*)|" +
             "mbedtls_(?:aes|gcm|ccm|chachapoly|md5|sha1|sha256|sha512|sha3|rsa|ecdsa|ecdh|hkdf|pkcs5_pbkdf2_hmac)[a-z0-9_]*" +
             ")$").r
@@ -1512,7 +1523,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         if isGen then tagNode(call, "crypto-generate")(using dstGraph)
         if isAlgo then tagNode(call, "crypto-algorithm")(using dstGraph)
         call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code))
+            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
             .newTagNode("crypto-algorithm")
             .store()(using dstGraph)
         call.argument.isIdentifier
@@ -1733,7 +1744,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         then
           tagNode(call, "crypto-algorithm")(using dstGraph)
         call.argument.isLiteral
-            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code))
+            .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true))
             .newTagNode("crypto-algorithm")
             .store()(using dstGraph)
         call.argument.foreach { arg =>
@@ -1990,8 +2001,9 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       atom.call.methodFullName(pattern).newTagNode("crypto").store()(using dstGraph)
     }
 
-    // Crypto generate patterns (by class and method for java.security / javax.crypto)
-    val cryptoGeneratePatterns = Seq(
+    // Crypto generate patterns (by class and method for java.security / javax.crypto), one
+    // alternation so a call matching several (Cipher.doFinal) gets one tag in one scan
+    val cryptoGeneratePattern = Seq(
       "java\\.security\\.MessageDigest.*\\.digest[:(].*",
       "java\\.security\\.Signature.*\\.(sign|verify)[:(].*",
       "java\\.security\\.KeyPairGenerator.*\\.(generateKeyPair|genKeyPair)[:(].*",
@@ -2000,20 +2012,19 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       "java\\.security\\.SecureRandom.*\\.(nextBytes|generateSeed)[:(].*",
       "java\\.security\\.cert\\.CertificateFactory.*\\.generateCert.*[:(].*",
       "javax\\.crypto\\.Cipher.*\\.(doFinal|wrap|unwrap)[:(].*",
-      "javax\\.crypto\\.Mac.*\\.doFinal[:(].*",
       "javax\\.crypto\\.KeyGenerator.*\\.generateKey[:(].*",
       "javax\\.crypto\\.KeyAgreement.*\\.generateSecret[:(].*",
       "javax\\.crypto\\.SecretKeyFactory.*\\.(generateSecret|translateKey)[:(].*",
       "javax\\.crypto\\.KEM(\\$[A-Za-z]+)?\\.(encapsulate|decapsulate|newEncapsulator|newDecapsulator)[:(].*",
       "javax\\.crypto\\.KDF.*\\.(deriveKey|deriveData)[:(].*",
       "javax\\.(security|crypto).*doFinal.*",
-      "org\\.bouncycastle.*(doFinal|generate|build|sign|verify|digest|processBlock|processBytes|deriveKey|deriveBytes|encapsulate|decapsulate).*",
+      // the operation is the method name, never a package (`digests`, `signers`) or class name
+      "org\\.bouncycastle\\..*\\.(doFinal|generate\\w*|build|sign|verify\\w*|processBlock|processBytes|derive\\w*|encapsulate|decapsulate|calculateAgreement)[:(].*",
       "org\\.apache\\.xml\\.security.*(doFinal|create|decrypt|encrypt|load|martial).*"
-    )
+    ).mkString("(?:", "|", ")")
 
-    cryptoGeneratePatterns.foreach { pattern =>
-        atom.call.methodFullName(pattern).newTagNode("crypto-generate").store()(using dstGraph)
-    }
+    atom.call.methodFullName(cryptoGeneratePattern).newTagNode("crypto-generate").store()(using
+    dstGraph)
 
     // Crypto algorithms (including asymmetric, EdDSA and post-quantum algorithm names)
     atom.literal
@@ -2028,13 +2039,16 @@ end EasyTagsPass
 
 object EasyTagsPass:
 
-  private val CryptoAlgorithmValuePattern =
-      ("(?i)^(?:" +
+  /** Algorithm, transformation, curve, digest, KDF and protocol names, as an alternation. A name
+    * may carry a JCA transformation suffix (`/GCM/NoPadding`, `HmacSHA512/256`).
+    */
+  private val CryptoAlgorithmNames =
+      ("(?:" +
           // Symmetric ciphers and modes
-          "AES(?:-?(?:128|192|256)(?:-[A-Z0-9]+)*|/[A-Z0-9]+(?:/[A-Z0-9\\-]+)?|Wrap(?:_\\d+)?)?|" +
-          "DES(?:ede(?:3)?|3)?(?:[-/][A-Z0-9\\-]+)*|" +
+          "AES(?:[-_]?(?:128|192|256)(?:-[A-Za-z0-9]+)*|-(?:GCM|CBC|CTR|KW)|Wrap(?:_\\d+)?)?|" +
+          "DES(?:ede3?|EDE3?|3)?(?:-[A-Za-z0-9]+)*|BF(?:-[A-Za-z0-9]+)*|" +
           "ChaCha20(?:-?Poly1305)?|" +
-          "(?:Blowfish|Twofish|Serpent|Camellia|ARIA|CAST[56]|RC[2456]|IDEA|Rijndael|Skipjack|GOST-?28147|SM4)(?:[-/][A-Z0-9\\-]+)*|" +
+          "(?:Blowfish|Twofish|Serpent|Camellia|ARIA|CAST[56]|RC[2456]|IDEA|Rijndael|Skipjack|GOST-?28147|SM4)(?:-[A-Za-z0-9]+)*|" +
           "ARCFOUR|XSalsa20(?:-?Poly1305)?|OpenPGPCFB|" +
           // Digests and XOFs
           "MD[245]|" +
@@ -2047,10 +2061,10 @@ object EasyTagsPass:
           // MACs and KDFs
           "Hmac(?:MD5|SHA-?(?:1|224|256|384|512)|SHA3-?(?:224|256|384|512))|HMAC|" +
           "PBKDF2(?:WithHmacSHA\\d+)?|HKDF(?:-?SHA-?\\d+)?|Argon2(?:i|d|id)?|BCrypt|SCrypt|" +
-          "PBEWith[A-Za-z0-9\\-]+|" +
+          "PBEWith[A-Za-z0-9_\\-]+|" +
           // Asymmetric, signatures, curves and key exchange
-          "RSA(?:[-/][A-Za-z0-9\\-]+)*|RSASSA-?PSS|RSAPSS|" +
-          "DSA(?:[-/][A-Za-z0-9\\-]+)*|ECDSA(?:[-/][A-Za-z0-9\\-]+)*|" +
+          "RSA(?:-[A-Za-z0-9]+)*|RSASSA-?PSS|RSAPSS|RSASSA-PKCS1-v1_5|" +
+          "DSA(?:-[A-Za-z0-9]+)*|ECDSA(?:-[A-Za-z0-9]+)*|" +
           "ECDH(?:E)?|ECIES|ECMQV|EC|" +
           "EdDSA|Ed25519(?:ph|ctx)?|Ed448(?:ph)?|X25519|X448|XDH|" +
           "DH|DiffieHellman|ElGamal|SM2|GOST-?3410|ECGOST-?3410|" +
@@ -2070,13 +2084,26 @@ object EasyTagsPass:
           "PKCS(?:7|11|12)|X\\.509|PkiPath|PKIX|" +
           "(?:NativePRNG(?:Blocking|NonBlocking)?|SHA1PRNG|Windows-PRNG|DRBG)|" +
           "(?:CRAM-MD5|DIGEST-MD5|GSSAPI|NTLM)|" +
-          "(?:SSLv[23]|TLSv1(?:\\.[123])?|DTLS(?:v1\\.\\d)?|(?:SSL|TLS)_[A-Z0-9_]+)" +
-          ")$").r
+          "(?:SSL|TLS|SSLv[23]|TLSv1(?:\\.[123])?|DTLS(?:v1\\.\\d)?|(?:SSL|TLS)_[A-Z0-9_]+)" +
+          ")(?:/[A-Za-z0-9\\-]+){0,2}")
+
+  /** Every string literal of a Java program is checked, so there the names must be spelled as the
+    * JCA spells them: case-insensitively, `"idea"`, `"des"` or `"aria-label"` would be algorithms.
+    */
+  private val CryptoAlgorithmValuePattern = s"^$CryptoAlgorithmNames$$".r
+
+  /** A literal passed straight to a crypto call is checked in any case, since the library spells
+    * names its own way (`"aes-256-gcm"`, `"sha256"`).
+    */
+  private val CryptoAlgorithmArgumentPattern = s"(?i)^$CryptoAlgorithmNames$$".r
 
   /** True when `literalCode` is a quoted string literal whose content names a cryptographic
     * algorithm, cipher transformation, curve, digest, KDF, or protocol suite.
     */
-  private[taggers] def isCryptoAlgorithmLiteral(literalCode: String): Boolean =
+  private[taggers] def isCryptoAlgorithmLiteral(
+    literalCode: String,
+    anyCase: Boolean = false
+  ): Boolean =
     val trimmed = literalCode.trim
     val unquoted =
         if trimmed.length >= 2 && ((trimmed.head == '"' && trimmed.last == '"') ||
@@ -2087,7 +2114,8 @@ object EasyTagsPass:
           ((trimmed(1) == '"' && trimmed.last == '"') || (trimmed(1) == '\'' && trimmed.last == '\''))
         then Some(trimmed.substring(2, trimmed.length - 1))
         else None
-    unquoted.exists(s => s.nonEmpty && CryptoAlgorithmValuePattern.matches(s))
+    val pattern = if anyCase then CryptoAlgorithmArgumentPattern else CryptoAlgorithmValuePattern
+    unquoted.exists(s => s.nonEmpty && pattern.matches(s))
 
   /** The npm packages that send HTTP requests: a call into one is an `http-client` sink. */
   private[taggers] val HttpClientPackages: Seq[String] = Seq(

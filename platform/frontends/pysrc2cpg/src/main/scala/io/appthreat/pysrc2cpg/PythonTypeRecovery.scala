@@ -360,12 +360,13 @@ private class RecoverForPythonFile(
             base
           ) =>
           associateTypes(i, symbolTable.get(LocalVar(getFieldName(fa))))
-      // Accessing an uppercase class/type attribute on an imported module (`x25519.X25519PrivateKey`)
-      // names `<module>.<Class>` directly instead of a dummy `<member>` placeholder, matching the
-      // multi-level field-access rule in XTypeRecovery so subsequent classmethod calls resolve even
-      // when dummy types are disabled.
+      // A class of an external module (`x25519.X25519PrivateKey`) is named `<module>.<Class>`
+      // directly instead of a dummy `<member>` placeholder, as the multi-level field-access rule in
+      // XTypeRecovery does, so classmethod calls on it resolve with dummy types disabled. Only a
+      // class-like name that the project declares nowhere qualifies: `conf.SETTINGS` or
+      // `conf.Current` on a project module is a variable, and keeps the base behaviour.
       case List(base: Identifier, fi: FieldIdentifier)
-          if declarationIsNamespaceBound(base) && isConstructor(fi.canonicalName) &&
+          if declarationIsNamespaceBound(base) && isExternalClassName(fi.canonicalName) &&
               (symbolTable.contains(base) || symbolTable.contains(LocalVar(base.name))) =>
           val baseTypes =
               if symbolTable.contains(base) then symbolTable.get(base)
@@ -378,6 +379,13 @@ private class RecoverForPythonFile(
       case _ => super.visitIdentifierAssignedToFieldLoad(i, fa)
     end match
   end visitIdentifierAssignedToFieldLoad
+
+  /** A class-like attribute name (capitalised, not an ALL_CAPS constant) that no type or member in
+    * the project declares, so it can only come from an external module.
+    */
+  private def isExternalClassName(name: String): Boolean =
+      isConstructor(name) && name.exists(_.isLower) &&
+          cpg.typeDecl.nameExact(name).isEmpty && cpg.member.nameExact(name).isEmpty
 
   override protected def methodReturnValues(methodFullNames: Seq[String]): Set[String] =
     val rs = cpg.method

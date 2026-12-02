@@ -99,15 +99,41 @@ class PythonCryptoTagsTests
       )
 
       val algoCalls = cpg.call.where(_.tag.nameExact("crypto-algorithm")).code.toSet
-      algoCalls.exists(_.contains("AESGCM")) shouldBe true
-      algoCalls.exists(_.contains("SHA256")) shouldBe true
-      algoCalls.exists(_.contains("SECP256R1")) shouldBe true
-      algoCalls.exists(_.contains("ECDSA")) shouldBe true
-      algoCalls.exists(_.contains("SHA384")) shouldBe true
-      algoCalls.exists(_.contains("hashlib.sha256")) shouldBe true
-      algoCalls.exists(_.contains("generate")) shouldBe true
+      (algoCalls should contain).allOf(
+        "AESGCM(key)",
+        "hashes.SHA256()",
+        "hashes.SHA384()",
+        "ec.SECP256R1()",
+        "ec.ECDSA(hashes.SHA384())",
+        // `hmac.new(key, data, hashlib.sha256)` passes the algorithm as a field access
+        "hashlib.sha256",
+        "hashlib.sha256(data)",
+        "tmp1.generate()"
+      )
 
       cpg.literal.where(_.tag.nameExact("crypto-algorithm")).code.toSet should contain("\"HS256\"")
+
+    "not tag crypto exceptions, serialization options or text encoders as algorithms" in:
+      val cpg = code("""
+        |from cryptography.exceptions import InvalidSignature
+        |from cryptography.hazmat.primitives import serialization
+        |from nacl.encoding import HexEncoder
+        |
+        |def export(key, data):
+        |    try:
+        |        pem = key.private_bytes(
+        |            serialization.Encoding.PEM,
+        |            serialization.PrivateFormat.PKCS8,
+        |            serialization.NoEncryption(),
+        |        )
+        |    except InvalidSignature():
+        |        pem = None
+        |    return pem, HexEncoder.encode(data)
+        |""".stripMargin)
+      new EasyTagsPass(cpg).createAndApply()
+
+      cpg.call.where(_.tag.nameExact("crypto-algorithm")).code.l shouldBe empty
+      cpg.call.nameExact("encode").where(_.tag.nameExact("crypto-generate")).l shouldBe empty
 
     "not tag sign or digest on a non-crypto class" in:
       val cpg = code("""
@@ -128,4 +154,34 @@ class PythonCryptoTagsTests
       cpg.call.where(_.tag.nameExact("crypto")).l shouldBe empty
       cpg.call.where(_.tag.nameExact("crypto-generate")).l shouldBe empty
       cpg.call.where(_.tag.nameExact("crypto-algorithm")).l shouldBe empty
+  "Python type recovery for capitalised module attributes" should:
+
+    "not name a project module's variables after a class" in:
+      // The attribute rule exists for classes of external modules (`x25519.X25519PrivateKey`);
+      // `conf.SETTINGS` and `conf.Current` are variables of a module defined in the project.
+      val cpg = code(
+        """
+          |class Settings:
+          |    def get(self, key):
+          |        return key
+          |
+          |SETTINGS = Settings()
+          |Current = Settings()
+          |""".stripMargin,
+        "conf.py"
+      ).moreCode(
+        """
+          |import conf
+          |
+          |s = conf.SETTINGS
+          |s.get("a")
+          |c = conf.Current
+          |c.get("b")
+          |""".stripMargin,
+        "main.py"
+      ).cpg
+      val types = (cpg.identifier.nameExact("s", "c").typeFullName ++
+          cpg.call.nameExact("get").methodFullName).l
+      types.filter(t => t.contains(".SETTINGS") || t.contains(".Current")) shouldBe empty
+
 end PythonCryptoTagsTests

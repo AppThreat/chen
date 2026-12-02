@@ -31,10 +31,10 @@ class RubyCryptoTagsTests extends RubyCode2CpgFixture:
       }
 
       "not tag sign or digest on a non-crypto class" in {
-          val nonCryptoCalls = cpg.method.nameExact("non_crypto").call.l
-          nonCryptoCalls.filter(c => c.name == "sign" || c.name == "digest").foreach { c =>
-              c.tag.name.filter(_.startsWith("crypto")).toSet shouldBe empty
-          }
+          val signOrDigest = cpg.method.nameExact("non_crypto").call.l
+              .filter(c => c.name == "sign" || c.name == "digest")
+          signOrDigest should not be empty
+          signOrDigest.flatMap(_.tag.name).filter(_.startsWith("crypto")) shouldBe empty
       }
   }
 end RubyCryptoTagsTests

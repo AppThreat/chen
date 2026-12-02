@@ -23,9 +23,11 @@ class JsCryptoTagsTests extends DataFlowCodeToCpgSuite:
               |
               |function seal(data, key, iv) {
               |  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+              |  const sealed = cipher.update(data);
+              |  const tail = cipher.final();
               |  const h = crypto.createHash("sha256");
               |  const tok = jwt.sign({ sub: "u" }, key, { algorithm: "HS256" });
-              |  return [cipher, h, tok];
+              |  return [sealed, tail, h, tok];
               |}
               |
               |async function webDigest(buf) {
@@ -36,10 +38,17 @@ class JsCryptoTagsTests extends DataFlowCodeToCpgSuite:
           ))
 
           val genCalls = cpg.call.where(_.tag.nameExact("crypto-generate")).name.toSet
-          (genCalls should contain).allOf("createCipheriv", "createHash", "sign", "digest")
+          (genCalls should contain).allOf(
+            "createCipheriv",
+            "update",
+            "final",
+            "createHash",
+            "sign",
+            "digest"
+          )
 
           val algoLiterals = cpg.literal.where(_.tag.nameExact("crypto-algorithm")).code.toSet
-          (algoLiterals should contain).allOf("\"aes-256-gcm\"", "\"sha256\"", "\"SHA-256\"")
+          algoLiterals shouldBe Set("\"aes-256-gcm\"", "\"sha256\"", "\"HS256\"", "\"SHA-256\"")
       }
 
       "not tag sign or digest on a non-crypto object" in {
