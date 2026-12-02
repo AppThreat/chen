@@ -4,17 +4,9 @@ import io.appthreat.x2cpg.parse.ParseReporter
 import io.appthreat.x2cpg.utils.AtomicWrites
 import org.slf4j.LoggerFactory
 
-import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.{
-    FileVisitResult,
-    Files,
-    LinkOption,
-    Path,
-    Paths,
-    SimpleFileVisitor,
-    StandardCopyOption
-}
-import scala.util.Try
+import java.nio.file.{Files, LinkOption, Path, Paths, StandardCopyOption}
+import scala.jdk.CollectionConverters.*
+import scala.util.{Try, Using}
 
 /** Caches the output directory of an external parser (e.g. astgen for JavaScript/TypeScript, which
   * shells out to a Node.js process to emit Babel JSON ASTs).
@@ -99,7 +91,7 @@ class ExternalParseCache(
     * that is a symbolic link is a miss: neither it nor anything below it is read.
     */
   def restore(fingerprint: String, outDir: Path): Boolean =
-      if !enabled || ParseReporter.isEnabled then false
+      if !enabled || ParseReporter.isEnabled || holdsCacheDir(outDir, "restore") then false
       else
         val entry = entryDir(fingerprint)
         if !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) then
@@ -117,60 +109,58 @@ class ExternalParseCache(
             _ => true
           )
 
+  /** Whether the entry directory lies at or below `outDir`, as it does when a caller writes the
+    * parser's output into the analysed input itself. Such an output directory holds the whole
+    * project, so the cache does not use it: a store would copy the sources, `node_modules` and the
+    * cache's own entries into a new entry (the entry being built is under it too), and a restore
+    * would copy all of that back over the sources. The frontends always give the parser a
+    * directory of its own, so only a caller that passes the input is affected, and it runs the
+    * parser as if the cache were off.
+    */
+  private def holdsCacheDir(outDir: Path, operation: String): Boolean =
+    val out = outDir.toAbsolutePath.normalize
+    val entries = entriesDir.toAbsolutePath.normalize
+    def real(path: Path): Option[Path] = Try(path.toRealPath()).toOption
+    val holds = entries.startsWith(out) ||
+        real(out).exists(realOut =>
+            Iterator.iterate(entries)(_.getParent).takeWhile(_ != null).flatMap(real).nextOption()
+                .exists(_.startsWith(realOut))
+        )
+    if holds then
+      logger.debug(
+        s"Not using the $kind cache to $operation $outDir: it holds the cache directory $entriesDir"
+      )
+    holds
+
   /** Store the artifacts under `outDir` for `fingerprint`. The entry is built in an unpredictable
     * temporary directory beside its final name and renamed onto it, so a link committed at the
     * entry's name is replaced rather than written through, and an older entry at that name is
-    * removed as part of the swap. When `outDir` holds this cache directory (for example when a
-    * caller writes parser output into the analysed input directory), the cache directory and the
-    * temporary entry directory are skipped so the copy never walks into itself or stores `.chen`.
+    * removed as part of the swap.
     */
   def store(fingerprint: String, outDir: Path): Unit =
-      if enabled && Files.isDirectory(outDir) then
+      if enabled && Files.isDirectory(outDir) && !holdsCacheDir(outDir, "store") then
         Try {
             AtomicWrites.directory(entryDir(fingerprint)) { tmp =>
-              val skip = Set(
-                Paths.get(cacheDir).toAbsolutePath.normalize,
-                tmp.toAbsolutePath.normalize
-              )
-              copyTree(outDir, tmp, skip)
+                copyTree(outDir, tmp)
             }
         }.failed.foreach { e =>
             logger.warn(s"Failed to store $kind cache: ${e.getMessage}")
         }
 
-  private def isExcludedDir(dir: Path, excludeDirs: Set[Path]): Boolean =
-      if excludeDirs.isEmpty then false
-      else
-        val normalized = dir.toAbsolutePath.normalize
-        excludeDirs.exists { excluded =>
-            normalized == excluded ||
-            (Files.exists(excluded, LinkOption.NOFOLLOW_LINKS) &&
-                Try(Files.isSameFile(dir, excluded)).getOrElse(false))
-        }
-
   /** Copies one directory tree into another, both of them real directories. Regular files are
     * copied and directories recreated; anything else, a symbolic link above all, is skipped, so the
     * copy never reads through a link in either direction and never descends into a linked
-    * directory. Directories in `excludeDirs` are pruned before traversal.
+    * directory.
     */
-  private def copyTree(from: Path, to: Path, excludeDirs: Set[Path] = Set.empty): Unit =
-      Files.walkFileTree(
-        from,
-        new SimpleFileVisitor[Path]:
-          override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
-              if isExcludedDir(dir, excludeDirs) || (dir != from && Files.isSymbolicLink(dir)) then
-                FileVisitResult.SKIP_SUBTREE
-              else
-                val dst = to.resolve(from.relativize(dir))
-                Files.createDirectories(dst)
-                FileVisitResult.CONTINUE
-
-          override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
-            if Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) then
-              val dst = to.resolve(from.relativize(file))
+  private def copyTree(from: Path, to: Path): Unit =
+      Using.resource(Files.walk(from)) { stream =>
+          stream.iterator().asScala.foreach { src =>
+            val dst = to.resolve(from.relativize(src))
+            if Files.isDirectory(src, LinkOption.NOFOLLOW_LINKS) then Files.createDirectories(dst)
+            else if Files.isRegularFile(src, LinkOption.NOFOLLOW_LINKS) then
               Option(dst.getParent).foreach(Files.createDirectories(_))
-              Files.copy(file, dst, StandardCopyOption.REPLACE_EXISTING)
-            FileVisitResult.CONTINUE
-      )
+              Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING)
+          }
+      }
 
 end ExternalParseCache

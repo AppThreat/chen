@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory
 
 import java.io.File.separator
 import java.io.{ByteArrayOutputStream, InputStream, PrintStream}
-import java.nio.file.{Files, LinkOption, Path, Paths, StandardCopyOption}
+import java.nio.file.{Files, Path, Paths, StandardCopyOption}
 import java.util
 import java.util.jar.JarFile
 import scala.collection.mutable
@@ -171,28 +171,12 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
         case None => // a 1.x generator (no manifest), or a record that did not parse
   end logRunSummary
 
-  private def isUnderNestedCacheDir(filePath: String, out: File, cacheDir: Option[Path]): Boolean =
-      cacheDir.exists { cache =>
-        val normCache = cache.toAbsolutePath.normalize
-        val normOut   = out.path.toAbsolutePath.normalize
-        if normOut.startsWith(normCache) then false
-        else
-          val normFile = Paths.get(filePath).toAbsolutePath.normalize
-          normFile.startsWith(normCache) || (
-            Files.exists(normCache, LinkOption.NOFOLLOW_LINKS) &&
-                Try(normFile.toRealPath().startsWith(normCache.toRealPath())).getOrElse(false)
-          )
-      }
-
   /** Collect the parsed JSON files produced (or restored from cache) under `out`. */
   private def collectResult(out: File): AstGenRunnerResult =
-    val cacheDirPath =
-        Option(resolveCacheDir(config.inputPath, "")).filter(_.nonEmpty).map(Paths.get(_))
-    DefaultAstGenRunnerResult(
-      filterFiles(RubyAstGenRunner.astFilesIn(out, config), out)
-          .filterNot(isUnderNestedCacheDir(_, out, cacheDirPath)),
-      List.empty
-    )
+      DefaultAstGenRunnerResult(
+        filterFiles(RubyAstGenRunner.astFilesIn(out, config), out),
+        List.empty
+      )
 
   /** Best-effort rbastgen version, folded into the cache fingerprint so a parser upgrade
     * invalidates cached output. Falls back to "unknown" if the version cannot be determined.

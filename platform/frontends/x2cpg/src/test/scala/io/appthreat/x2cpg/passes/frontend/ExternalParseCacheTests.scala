@@ -276,7 +276,9 @@ class ExternalParseCacheTests extends AnyWordSpec with Matchers:
           Files.isRegularFile(entries.resolve("fp-1").resolve("a.json")) shouldBe true
       }
 
-      "store an output directory that holds the cache directory, leaving the cache out of the entry" in {
+      "neither store nor restore an output directory that holds the cache directory" in {
+          // The output directory is the analysed input, as in chen#354: storing it used to copy
+          // the entry being built into itself until the path was too long.
           val produced = outDirWith("a.json" -> "AAA")
           CacheControl.enable(CacheControl.Astgen)
           val cache =
@@ -285,13 +287,18 @@ class ExternalParseCacheTests extends AnyWordSpec with Matchers:
                 CacheControl.Astgen,
                 cacheDirAnchor = Some(produced.toString)
               )
+          val entries = produced.resolve(".chen").resolve(CacheControl.Astgen)
 
           cache.store("fp-1", produced)
+          Files.exists(entries.resolve("fp-1")) shouldBe false
+          Files.list(entries).count() shouldBe 0 // no temporary entry was left behind either
 
-          val restored = Files.createTempDirectory("parse-restored-holds-cache")
-          cache.restore("fp-1", restored) shouldBe true
-          Files.readString(restored.resolve("a.json")) shouldBe "AAA"
-          Files.exists(restored.resolve(".chen")) shouldBe false
+          // An entry stored from a separate output directory is not copied over the input.
+          val separate = outDirWith("a.json" -> "BBB")
+          cache.store("fp-2", separate)
+          Files.isRegularFile(entries.resolve("fp-2").resolve("a.json")) shouldBe true
+          cache.restore("fp-2", produced) shouldBe false
+          Files.readString(produced.resolve("a.json")) shouldBe "AAA"
       }
   }
 end ExternalParseCacheTests
