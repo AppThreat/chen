@@ -275,5 +275,30 @@ class ExternalParseCacheTests extends AnyWordSpec with Matchers:
           Files.isSymbolicLink(oldTmp) shouldBe true // the name was never opened
           Files.isRegularFile(entries.resolve("fp-1").resolve("a.json")) shouldBe true
       }
+
+      "neither store nor restore an output directory that holds the cache directory" in {
+          // The output directory is the analysed input, as in chen#354: storing it used to copy
+          // the entry being built into itself until the path was too long.
+          val produced = outDirWith("a.json" -> "AAA")
+          CacheControl.enable(CacheControl.Astgen)
+          val cache =
+              new ExternalParseCache(
+                produced.resolve(".chen").toString,
+                CacheControl.Astgen,
+                cacheDirAnchor = Some(produced.toString)
+              )
+          val entries = produced.resolve(".chen").resolve(CacheControl.Astgen)
+
+          cache.store("fp-1", produced)
+          Files.exists(entries.resolve("fp-1")) shouldBe false
+          Files.list(entries).count() shouldBe 0 // no temporary entry was left behind either
+
+          // An entry stored from a separate output directory is not copied over the input.
+          val separate = outDirWith("a.json" -> "BBB")
+          cache.store("fp-2", separate)
+          Files.isRegularFile(entries.resolve("fp-2").resolve("a.json")) shouldBe true
+          cache.restore("fp-2", produced) shouldBe false
+          Files.readString(produced.resolve("a.json")) shouldBe "AAA"
+      }
   }
 end ExternalParseCacheTests

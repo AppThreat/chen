@@ -354,28 +354,37 @@ abstract class RecoverForXCompilationUnit[CompilationUnitType <: AstNode](
     resolvedImport <- i.call.tag
     alias          <- i.importedAs
   do
-    import io.appthreat.x2cpg.passes.frontend.ImportsPass.*
+    ImportsPass.ResolvedImport
+        .tagToResolvedImport(resolvedImport)
+        .foreach(visitResolvedImport(i, alias, _))
 
-    ResolvedImport.tagToResolvedImport(resolvedImport).foreach {
-        case ResolvedMethod(fullName, alias, receiver, _) =>
-            symbolTable.append(CallAlias(alias, receiver), fullName)
-        case ResolvedTypeDecl(fullName, _) =>
-            symbolTable.append(LocalVar(alias), fullName)
-        case ResolvedMember(basePath, memberName, _) =>
-            val matchingIdentifiers = cpg.method.fullNameExact(basePath).local
-            val matchingMembers     = cpg.typeDecl.fullNameExact(basePath).member
-            val memberTypes = (matchingMembers ++ matchingIdentifiers)
-                .nameExact(memberName)
-                .getKnownTypes
-            symbolTable.append(LocalVar(alias), memberTypes)
-        case UnknownMethod(fullName, alias, receiver, _) =>
-            symbolTable.append(CallAlias(alias, receiver), fullName)
-        case UnknownTypeDecl(fullName, _) =>
-            symbolTable.append(LocalVar(alias), fullName)
-        case UnknownImport(path, _) =>
-            symbolTable.append(CallAlias(alias), path)
-            symbolTable.append(LocalVar(alias), path)
-    }
+  /** Stores one resolved form of the import `i`, bound to `alias`, in the symbol table. */
+  protected def visitResolvedImport(
+    i: Import,
+    alias: String,
+    resolved: ImportsPass.ResolvedImport
+  ): Unit =
+    import io.appthreat.x2cpg.passes.frontend.ImportsPass.*
+    resolved match
+      case ResolvedMethod(fullName, alias, receiver, _) =>
+          symbolTable.append(CallAlias(alias, receiver), fullName)
+      case ResolvedTypeDecl(fullName, _) =>
+          symbolTable.append(LocalVar(alias), fullName)
+      case ResolvedMember(basePath, memberName, _) =>
+          val matchingIdentifiers = cpg.method.fullNameExact(basePath).local
+          val matchingMembers     = cpg.typeDecl.fullNameExact(basePath).member
+          val memberTypes = (matchingMembers ++ matchingIdentifiers)
+              .nameExact(memberName)
+              .getKnownTypes
+          symbolTable.append(LocalVar(alias), memberTypes)
+      case UnknownMethod(fullName, alias, receiver, _) =>
+          symbolTable.append(CallAlias(alias, receiver), fullName)
+      case UnknownTypeDecl(fullName, _) =>
+          symbolTable.append(LocalVar(alias), fullName)
+      case UnknownImport(path, _) =>
+          symbolTable.append(CallAlias(alias), path)
+          symbolTable.append(LocalVar(alias), path)
+  end visitResolvedImport
 
   /** The initial import setting is over-approximated, so this step checks the CPG for any matches
     * and prunes against these findings. If there are no findings, it will leave the table as is.

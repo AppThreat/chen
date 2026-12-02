@@ -91,7 +91,7 @@ class ExternalParseCache(
     * that is a symbolic link is a miss: neither it nor anything below it is read.
     */
   def restore(fingerprint: String, outDir: Path): Boolean =
-      if !enabled || ParseReporter.isEnabled then false
+      if !enabled || ParseReporter.isEnabled || holdsCacheDir(outDir, "restore") then false
       else
         val entry = entryDir(fingerprint)
         if !Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) then
@@ -109,13 +109,36 @@ class ExternalParseCache(
             _ => true
           )
 
+  /** Whether the entry directory lies at or below `outDir`, as it does when a caller writes the
+    * parser's output into the analysed input itself. Such an output directory holds the whole
+    * project, so the cache does not use it: a store would copy the sources, `node_modules` and the
+    * cache's own entries into a new entry (the entry being built is under it too), and a restore
+    * would copy all of that back over the sources. The frontends always give the parser a directory
+    * of its own, so only a caller that passes the input is affected, and it runs the parser as if
+    * the cache were off.
+    */
+  private def holdsCacheDir(outDir: Path, operation: String): Boolean =
+    val out                            = outDir.toAbsolutePath.normalize
+    val entries                        = entriesDir.toAbsolutePath.normalize
+    def real(path: Path): Option[Path] = Try(path.toRealPath()).toOption
+    val holds = entries.startsWith(out) ||
+        real(out).exists(realOut =>
+            Iterator.iterate(entries)(_.getParent).takeWhile(_ != null).flatMap(real).nextOption()
+                .exists(_.startsWith(realOut))
+        )
+    if holds then
+      logger.debug(
+        s"Not using the $kind cache to $operation $outDir: it holds the cache directory $entriesDir"
+      )
+    holds
+
   /** Store the artifacts under `outDir` for `fingerprint`. The entry is built in an unpredictable
     * temporary directory beside its final name and renamed onto it, so a link committed at the
     * entry's name is replaced rather than written through, and an older entry at that name is
     * removed as part of the swap.
     */
   def store(fingerprint: String, outDir: Path): Unit =
-      if enabled && Files.isDirectory(outDir) then
+      if enabled && Files.isDirectory(outDir) && !holdsCacheDir(outDir, "store") then
         Try {
             AtomicWrites.directory(entryDir(fingerprint)) { tmp =>
                 copyTree(outDir, tmp)

@@ -360,9 +360,60 @@ private class RecoverForPythonFile(
             base
           ) =>
           associateTypes(i, symbolTable.get(LocalVar(getFieldName(fa))))
+      // A class of an external module (`x25519.X25519PrivateKey`) is named `<module>.<Class>`
+      // directly instead of a dummy `<member>` placeholder, as the multi-level field-access rule in
+      // XTypeRecovery does, so classmethod calls on it resolve with dummy types disabled. Only a
+      // class-like name that the project declares nowhere qualifies: `conf.SETTINGS` or
+      // `conf.Current` on a project module is a variable, and keeps the base behaviour.
+      case List(base: Identifier, fi: FieldIdentifier)
+          if declarationIsNamespaceBound(base) && isExternalClassName(fi.canonicalName) &&
+              (symbolTable.contains(base) || symbolTable.contains(LocalVar(base.name))) =>
+          val baseTypes =
+              if symbolTable.contains(base) then symbolTable.get(base)
+              else symbolTable.get(LocalVar(base.name))
+          val resolved = baseTypes
+              .filterNot(XTypeRecovery.isDummyType)
+              .map(t => s"$t$pathSep${fi.canonicalName}")
+          if resolved.nonEmpty then associateTypes(i, resolved)
+          else super.visitIdentifierAssignedToFieldLoad(i, fa)
       case _ => super.visitIdentifierAssignedToFieldLoad(i, fa)
     end match
   end visitIdentifierAssignedToFieldLoad
+
+  /** A class-like attribute name (capitalised, not an ALL_CAPS constant) that no type or member in
+    * the project declares, so it can only come from an external module.
+    */
+  private def isExternalClassName(name: String): Boolean =
+      isConstructor(name) && name.exists(_.isLower) &&
+          cpg.typeDecl.nameExact(name).isEmpty && cpg.member.nameExact(name).isEmpty
+
+  override protected def methodReturnValues(methodFullNames: Seq[String]): Set[String] =
+    val rs = cpg.method
+        .fullNameExact(methodFullNames*)
+        .methodReturn
+        .flatMap(mr => mr.typeFullName +: mr.dynamicTypeHintFullName)
+        .filterNot(_.equals("ANY"))
+        .toSet
+    if rs.nonEmpty then rs
+    else
+      val known = methodFullNames.flatMap(PythonTypeRecovery.knownExternalFactoryReturnType).toSet
+      if known.nonEmpty then known
+      else methodFullNames.map(_.concat(s"$pathSep${XTypeRecovery.DummyReturnType}")).toSet
+
+  override protected def visitIdentifierAssignedToBlock(i: Identifier, b: Block): Set[String] =
+    val blockTypes = visitStatementsInBlock(b, Some(i))
+    if blockTypes.nonEmpty then
+      val lastIsNonOpCall = b.astChildren.lastOption.exists {
+          case c: Call => !c.name.startsWith("<operator>") && !isConstructor(c)
+          case _       => false
+      }
+      val resolved =
+          if lastIsNonOpCall then
+            val known = blockTypes.flatMap(PythonTypeRecovery.knownExternalFactoryReturnType)
+            if known.nonEmpty then known else blockTypes
+          else blockTypes
+      associateTypes(i, resolved)
+    else Set.empty
 
   /** Field loads through a receiver whose member lives on an inherited dependency base resolve
     * through the hierarchy walk; everything else keeps the base behaviour.
@@ -836,3 +887,66 @@ private class RecoverForPythonFile(
           t == Constants.ANY || XTypeRecovery.isDummyType(t)
       )
 end RecoverForPythonFile
+
+private[pysrc2cpg] object PythonTypeRecovery:
+
+  private val CryptographyClassFactory =
+      "^(cryptography\\.[\\w.]+\\.[A-Z][\\w]*)\\.(generate|from_private_bytes|from_public_bytes|from_encoded_point|from_encoded_number|from_private_numbers|from_public_numbers)$".r
+
+  private val CryptographyPrivateKeyPublicKey =
+      "^(cryptography\\.[\\w.]+\\.[A-Z][\\w]*)PrivateKey\\.public_key$".r
+
+  private val HashlibConstructor =
+      "^hashlib\\.(new|md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256)$".r
+
+  private val PyCryptoFactory =
+      "^((?:Crypto|Cryptodome)\\.(?:Cipher|Hash|Signature)\\.[A-Za-z0-9_]+)\\.new$".r
+
+  private val PyCryptoKeyFactory =
+      "^((?:Crypto|Cryptodome)\\.PublicKey\\.[A-Za-z0-9_]+)\\.(generate|import_key|importKey|construct)$".r
+
+  /** Known return types for standard-library and external crypto factory functions so method calls
+    * on the returned key/cipher/hash objects (`key.sign`, `mine.exchange`, `hmac.new(...).digest`)
+    * resolve without relying on dummy `<returnValue>` types.
+    */
+  def knownExternalFactoryReturnType(methodFullName: String): Option[String] =
+      methodFullName match
+        case "cryptography.hazmat.primitives.asymmetric.ec.generate_private_key" |
+            "cryptography.hazmat.primitives.asymmetric.ec.derive_private_key" =>
+            Some("cryptography.hazmat.primitives.asymmetric.ec.EllipticCurvePrivateKey")
+        case "cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key" =>
+            Some("cryptography.hazmat.primitives.asymmetric.rsa.RSAPrivateKey")
+        case "cryptography.hazmat.primitives.asymmetric.dsa.generate_private_key" =>
+            Some("cryptography.hazmat.primitives.asymmetric.dsa.DSAPrivateKey")
+        case "cryptography.hazmat.primitives.asymmetric.dh.generate_parameters" =>
+            Some("cryptography.hazmat.primitives.asymmetric.dh.DHParameters")
+        case "cryptography.hazmat.primitives.asymmetric.dh.DHParameters.generate_private_key" =>
+            Some("cryptography.hazmat.primitives.asymmetric.dh.DHPrivateKey")
+        case "cryptography.hazmat.primitives.serialization.load_pem_private_key" |
+            "cryptography.hazmat.primitives.serialization.load_der_private_key" |
+            "cryptography.hazmat.primitives.serialization.load_ssh_private_key" =>
+            Some("cryptography.hazmat.primitives.asymmetric.types.PrivateKeyTypes")
+        case "cryptography.hazmat.primitives.serialization.load_pem_public_key" |
+            "cryptography.hazmat.primitives.serialization.load_der_public_key" |
+            "cryptography.hazmat.primitives.serialization.load_ssh_public_key" =>
+            Some("cryptography.hazmat.primitives.asymmetric.types.PublicKeyTypes")
+        case "cryptography.x509.load_pem_x509_certificate" |
+            "cryptography.x509.load_der_x509_certificate" =>
+            Some("cryptography.x509.Certificate")
+        case "cryptography.hazmat.primitives.ciphers.Cipher.encryptor" |
+            "cryptography.hazmat.primitives.ciphers.Cipher.decryptor" =>
+            Some("cryptography.hazmat.primitives.ciphers.CipherContext")
+        case "hmac.new" =>
+            Some("hmac.HMAC")
+        case HashlibConstructor(_) =>
+            Some("hashlib._Hash")
+        case CryptographyPrivateKeyPublicKey(prefix) =>
+            Some(s"${prefix}PublicKey")
+        case CryptographyClassFactory(cls, _) =>
+            Some(cls)
+        case PyCryptoFactory(cls) =>
+            Some(cls)
+        case PyCryptoKeyFactory(cls, _) =>
+            Some(cls)
+        case _ => None
+end PythonTypeRecovery

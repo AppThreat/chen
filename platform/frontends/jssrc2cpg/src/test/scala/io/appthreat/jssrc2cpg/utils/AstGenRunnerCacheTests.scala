@@ -82,6 +82,17 @@ class AstGenRunnerCacheTests extends AnyWordSpec with Matchers with BeforeAndAft
           execute(third)
           third.astGenRuns shouldBe 1
       }
+
+      "run astgen without the cache when the output directory is the input directory" in {
+          val dir = project()
+          CacheControl.enable(CacheControl.Astgen)
+          for _ <- 1 to 2 do
+            val runner = new CountingRunner(Config().withInputPath(dir.pathAsString))
+            val result = runner.execute(dir)
+            runner.astGenRuns shouldBe 1
+            result.parsedFiles.map(_._2) shouldBe List((dir / "a.js.json").pathAsString)
+          (dir / ".chen" / "astgen").list.toList shouldBe empty
+      }
   }
 
   "the astgen cache fingerprint" should {

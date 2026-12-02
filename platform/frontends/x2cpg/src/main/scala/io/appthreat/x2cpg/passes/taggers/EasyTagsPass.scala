@@ -12,6 +12,24 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
 
   private val RE_CHARS = "[](){}*+&|?.,\\$"
 
+  // Nodes already given a tag name by this pass, so a node matched by two rules of one crypto
+  // tagger carries each tag name once.
+  private val taggedOnce = scala.collection.mutable.HashSet.empty[(Long, String)]
+
+  /** Tags a node unless it already carries a tag of that name, whether from an earlier pass or from
+    * another rule of this one.
+    */
+  private def tagNode(node: StoredNode, tagName: String)(using dstGraph: DiffGraphBuilder): Unit =
+      if !taggedOnce.contains((node.id(), tagName)) &&
+        !Iterator.single(node).tag.nameExact(tagName).hasNext
+      then
+        taggedOnce.add((node.id(), tagName))
+        Iterator.single(node).newTagNode(tagName).store()
+
+  private def tagNodes(nodes: Iterator[? <: StoredNode], tagName: String)(using
+    dstGraph: DiffGraphBuilder
+  ): Unit = nodes.foreach(tagNode(_, tagName))
+
   /** A precompiled regex plus the literal substrings every match must contain (P.2 prefilter, the
     * template ChennaiTagsPass established for the juice-shop hot spot). The per-call loop below
     * tests ~20 of these against every CALL node - 1.3M on the django wheel - and the regex engine
@@ -376,8 +394,96 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     )
   end tagRubySinkFamilies
 
+  private def tagRubyCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
+    val cryptoPrefix =
+        "^(?:OpenSSL|Digest|SecureRandom|JWT|BCrypt|RbNaCl|SCrypt|Argon2)\\..*".r
+    val cryptoReceiverType =
+        "^(?:OpenSSL|Digest|BCrypt|RbNaCl|SCrypt|Argon2)(?:\\..*)?$".r
+    val cryptoGeneratePattern =
+        ("^(?:" +
+            "OpenSSL\\.Cipher(?:\\.[A-Za-z0-9_]+)*\\.(?:update|final|random_key|random_iv)|" +
+            "OpenSSL\\.Digest(?:\\.[A-Za-z0-9_]+)*\\.(?:digest|hexdigest|base64digest|update)|" +
+            "OpenSSL\\.HMAC\\.(?:digest|hexdigest|base64digest|update)|" +
+            "OpenSSL\\.PKey(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|sign|verify|sign_raw|verify_raw|derive|dh_compute_key|public_encrypt|private_decrypt|private_encrypt|public_decrypt)|" +
+            "OpenSSL\\.KDF\\.(?:pbkdf2_hmac|scrypt|hkdf)|" +
+            "OpenSSL\\.PKCS5\\.(?:pbkdf2_hmac|pbkdf2_hmac_sha1)|" +
+            "OpenSSL\\.Random\\.random_bytes|" +
+            "Digest\\.[A-Za-z0-9_]+\\.(?:digest|hexdigest|base64digest|file)|" +
+            "SecureRandom\\.(?:random_bytes|hex|base64|urlsafe_base64|bytes|alphanumeric|uuid)|" +
+            "JWT\\.(?:encode|decode)|" +
+            "BCrypt\\.Password\\.(?:create|new|initialize)|" +
+            "(?:RbNaCl|SCrypt|Argon2)(?:\\.[A-Za-z0-9_]+)*\\.(?:encrypt|decrypt|box|open|sign|verify|hash|digest|create|generate)" +
+            ")$").r
+    val cryptoAlgoClassPattern =
+        ("^(?:" +
+            "OpenSSL\\.PKey\\.(?:RSA|EC|DSA|DH)\\..*|" +
+            "OpenSSL\\.Cipher\\.(?:AES|DES|BF|CAST5|RC4|ChaCha20).*|" +
+            "OpenSSL\\.Digest\\.(?:MD5|SHA1|SHA224|SHA256|SHA384|SHA512).*|" +
+            "Digest\\.(?:MD5|SHA1|SHA2|SHA256|SHA384|SHA512|RMD160)\\..*|" +
+            "BCrypt\\.Password\\..*" +
+            ")$").r
+    // `cipher.encrypt` and `cipher.decrypt` only select the mode of an OpenSSL::Cipher (the
+    // counterpart of Java's Cipher.init): crypto calls, but the operation is `update` or `final`.
+    val cipherModeOps = Set("encrypt", "decrypt")
+    val zeroArgCryptoOps =
+        Set(
+          "final",
+          "digest",
+          "hexdigest",
+          "base64digest",
+          "random_key",
+          "random_iv"
+        )
+
+    // Every pattern above is anchored at one of these names, so a string that starts with none of
+    // them skips the regexes.
+    val cryptoStarts =
+        Seq("OpenSSL", "Digest", "SecureRandom", "JWT", "BCrypt", "RbNaCl", "SCrypt", "Argon2")
+    def startsCrypto(s: String): Boolean = cryptoStarts.exists(s.startsWith)
+
+    tagNodes(
+      atom.identifier
+          .filter(id =>
+              startsCrypto(id.typeFullName) && cryptoReceiverType.matches(id.typeFullName)
+          ),
+      "crypto"
+    )(using dstGraph)
+
+    atom.call.foreach { call =>
+      val candidates = (Option(call.methodFullName).filterNot(_.startsWith("<")) ++
+          call.possibleTypes ++ call.dynamicTypeHintFullName).toSeq.filter(startsCrypto)
+      val isCryptoCall = candidates.exists(cryptoPrefix.matches)
+      if isCryptoCall then
+        tagNode(call, "crypto")(using dstGraph)
+        if candidates.exists(cryptoGeneratePattern.matches) then
+          tagNode(call, "crypto-generate")(using dstGraph)
+        if candidates.exists(cryptoAlgoClassPattern.matches) then
+          tagNode(call, "crypto-algorithm")(using dstGraph)
+        tagNodes(
+          call.argument.isLiteral
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
+      else if call.name == Operators.fieldAccess then
+        // Argument-less Ruby calls like `cipher.final` or `digest.hexdigest` lower to fieldAccess.
+        val baseIsCrypto = call.argument.argumentIndex(1).isIdentifier.exists(id =>
+            cryptoReceiverType.matches(id.typeFullName)
+        )
+        val op = call.argument.argumentIndex(2).isFieldIdentifier.map(
+          _.canonicalName.stripPrefix("@")
+        ).headOption
+        if baseIsCrypto && op.exists(o => zeroArgCryptoOps.contains(o) || cipherModeOps.contains(o))
+        then
+          tagNode(call, "crypto")(using dstGraph)
+          if op.exists(zeroArgCryptoOps.contains) then
+            tagNode(call, "crypto-generate")(using dstGraph)
+      end if
+    }
+  end tagRubyCryptoPatterns
+
   private def tagRubyPatterns(dstGraph: DiffGraphBuilder): Unit =
     tagRubySinkFamilies(dstGraph)
+    tagRubyCryptoPatterns(dstGraph)
     val httpLibraries =
         Seq("URI", "Net::HTTP", "HTTParty", "RestClient", "Faraday", "HTTP", "Excon")
 
@@ -592,7 +698,64 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         .parameter
         .newTagNode("http")
         .store()(using dstGraph)
+
+    tagJsCryptoPatterns(dstGraph)
   end tagJavaScriptPatterns
+
+  private def tagJsCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
+    val jsCryptoFullName =
+        "^(?:(?:node:)?crypto:|jsonwebtoken:|jose:|bcryptjs?:|argon2:).*".r
+    val jsCryptoFullNameLiterals =
+        Seq("crypto:", "jsonwebtoken:", "jose:", "bcrypt", "argon2:")
+    // A path segment may be a dummy type (`createCipheriv:<returnValue>:update`,
+    // `<member>(subtle):digest`), so the operation on a returned cipher or hash is still a sink.
+    val jsCryptoGenerate =
+        ("^(?:" +
+            "(?:node:)?crypto:(?:[^:]+:)*(?:createCipheriv|createDecipheriv|createHash|createHmac|createSign|createVerify|" +
+            "pbkdf2|pbkdf2Sync|scrypt|scryptSync|hkdf|hkdfSync|generateKey|generateKeySync|generateKeyPair|generateKeyPairSync|" +
+            "diffieHellman|sign|verify|publicEncrypt|privateDecrypt|privateEncrypt|publicDecrypt|randomBytes|randomFillSync|" +
+            "update|final|digest)|" +
+            "jsonwebtoken:(?:[^:]+:)*(?:sign|verify)|" +
+            "jose:(?:[^:]+:)*(?:sign|encrypt|decrypt|verify|compactVerify|jwtVerify|generalVerify|flattenedVerify|generateKeyPair|generateSecret)|" +
+            "bcryptjs?:(?:[^:]+:)*(?:hash|hashSync|compare|compareSync|genSalt|genSaltSync)|" +
+            "argon2:(?:[^:]+:)*(?:hash|verify)" +
+            ")$").r
+    val jsSubtleOps = Set(
+      "encrypt",
+      "decrypt",
+      "sign",
+      "verify",
+      "digest",
+      "deriveBits",
+      "deriveKey",
+      "generateKey",
+      "wrapKey",
+      "unwrapKey"
+    )
+    val jsSubtleCode = "^(?:(?:globalThis|window|self)\\.)?crypto\\.subtle\\.[a-zA-Z]+\\(.*".r
+
+    atom.call.foreach { call =>
+      val fullName = Option(call.methodFullName).getOrElse("")
+      val code     = Option(call.code).getOrElse("")
+      // the cheap substring tests keep the regexes off every call that names no crypto module
+      val isSubtle =
+          jsSubtleOps.contains(call.name) && code.contains("crypto.subtle") &&
+              jsSubtleCode.matches(code)
+      val isCrypto = isSubtle || (jsCryptoFullNameLiterals.exists(fullName.contains) &&
+          jsCryptoFullName.matches(fullName))
+      if isCrypto then
+        tagNode(call, "crypto")(using dstGraph)
+        if isSubtle || jsCryptoGenerate.matches(fullName) then
+          tagNode(call, "crypto-generate")(using dstGraph)
+        // an algorithm is passed as a literal or in an options object, which is lowered to a
+        // block of property assignments (`{ algorithm: "HS256" }`, `{ name: "AES-GCM" }`)
+        tagNodes(
+          (call.argument.isLiteral ++ call.argument.isBlock.astChildren.isCall.argument.isLiteral)
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
+    }
+  end tagJsCryptoPatterns
 
   private def tagPythonPatterns(dstGraph: DiffGraphBuilder): Unit =
     val pyResponseRegexes = PY_RESPONSE_PATTERNS.map(_.r)
@@ -669,15 +832,34 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       ".*(multiprocess|multiprocessing|threading)\\.(Process|Thread).*",
       Seq("multiprocess", "threading")
     )
-    val cryptoLibs        = "(cryptography|Crypto|ecdsa|nacl|OpenSSL).*"
-    val cryptoLibLiterals = Seq("cryptography", "Crypto", "ecdsa", "nacl", "OpenSSL")
-    val cryptoLibsRegex   = PrefilteredRegex(cryptoLibs, cryptoLibLiterals)
+    val cryptoLibPrefix =
+        "^(?:cryptography|Crypto|Cryptodome|ecdsa|nacl|OpenSSL|hashlib|hmac|secrets|jwt|jose|authlib\\.jose|jwcrypto|bcrypt|argon2|passlib)"
+    val cryptoLibs = s"$cryptoLibPrefix\\..*"
+    val cryptoLibLiterals = Seq(
+      "cryptography",
+      "Crypto",
+      "Cryptodome",
+      "ecdsa",
+      "nacl",
+      "OpenSSL",
+      "hashlib",
+      "hmac",
+      "secrets",
+      "jwt",
+      "jose",
+      "authlib",
+      "jwcrypto",
+      "bcrypt",
+      "argon2",
+      "passlib"
+    )
+    val cryptoLibsRegex = PrefilteredRegex(cryptoLibs, cryptoLibLiterals)
     // Two groups, ANDed: a match must contain a crypto library name AND one of the operation
     // names. `++` here would flatten them into a single OR - still correct, since a wider
     // prefilter can only pass more, but it would let every `cryptography.*` node through to the
     // regex and give back most of what the prefilter is for.
     val cryptoGenerateRegex = PrefilteredRegex(
-      s"$cryptoLibs(generate|encrypt|decrypt|derive|sign|public_bytes|private_bytes|exchange|new|update|export_key|import_key|from_string|from_pem|to_pem|load_certificate).*",
+      s"$cryptoLibPrefix(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|generate_key|generate_private_key|generate_parameters|encrypt|decrypt|derive|derive_private_key|sign|verify|public_bytes|private_bytes|exchange|new|update|digest|hexdigest|encrypt_and_digest|decrypt_and_verify|finalize|compare_digest|export_key|import_key|from_string|from_pem|to_pem|load_certificate|load_pem_private_key|load_der_private_key|load_ssh_private_key|load_pem_public_key|load_der_public_key|load_ssh_public_key|pbkdf2_hmac|scrypt|md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256|token_bytes|token_hex|token_urlsafe|randbits|randbelow|encode|decode|hash|hashpw|checkpw|gensalt|wrap_key|unwrap_key|key_wrap|key_unwrap|encapsulate|decapsulate)(?:\\.__init__)?$$",
       cryptoLibLiterals,
       Seq(
         "generate",
@@ -685,25 +867,62 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         "decrypt",
         "derive",
         "sign",
+        "verify",
         "public_bytes",
         "private_bytes",
         "exchange",
         "new",
         "update",
+        "digest",
+        "finalize",
+        "compare_digest",
         "export_key",
         "import_key",
         "from_string",
         "from_pem",
         "to_pem",
-        "load_certificate"
+        "load_certificate",
+        "load_pem",
+        "load_der",
+        "load_ssh",
+        "pbkdf2",
+        "scrypt",
+        "md5",
+        "sha",
+        "blake2",
+        "shake_",
+        "token_",
+        "rand",
+        "encode",
+        "decode",
+        "hash",
+        "checkpw",
+        "gensalt",
+        "wrap_key",
+        "key_wrap",
+        "encapsulate",
+        "decapsulate"
       )
     )
     val cryptoAlgorithmRegex = PrefilteredRegex(
-      s"$cryptoLibs(primitives|serialization).*",
+      s"$cryptoLibs(primitives|serialization|fernet|Cipher|Hash|PublicKey|Signature).*",
       cryptoLibLiterals,
-      Seq("primitives", "serialization")
+      Seq("primitives", "serialization", "fernet", "Cipher", "Hash", "PublicKey", "Signature")
     )
-    val cryptoAlgoNameRegex = "^[A-Z0-9]+$".r
+    val cryptoAlgoNameRegex = "^[A-Z][A-Za-z0-9_]*$".r
+    // Classes of the crypto modules that name no algorithm: errors (`InvalidSignature`,
+    // `InvalidToken`) and serialization options (`NoEncryption`, `PrivateFormat`)
+    val cryptoNonAlgoClass =
+        "^(?:Invalid\\w*|\\w*(?:Error|Exception|Warning)|No\\w+|BestAvailable\\w*|Encoding|PrivateFormat|PublicFormat|ParameterFormat)$".r
+    val cryptoHashlibAlgoName =
+        "^(md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|blake2b|blake2s|shake_128|shake_256)$".r
+    // PyCryptodome names the algorithm by the module whose `new` builds the cipher, hash or
+    // signature scheme: `AES.new(key, AES.MODE_GCM)`, `SHA256.new(data)`, `pkcs1_15.new(key)`.
+    val cryptodomeAlgoNew =
+        "^(?:Crypto|Cryptodome)\\.(?:Cipher|Hash|Signature|PublicKey)\\.[A-Za-z0-9_]+\\.new$".r
+    val cryptodomeModeAttr = "^MODE_[A-Z0-9_]+$".r
+    val cryptoSelfAlgoKeyGen =
+        "^cryptography\\.hazmat\\.primitives\\.asymmetric\\.[a-z0-9]+\\.(X25519|X448|Ed25519|Ed448)PrivateKey\\.generate$".r
 
     // Code-execution sinks. Covering only `eval`/`exec` would miss most realistic Python
     // taint results. Matched on methodFullName first (cross-module
@@ -1080,13 +1299,48 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
 
       if cryptoLibsRegex.matches(methodFullName) then
         addTag("crypto", call)
+        // Tag string-literal algorithm arguments passed to crypto calls (e.g. hashlib.new("sha256"),
+        // jwt.encode(payload, key, algorithm="HS256")).
+        call.argument.isLiteral.foreach { lit =>
+            if EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true) then
+              addTag("crypto-algorithm", lit)
+        }
 
-      if cryptoGenerateRegex.matches(methodFullName) then
-        addTag("crypto-generate", call)
+      // nacl.encoding only converts bytes to text (`HexEncoder.encode`)
+      if cryptoGenerateRegex.matches(methodFullName) && !methodFullName.startsWith("nacl.encoding.")
+      then addTag("crypto-generate", call)
 
-      if name.nonEmpty && cryptoAlgoNameRegex.matches(name) then
-        if cryptoAlgorithmRegex.matches(methodFullName) && call.argument.nonEmpty then
+      if name.nonEmpty && cryptoAlgoNameRegex.matches(name) &&
+        !cryptoNonAlgoClass.matches(name) && !methodFullName.contains(".exceptions.") &&
+        cryptoAlgorithmRegex.matches(methodFullName)
+      then
+        addTag("crypto-algorithm", call)
+      else if methodFullName.startsWith("hashlib.") && cryptoHashlibAlgoName.matches(name) then
+        addTag("crypto-algorithm", call)
+      else if cryptoSelfAlgoKeyGen.matches(methodFullName) then
+        addTag("crypto-algorithm", call)
+      else if name == "new" && methodFullName.startsWith("Crypto") &&
+        cryptodomeAlgoNew.matches(methodFullName)
+      then
+        addTag("crypto-algorithm", call)
+        // the mode of operation (`AES.MODE_GCM`) is an argument read as a field of the module
+        call.argument.isCall.nameExact(Operators.fieldAccess).filter(
+          _.argument.argumentIndex(2).isFieldIdentifier.exists(fi =>
+              cryptodomeModeAttr.matches(fi.canonicalName)
+          )
+        ).foreach(arg => addTag("crypto-algorithm", arg))
+      else if name == Operators.fieldAccess then
+        // `hmac.new(key, data, hashlib.sha256)` passes `hashlib.sha256` as a fieldAccess reference.
+        val baseIsHashlib = call.argument.argumentIndex(1).isIdentifier.exists(id =>
+            id.typeFullName == "hashlib" || id.name == "hashlib"
+        )
+        val fieldIsHashAlgo = call.argument.argumentIndex(2).isFieldIdentifier.exists(fi =>
+            cryptoHashlibAlgoName.matches(fi.canonicalName)
+        )
+        if baseIsHashlib && fieldIsHashAlgo then
+          addTag("crypto", call)
           addTag("crypto-algorithm", call)
+      end if
     }
 
     // PEP 750 t-strings: tag the template and each of its interpolations `template-literal` so
@@ -1241,7 +1495,120 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     atom.method.external.name("(kore_|onion_|coro_).*").parameter.newTagNode("http").store()(
       using dstGraph
     )
+
+    tagCCryptoPatterns(dstGraph)
   end tagCPatterns
+
+  private def tagCCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
+    val cCryptoGenerate =
+        ("^(?:" +
+            // OpenSSL / BoringSSL / LibreSSL EVP & high-level APIs
+            "EVP_(?:Encrypt|Decrypt|Cipher)(?:Init|Init_ex|Init_ex2|Update|Final|Final_ex)|" +
+            "EVP_Digest(?:Init|Init_ex|Update|Final|Final_ex|FinalXOF)?|" +
+            "EVP_Digest(?:Sign|Verify)(?:Init|Update|Final)?|" +
+            "EVP_(?:Sign|Verify)(?:Init|Init_ex|Update|Final)|" +
+            "EVP_PKEY_(?:keygen|paramgen|generate|sign|verify|encrypt|decrypt|derive|encapsulate|decapsulate|Q_keygen)|" +
+            "EVP_MAC_(?:init|update|final)|EVP_Q_mac|EVP_Q_digest|EVP_KDF_derive|" +
+            "PKCS5_PBKDF2_HMAC(?:_SHA1)?|HMAC(?:_Init_ex|_Update|_Final)?|RAND_(?:bytes|priv_bytes)(?:_ex)?|" +
+            "(?:AES|DES|RC4|BF|CAST|ChaCha20)_(?:encrypt|decrypt|cbc_encrypt|ecb_encrypt|cfb\\w*|ofb\\w*|ctr\\w*|set_encrypt_key|set_decrypt_key)|" +
+            "(?:MD5|SHA1|SHA224|SHA256|SHA384|SHA512)(?:_Init|_Update|_Final)?|" +
+            "RSA_(?:public_encrypt|private_decrypt|private_encrypt|public_decrypt|sign|verify|generate_key_ex)|" +
+            "ECDSA_(?:sign|verify|do_sign|do_verify)|ECDH_compute_key|" +
+            // libsodium
+            "crypto_aead_[a-z0-9_]+_(?:encrypt|decrypt)(?:_detached)?|" +
+            "crypto_secretbox(?:_easy|_open_easy|_detached|_open_detached)?|" +
+            "crypto_box(?:_easy|_open_easy|_seal|_seal_open|_keypair|_seed_keypair|_beforenm)?|" +
+            "crypto_sign(?:_open|_detached|_verify_detached|_keypair|_seed_keypair|_update|_final_create|_final_verify)?|" +
+            "crypto_generichash(?:_init|_update|_final)?|" +
+            "crypto_hash(?:_sha256|_sha512)?(?:_init|_update|_final)?|" +
+            "crypto_auth(?:_hmacsha256|_hmacsha512|_hmacsha512256)?(?:_verify|_init|_update|_final)?|" +
+            "crypto_pwhash(?:_str|_str_verify)?|crypto_kdf_derive_from_key|" +
+            "crypto_kx_[a-z0-9_]+_session_keys|crypto_scalarmult(?:_base)?|crypto_stream_[a-z0-9_]+|randombytes_buf|" +
+            // mbedTLS & PSA Crypto
+            "mbedtls_aes_(?:crypt_ecb|crypt_cbc|crypt_ctr|crypt_cfb128|crypt_ofb|setkey_enc|setkey_dec)|" +
+            "mbedtls_gcm_(?:crypt_and_tag|auth_decrypt|starts|update|finish|setkey)|" +
+            "mbedtls_ccm_(?:encrypt_and_tag|auth_decrypt|setkey)|" +
+            "mbedtls_chachapoly_(?:encrypt_and_tag|auth_decrypt|setkey)|" +
+            "mbedtls_cipher_(?:crypt|update|finish|setup|setkey)|" +
+            "mbedtls_(?:md|md5|sha1|sha256|sha512|sha3)(?:_ret|_starts|_update|_finish|_hmac)?|" +
+            "mbedtls_pk_(?:sign|verify|encrypt|decrypt)|" +
+            "mbedtls_rsa_(?:pkcs1_encrypt|pkcs1_decrypt|pkcs1_sign|pkcs1_verify|gen_key)|" +
+            "mbedtls_ecdsa_(?:write_signature|read_signature|sign|verify|genkey)|" +
+            "mbedtls_ecdh_(?:compute_shared|gen_public)|" +
+            "mbedtls_hkdf(?:_extract|_expand)?|mbedtls_pkcs5_pbkdf2_hmac(?:_ext)?|mbedtls_ctr_drbg_random|" +
+            "psa_(?:cipher|aead|hash|mac|sign|verify|key_derivation|asymmetric)_[a-z0-9_]+|" +
+            "psa_generate_(?:key|random)|" +
+            // libgcrypt
+            "gcry_cipher_(?:open|encrypt|decrypt|setkey)|gcry_md_(?:open|hash_buffer|read|write)|" +
+            "gcry_pk_(?:sign|verify|encrypt|decrypt|genkey)|gcry_kdf_derive|gcry_randomize" +
+            ")$").r
+    val cCryptoAlgoCall =
+        ("^(?:" +
+            "EVP_(?:aes|des|des_ede|des_ede3|bf|cast5|rc2|rc4|camellia|aria|sm4|chacha20|seed|idea)_[a-z0-9_]+|" +
+            "EVP_(?:md5|sha1|sha224|sha256|sha384|sha512|sha3_224|sha3_256|sha3_384|sha3_512|shake128|shake256|blake2b512|blake2s256|ripemd160|sm3|whirlpool)|" +
+            "(?:AES|DES|RC4|BF|CAST|ChaCha20)_[a-z0-9_]+|" +
+            "(?:MD5|SHA1|SHA224|SHA256|SHA384|SHA512)(?:_Init|_Update|_Final)?|" +
+            // the object's lifecycle and size queries name no operation
+            "(?:RSA|ECDSA|ECDH)_(?!(?:new|free|up_ref|size|bits|security_bits)$)[a-z0-9_]+|" +
+            "crypto_(?:aead_[a-z0-9_]+|secretbox[a-z0-9_]*|box[a-z0-9_]*|sign[a-z0-9_]*|generichash[a-z0-9_]*|hash_(?:sha256|sha512)[a-z0-9_]*|auth_hmacsha[0-9_]+|pwhash[a-z0-9_]*)|" +
+            "mbedtls_(?:aes|gcm|ccm|chachapoly|md5|sha1|sha256|sha512|sha3|rsa|ecdsa|ecdh|hkdf|pkcs5_pbkdf2_hmac)[a-z0-9_]*" +
+            ")$").r
+    val cCryptoSetupCall =
+        ("^(?:" +
+            "EVP_CIPHER_(?:CTX_new|fetch)|EVP_MD_(?:CTX_new|fetch)|EVP_MAC_(?:CTX_new|fetch)|" +
+            "EVP_KDF_(?:CTX_new|fetch)|EVP_PKEY_CTX_new(?:_id|_from_name)?|" +
+            "EVP_get_(?:cipherbyname|digestbyname)|" +
+            "mbedtls_(?:cipher|md)_info_from_(?:type|string)" +
+            ")$").r
+    val cCryptoAlgoConstant =
+        "^(?:MBEDTLS_(?:CIPHER|MD|PK)_[A-Z0-9_]+|PSA_ALG_[A-Z0-9_]+|GCRY_(?:CIPHER|MD)_[A-Z0-9_]+|EVP_PKEY_[A-Z0-9_]+)$".r
+
+    // Every name the three patterns accept starts with one of these, so other calls skip them.
+    val cCryptoStarts = Seq(
+      "EVP_",
+      "PKCS5_",
+      "HMAC",
+      "RAND_",
+      "AES_",
+      "DES_",
+      "RC4_",
+      "BF_",
+      "CAST_",
+      "ChaCha20_",
+      "MD5",
+      "SHA",
+      "RSA_",
+      "ECDSA_",
+      "ECDH_",
+      "crypto_",
+      "randombytes_",
+      "mbedtls_",
+      "psa_",
+      "gcry_"
+    )
+
+    atom.call.filterNot(_.name.startsWith("<")).filter(c =>
+        cCryptoStarts.exists(c.name.startsWith)
+    ).foreach { call =>
+      val name    = call.name
+      val isGen   = cCryptoGenerate.matches(name)
+      val isAlgo  = cCryptoAlgoCall.matches(name)
+      val isSetup = cCryptoSetupCall.matches(name)
+      if isGen || isAlgo || isSetup then
+        tagNode(call, "crypto")(using dstGraph)
+        if isGen then tagNode(call, "crypto-generate")(using dstGraph)
+        if isAlgo then tagNode(call, "crypto-algorithm")(using dstGraph)
+        tagNodes(
+          call.argument.isLiteral
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
+        tagNodes(
+          call.argument.isIdentifier.filter(id => cCryptoAlgoConstant.matches(id.name)),
+          "crypto-algorithm"
+        )(using dstGraph)
+    }
+  end tagCCryptoPatterns
 
   /** PHP sink families, on the vocabulary of the Python and Java arms. A built-in function's call
     * carries its bare name as full name (`shell_exec`); a method call's full name ends in `->name`
@@ -1358,8 +1725,118 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     )
   end tagPhpSinkFamilies
 
+  private def tagPhpCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
+    val phpCryptoGenerateBuiltins = Set(
+      "openssl_encrypt",
+      "openssl_decrypt",
+      "openssl_sign",
+      "openssl_verify",
+      "openssl_digest",
+      "openssl_seal",
+      "openssl_open",
+      "openssl_public_encrypt",
+      "openssl_private_decrypt",
+      "openssl_private_encrypt",
+      "openssl_public_decrypt",
+      "openssl_pkey_new",
+      "openssl_pkey_derive",
+      "openssl_pkey_export",
+      "openssl_pkey_export_to_file",
+      "openssl_pbkdf2",
+      "openssl_random_pseudo_bytes",
+      "openssl_csr_new",
+      "openssl_csr_sign",
+      "openssl_x509_sign",
+      "hash",
+      "hash_file",
+      "hash_hmac",
+      "hash_hmac_file",
+      "hash_final",
+      "hash_pbkdf2",
+      "hash_hkdf",
+      "md5",
+      "md5_file",
+      "sha1",
+      "sha1_file",
+      "crypt",
+      "password_hash",
+      "password_verify",
+      "random_bytes",
+      "random_int",
+      "mcrypt_encrypt",
+      "mcrypt_decrypt",
+      "mcrypt_generic",
+      "mdecrypt_generic"
+    )
+    val phpCryptoSetupBuiltins = Set(
+      "hash_init",
+      "hash_update",
+      "openssl_pkey_get_private",
+      "openssl_pkey_get_public",
+      "openssl_cipher_iv_length"
+    )
+    val phpSelfAlgoBuiltins = Set("md5", "md5_file", "sha1", "sha1_file")
+    val phpSodiumGenerate =
+        ("^sodium_crypto_(?:" +
+            "aead_[a-z0-9_]+_(?:encrypt|decrypt)|" +
+            "box(?:_open|_seal|_seal_open|_keypair)?|" +
+            "secretbox(?:_open)?|" +
+            "sign(?:_open|_detached|_verify_detached|_keypair)?|" +
+            "generichash(?:_final)?|" +
+            "auth(?:_verify)?|" +
+            "pwhash(?:_str|_str_verify)?|" +
+            "kdf_derive_from_key|" +
+            "kx_[a-z0-9_]+_session_keys|" +
+            "scalarmult[a-z0-9_]*|" +
+            "shorthash" +
+            ")$").r
+    val phpSodiumSelfAlgo =
+        "^sodium_crypto_(?:aead_[a-z0-9_]+|box|secretbox|sign|generichash|pwhash).*".r
+    val phpCryptoLibraryMethod =
+        ("^(?:.*\\\\)?(?:" +
+            "Defuse\\\\Crypto\\\\[A-Za-z0-9_\\\\]+(?:->|::)(?:encrypt|decrypt|createNewRandomKey)|" +
+            "Firebase\\\\JWT\\\\JWT::(?:encode|decode)|" +
+            "phpseclib3?\\\\Crypt\\\\[A-Za-z0-9_\\\\]+(?:->|::)(?:encrypt|decrypt|sign|verify|createKey)" +
+            ")$").r
+    val phpCryptoAlgoConst =
+        "^(?:OPENSSL_ALGO_[A-Z0-9_]+|PASSWORD_(?:DEFAULT|BCRYPT|ARGON2I|ARGON2ID)|MCRYPT_[A-Z0-9_]+)$".r
+
+    atom.call.filterNot(_.name.startsWith("<")).foreach { call =>
+      val name     = call.name
+      val fullName = Option(call.methodFullName).getOrElse("")
+      val isGlobalBuiltin =
+          fullName == name || fullName.endsWith(s"\\$name") ||
+              call.dynamicTypeHintFullName.contains(name)
+      val isGenBuiltin   = isGlobalBuiltin && phpCryptoGenerateBuiltins.contains(name)
+      val isSetupBuiltin = isGlobalBuiltin && phpCryptoSetupBuiltins.contains(name)
+      val isSodium       = isGlobalBuiltin && name.startsWith("sodium_crypto_")
+      val isSodiumGen    = isSodium && phpSodiumGenerate.matches(name)
+      // the library methods all live in a namespace named Crypto, Crypt or JWT
+      val isLibGen = (fullName.contains("Crypt") || fullName.contains("JWT")) &&
+          phpCryptoLibraryMethod.matches(fullName)
+      if isGenBuiltin || isSetupBuiltin || isSodium || isLibGen then
+        tagNode(call, "crypto")(using dstGraph)
+        if isGenBuiltin || isSodiumGen || isLibGen then
+          tagNode(call, "crypto-generate")(using dstGraph)
+        if (isGenBuiltin && phpSelfAlgoBuiltins.contains(name)) ||
+          (isSodium && phpSodiumSelfAlgo.matches(name))
+        then
+          tagNode(call, "crypto-algorithm")(using dstGraph)
+        tagNodes(
+          call.argument.isLiteral
+              .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
+          "crypto-algorithm"
+        )(using dstGraph)
+        call.argument.foreach { arg =>
+            if phpCryptoAlgoConst.matches(arg.code.trim) then
+              tagNode(arg, "crypto-algorithm")(using dstGraph)
+        }
+    }
+  end tagPhpCryptoPatterns
+
   private def tagPhpPatterns(dstGraph: DiffGraphBuilder): Unit =
     tagPhpSinkFamilies(dstGraph)
+    tagPhpCryptoPatterns(dstGraph)
     // Request/Response patterns
     atom.parameter.name("request.*").newTagNode("framework-input").store()(using dstGraph)
     atom.parameter.name("response.*").newTagNode("framework-output").store()(using dstGraph)
@@ -1604,22 +2081,36 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       atom.call.methodFullName(pattern).newTagNode("crypto").store()(using dstGraph)
     }
 
-    // Crypto generate patterns
-    val cryptoGeneratePatterns = Seq(
-      "java.security.*doFinal.*",
-      "org.bouncycastle.*(doFinal|generate|build).*",
-      "org.apache.xml.security.*(doFinal|create|decrypt|encrypt|load|martial).*",
-      "javax.(security|crypto).*doFinal.*"
-    )
+    // Crypto generate patterns (by class and method for java.security / javax.crypto), one
+    // alternation so a call matching several (Cipher.doFinal) gets one tag in one scan
+    val cryptoGeneratePattern = Seq(
+      "java\\.security\\.MessageDigest.*\\.digest[:(].*",
+      "java\\.security\\.Signature.*\\.(sign|verify)[:(].*",
+      "java\\.security\\.KeyPairGenerator.*\\.(generateKeyPair|genKeyPair)[:(].*",
+      "java\\.security\\.KeyFactory.*\\.(generatePrivate|generatePublic|translateKey)[:(].*",
+      "java\\.security\\.AlgorithmParameterGenerator.*\\.generateParameters[:(].*",
+      "java\\.security\\.SecureRandom.*\\.(nextBytes|generateSeed)[:(].*",
+      "java\\.security\\.cert\\.CertificateFactory.*\\.generateCert.*[:(].*",
+      "javax\\.crypto\\.Cipher.*\\.(doFinal|wrap|unwrap)[:(].*",
+      "javax\\.crypto\\.KeyGenerator.*\\.generateKey[:(].*",
+      "javax\\.crypto\\.KeyAgreement.*\\.generateSecret[:(].*",
+      "javax\\.crypto\\.SecretKeyFactory.*\\.(generateSecret|translateKey)[:(].*",
+      "javax\\.crypto\\.KEM(\\$[A-Za-z]+)?\\.(encapsulate|decapsulate|newEncapsulator|newDecapsulator)[:(].*",
+      "javax\\.crypto\\.KDF.*\\.(deriveKey|deriveData)[:(].*",
+      "javax\\.(security|crypto).*doFinal.*",
+      // the operation is the method name, never a package (`digests`, `signers`) or class name
+      "org\\.bouncycastle\\..*\\.(doFinal|generate\\w*|build|sign|verify\\w*|processBlock|processBytes|derive\\w*|encapsulate|decapsulate|calculateAgreement)[:(].*",
+      "org\\.apache\\.xml\\.security.*(doFinal|create|decrypt|encrypt|load|martial).*"
+    ).mkString("(?:", "|", ")")
 
-    cryptoGeneratePatterns.foreach { pattern =>
-        atom.call.methodFullName(pattern).newTagNode("crypto-generate").store()(using dstGraph)
-    }
+    atom.call.methodFullName(cryptoGeneratePattern).newTagNode("crypto-generate").store()(using
+    dstGraph)
 
-    // Crypto algorithms
-    atom.literal.code(
-      "\"(DSA|ECDSA|GOST-3410|ECGOST-3410|MD5|SHA1|SHA224|SHA384|SHA512|ECDH|PKCS12|DES|DESEDE|IDEA|RC2|RC5|MD2|MD4|MD5|RIPEMD128|RIPEMD160|RIPEMD256|AES|Blowfish|CAST5|CAST6|DES|DESEDE|GOST-28147|IDEA|RC6|Rijndael|Serpent|Skipjack|Twofish|OpenPGPCFB|PKCS7Padding|ISO10126-2Padding|ISO7816-4Padding|TBCPadding|X9.23Padding|ZeroBytePadding|PBEWithMD5AndDES|PBEWithSHA1AndDES|PBEWithSHA1AndRC2|PBEWithMD5AndRC2|PBEWithSHA1AndIDEA|PBEWithSHA1And3-KeyTripleDES|PBEWithSHA1And2-KeyTripleDES|PBEWithSHA1And40BitRC2|PBEWithSHA1And40BitRC4|PBEWithSHA1And128BitRC2|PBEWithSHA1And128BitRC4|PBEWithSHA1AndTwofish|ChaCha20|ChaCha20-Poly1305|DESede|DiffieHellman|OAEP|PBEWithMD5AndDES|PBEWithHmacSHA256AndAES|RSASSA-PSS|X25519|X448|XDH|X.509|PKCS7|PkiPath|PKIX|AESWrap|ARCFOUR|ISO10126Padding|OAEPWithMD5AndMGF1Padding|OAEPWithSHA-512AndMGF1Padding|PKCS1Padding|PKCS5Padding|SSL3Padding|ECMQV|HmacMD5|HmacSHA1|HmacSHA224|HmacSHA256|HmacSHA384|HmacSHA512|HmacSHA3-224|HmacSHA3-256|HmacSHA3-384|HmacSHA3-512|SHA3-224|SHA3-256|SHA3-384|SHA3-512|SHA-1|SHA-224|SHA-256|SHA-384|SHA-512|CRAM-MD5|DIGEST-MD5|GSSAPI|NTLM|PBKDF2WithHmacSHA256|NativePRNG|NativePRNGBlocking|NativePRNGNonBlocking|SHA1PRNG|Windows-PRNG|NONEwithRSA|MD2withRSA|MD5withRSA|SHA1withRSA|SHA224withRSA|SHA256withRSA|SHA384withRSA|SHA512withRSA|SHA3-224withRSA|SHA3-256withRSA|SHA3-384withRSA|SHA3-512withRSA|NONEwithECDSAinP1363Format|SHA1withECDSAinP1363Format|SHA224withECDSAinP1363Format|SHA256withECDSAinP1363Format|SHA384withECDSAinP1363Format|SHA512withECDSAinP1363Format|SSLv2|SSLv3|TLSv1|DTLS|SSL_|TLS_).*"
-    ).newTagNode("crypto-algorithm").store()(using dstGraph)
+    // Crypto algorithms (including asymmetric, EdDSA and post-quantum algorithm names)
+    atom.literal
+        .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code))
+        .newTagNode("crypto-algorithm")
+        .store()(using dstGraph)
   end tagJavaPatterns
 
   private def containsRegex(str: String): Boolean =
@@ -1627,6 +2118,84 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
 end EasyTagsPass
 
 object EasyTagsPass:
+
+  /** Algorithm, transformation, curve, digest, KDF and protocol names, as an alternation. A name
+    * may carry a JCA transformation suffix (`/GCM/NoPadding`, `HmacSHA512/256`).
+    */
+  private val CryptoAlgorithmNames =
+      ("(?:" +
+          // Symmetric ciphers and modes
+          "AES(?:[-_]?(?:128|192|256)(?:-[A-Za-z0-9]+)*|-(?:GCM|CBC|CTR|KW)|Wrap(?:_\\d+)?)?|" +
+          "DES(?:ede3?|EDE3?|3)?(?:-[A-Za-z0-9]+)*|BF(?:-[A-Za-z0-9]+)*|" +
+          "ChaCha20(?:-?Poly1305)?|" +
+          "(?:Blowfish|Twofish|Serpent|Camellia|ARIA|CAST[56]|RC[2456]|IDEA|Rijndael|Skipjack|GOST-?28147|SM4)(?:-[A-Za-z0-9]+)*|" +
+          "ARCFOUR|XSalsa20(?:-?Poly1305)?|OpenPGPCFB|" +
+          // Digests and XOFs
+          "MD[245]|" +
+          "SHA-?(?:1|224|256|384|512(?:/224|/256)?)|" +
+          "SHA2-?(?:224|256|384|512)|" +
+          "SHA3-?(?:224|256|384|512)|" +
+          "SHAKE-?(?:128|256)|" +
+          "BLAKE2[bs](?:-?\\d+)?|BLAKE3|" +
+          "RIPEMD-?(?:128|160|256|320)|Whirlpool|SM3|" +
+          // MACs and KDFs
+          "Hmac(?:MD5|SHA-?(?:1|224|256|384|512)|SHA3-?(?:224|256|384|512))|HMAC|" +
+          "PBKDF2(?:WithHmacSHA\\d+)?|HKDF(?:-?SHA-?\\d+)?|Argon2(?:i|d|id)?|BCrypt|SCrypt|" +
+          "PBEWith[A-Za-z0-9_\\-]+|" +
+          // Asymmetric, signatures, curves and key exchange
+          "RSA(?:-[A-Za-z0-9]+)*|RSASSA-?PSS|RSAPSS|RSASSA-PKCS1-v1_5|" +
+          "DSA(?:-[A-Za-z0-9]+)*|ECDSA(?:-[A-Za-z0-9]+)*|" +
+          "ECDH(?:E)?|ECIES|ECMQV|EC|" +
+          "EdDSA|Ed25519(?:ph|ctx)?|Ed448(?:ph)?|X25519|X448|XDH|" +
+          "DH|DiffieHellman|ElGamal|SM2|GOST-?3410|ECGOST-?3410|" +
+          "(?:NONE|MD2|MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3-(?:224|256|384|512))with(?:RSA|ECDSA|DSA|EdDSA)(?:inP1363Format|andMGF1)?|" +
+          "(?:secp(?:192|224|256|384|521)[rk]1|prime256v1|P-(?:256|384|521))|" +
+          // Post-quantum (NIST FIPS 203/204/205 & BouncyCastle)
+          "ML-?KEM(?:-(?:512|768|1024))?|" +
+          "ML-?DSA(?:-(?:44|65|87))?|" +
+          "SLH-?DSA(?:-(?:SHA2|SHAKE)-(?:128|192|256)[fs])?|" +
+          "Kyber(?:-?\\d+)?|Dilithium(?:-?\\d+)?|SPHINCS\\+?(?:-[A-Za-z0-9\\-]+)?|Falcon(?:-?\\d+)?|FrodoKEM(?:-?\\d+)?|LMS|HSS|XMSS(?:MT)?|" +
+          // JWS / JWE / WebCrypto algorithm names
+          "(?:HS|RS|ES|PS)(?:256|384|512)|ES256K|RSA-OAEP(?:-256)?|" +
+          "A(?:128|192|256)(?:GCM|CBC-HS(?:256|384|512)|KW|GCMKW)|" +
+          // Padding, keystore, PRNG, SASL and TLS/SSL protocol suites
+          "OAEP(?:With[A-Za-z0-9\\-]+)?|" +
+          "(?:PKCS1|PKCS5|PKCS7|SSL3|ISO10126(?:-2)?|ISO7816-4|TBC|X9\\.23|ZeroByte)Padding|" +
+          "PKCS(?:7|11|12)|X\\.509|PkiPath|PKIX|" +
+          "(?:NativePRNG(?:Blocking|NonBlocking)?|SHA1PRNG|Windows-PRNG|DRBG)|" +
+          "(?:CRAM-MD5|DIGEST-MD5|GSSAPI|NTLM)|" +
+          "(?:SSL|TLS|SSLv[23]|TLSv1(?:\\.[123])?|DTLS(?:v1\\.\\d)?|(?:SSL|TLS)_[A-Z0-9_]+)" +
+          ")(?:/[A-Za-z0-9\\-]+){0,2}")
+
+  /** Every string literal of a Java program is checked, so there the names must be spelled as the
+    * JCA spells them: case-insensitively, `"idea"`, `"des"` or `"aria-label"` would be algorithms.
+    */
+  private val CryptoAlgorithmValuePattern = s"^$CryptoAlgorithmNames$$".r
+
+  /** A literal passed straight to a crypto call is checked in any case, since the library spells
+    * names its own way (`"aes-256-gcm"`, `"sha256"`).
+    */
+  private val CryptoAlgorithmArgumentPattern = s"(?i)^$CryptoAlgorithmNames$$".r
+
+  /** True when `literalCode` is a quoted string literal whose content names a cryptographic
+    * algorithm, cipher transformation, curve, digest, KDF, or protocol suite.
+    */
+  private[taggers] def isCryptoAlgorithmLiteral(
+    literalCode: String,
+    anyCase: Boolean = false
+  ): Boolean =
+    val trimmed = literalCode.trim
+    val unquoted =
+        if trimmed.length >= 2 && ((trimmed.head == '"' && trimmed.last == '"') ||
+              (trimmed.head == '\'' && trimmed.last == '\''))
+        then Some(trimmed.substring(1, trimmed.length - 1))
+        else if trimmed
+              .length >= 3 && (trimmed.head == 'b' || trimmed.head == 'r' || trimmed.head == 'u') &&
+          ((trimmed(1) == '"' && trimmed.last == '"') || (trimmed(1) == '\'' && trimmed.last == '\''))
+        then Some(trimmed.substring(2, trimmed.length - 1))
+        else None
+    val pattern = if anyCase then CryptoAlgorithmArgumentPattern else CryptoAlgorithmValuePattern
+    unquoted.exists(s => s.nonEmpty && pattern.matches(s))
 
   /** The npm packages that send HTTP requests: a call into one is an `http-client` sink. */
   private[taggers] val HttpClientPackages: Seq[String] = Seq(

@@ -40,17 +40,20 @@ abstract class AbstractPassTest extends AnyWordSpec with Matchers with Inside:
       tsTypes: Boolean = false
     )(f: Cpg => Unit): Unit =
         File.usingTemporaryDirectory("jssrc2cpgTests") { dir =>
-          val cpg  = newEmptyCpg()
-          val file = dir / filename
-          file.write(code)
-          val config =
-              fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
-          if code.contains("@flow") then config.withFlow(true)
-          val astGenResult = new AstGenRunner(config).execute(dir)
-          new AstCreationPass(cpg, astGenResult, config).createAndApply()
-          f(cpg)
-          file.delete()
+            File.usingTemporaryDirectory("jssrc2cpgOut") { outDir =>
+              val cpg  = newEmptyCpg()
+              val file = dir / filename
+              file.write(code)
+              val config =
+                  fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
+              if code.contains("@flow") then config.withFlow(true)
+              val astGenResult = new AstGenRunner(config).execute(outDir)
+              new AstCreationPass(cpg, astGenResult, config).createAndApply()
+              f(cpg)
+              file.delete()
+            }
         }
+  end AstFixture
 
   protected object FlowAstFixture extends Fixture:
     def apply(
@@ -59,17 +62,20 @@ abstract class AbstractPassTest extends AnyWordSpec with Matchers with Inside:
       tsTypes: Boolean = false
     )(f: Cpg => Unit): Unit =
         File.usingTemporaryDirectory("jssrc2cpgTests") { dir =>
-          val cpg  = newEmptyCpg()
-          val file = dir / filename
-          file.write(code)
-          val config =
-              fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
-                  .withFlow(true)
-          val astGenResult = new AstGenRunner(config).execute(dir)
-          new AstCreationPass(cpg, astGenResult, config).createAndApply()
-          f(cpg)
-          file.delete()
+            File.usingTemporaryDirectory("jssrc2cpgOut") { outDir =>
+              val cpg  = newEmptyCpg()
+              val file = dir / filename
+              file.write(code)
+              val config =
+                  fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
+                      .withFlow(true)
+              val astGenResult = new AstGenRunner(config).execute(outDir)
+              new AstCreationPass(cpg, astGenResult, config).createAndApply()
+              f(cpg)
+              file.delete()
+            }
         }
+  end FlowAstFixture
 
   /** Builds a CPG from a pre-generated astgen output committed under
     * `src/test/resources/<resourceDir>` (the source file plus its `.json` and optional `.typemap`).
@@ -101,18 +107,20 @@ abstract class AbstractPassTest extends AnyWordSpec with Matchers with Inside:
       tsTypes: Boolean = false
     )(f: Cpg => Unit): Unit =
         File.usingTemporaryDirectory("jssrc2cpgTests") { dir =>
-          val cpg  = newEmptyCpg()
-          val file = dir / filename
-          file.write(code)
-          val config =
-              fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
-          val astGenResult    = new AstGenRunner(config).execute(dir)
-          val astCreationPass = new AstCreationPass(cpg, astGenResult, config)
-          astCreationPass.createAndApply()
-          new TypeNodePass(astCreationPass.allUsedTypes(), cpg).createAndApply()
-          new BuiltinTypesPass(cpg).createAndApply()
-          f(cpg)
-          file.delete()
+            File.usingTemporaryDirectory("jssrc2cpgOut") { outDir =>
+              val cpg  = newEmptyCpg()
+              val file = dir / filename
+              file.write(code)
+              val config =
+                  fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
+              val astGenResult    = new AstGenRunner(config).execute(outDir)
+              val astCreationPass = new AstCreationPass(cpg, astGenResult, config)
+              astCreationPass.createAndApply()
+              new TypeNodePass(astCreationPass.allUsedTypes(), cpg).createAndApply()
+              new BuiltinTypesPass(cpg).createAndApply()
+              f(cpg)
+              file.delete()
+            }
         }
 
     def files(
@@ -125,21 +133,23 @@ abstract class AbstractPassTest extends AnyWordSpec with Matchers with Inside:
       f: Cpg => Unit
     ): Unit =
         File.usingTemporaryDirectory("jssrc2cpgTests") { dir =>
-          val cpg   = newEmptyCpg()
-          val file1 = dir / filename1
-          file1.write(code1)
-          val file2 = dir / filename2
-          file2.write(code2)
-          val config =
-              fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
-          val astGenResult    = new AstGenRunner(config).execute(dir)
-          val astCreationPass = new AstCreationPass(cpg, astGenResult, config)
-          astCreationPass.createAndApply()
-          new TypeNodePass(astCreationPass.allUsedTypes(), cpg).createAndApply()
-          new BuiltinTypesPass(cpg).createAndApply()
-          f(cpg)
-          file1.delete()
-          file2.delete()
+            File.usingTemporaryDirectory("jssrc2cpgOut") { outDir =>
+              val cpg   = newEmptyCpg()
+              val file1 = dir / filename1
+              file1.write(code1)
+              val file2 = dir / filename2
+              file2.write(code2)
+              val config =
+                  fixtureConfig(tsTypes).withInputPath(dir.toString).withOutputPath(dir.toString)
+              val astGenResult    = new AstGenRunner(config).execute(outDir)
+              val astCreationPass = new AstCreationPass(cpg, astGenResult, config)
+              astCreationPass.createAndApply()
+              new TypeNodePass(astCreationPass.allUsedTypes(), cpg).createAndApply()
+              new BuiltinTypesPass(cpg).createAndApply()
+              f(cpg)
+              file1.delete()
+              file2.delete()
+            }
         }
   end TsAstFixture
 end AbstractPassTest
