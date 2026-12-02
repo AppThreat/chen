@@ -120,11 +120,13 @@ class SourceParser protected[util] (originalInputPath: Path, analysisRoot: Path,
         try Some(runJavaParser(javaParserConfig, text))
         catch
           case err @ (_: StackOverflowError | _: LinkageError) =>
-              val reason = Option(err.getMessage)
-                  .filter(_.nonEmpty)
-                  .fold(err.getClass.getSimpleName)(m => s"${err.getClass.getSimpleName}: $m")
-              val label = analysisFile.getOrElse(file.pathAsString)
-              logger.debug(s"Unable to parse '$label', so it is left out: $reason")
+              val reason = ParseReporter.describe(err)
+              val label  = analysisFile.getOrElse(file.pathAsString)
+              // A LinkageError, such as a field missing from a native image's reflection
+              // metadata, is a defect in the build rather than in the input, so it is not quiet.
+              val message = s"Unable to parse '$label', so it is left out: $reason"
+              if err.isInstanceOf[LinkageError] then logger.warn(message)
+              else logger.debug(message)
               analysisFile.foreach { rel =>
                   ParseReporter.record(
                     ParseReporter.Frontend.JavaSrc,
