@@ -113,7 +113,10 @@ trait AstForPrimitivesCreator(implicit withSchemaValidation: ValidationMode):
     else
       List(sourceAst)
 
-    val callCode = s"import(${args.map(a => codeOf(a.nodes.head)).mkString(", ")})"
+    // `import.source(...)` and `import.defer(...)` (source phase and deferred imports) are
+    // ImportExpression nodes with a `phase`; the call keeps the name `import`.
+    val callee   = safeStr(importExpr.json, "phase").map(p => s"import.$p").getOrElse("import")
+    val callCode = s"$callee(${args.map(a => codeOf(a.nodes.head)).mkString(", ")})"
     val importCallNode = callNode(
       importExpr,
       callCode,
@@ -122,6 +125,7 @@ trait AstForPrimitivesCreator(implicit withSchemaValidation: ValidationMode):
     )
 
     callAst(importCallNode, args)
+  end astForImportExpression
 
   protected def astForTSInstantiationExpression(instantiationExpr: BabelNodeInfo): Ast =
     val exprAst = astForNodeWithFunctionReference(instantiationExpr.json("expression"))

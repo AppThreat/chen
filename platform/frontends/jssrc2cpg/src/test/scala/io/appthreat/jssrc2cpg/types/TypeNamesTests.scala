@@ -20,6 +20,9 @@ class TypeNamesTests extends AbstractPassTest:
       "be package:Class for a class named by an import type of a package" in {
           name("import(\"@angular/core\").InputSignal<string>") shouldBe "@angular/core:InputSignal"
           name("import(\"rxjs\").Subscription") shouldBe "rxjs:Subscription"
+          name(
+            "import(\"rxjs\", { with: { \"resolution-mode\": \"import\" } }).Subscription"
+          ) shouldBe "rxjs:Subscription"
       }
 
       "be the class alone for a class named by an import type of a file of the project" in {
@@ -27,9 +30,21 @@ class TypeNamesTests extends AbstractPassTest:
           name("import(\"./a\").B<C>") shouldBe "B"
       }
 
+      "read the specifier of an import type with or without attributes" in {
+          TypeNames.importSpecifier("typeof import(\"./m\")") shouldBe Some("./m")
+          TypeNames.importSpecifier(
+            "import(\"x\", { with: { \"resolution-mode\": \"import\" } })"
+          ) shouldBe Some("x")
+          TypeNames.importSpecifier(
+            "typeof import(\"*.css\", { with: { type: \"css\" } })"
+          ) shouldBe Some("*.css")
+          TypeNames.importSpecifier("typeof import(\"./m\").default") shouldBe None
+      }
+
       "be the module for typeof import" in {
           name("typeof import(\"./m\")") shouldBe "the-module"
           name("import(\"./m\")") shouldBe "the-module"
+          name("typeof import(\"*.css\", { with: { type: \"css\" } })") shouldBe "the-module"
       }
 
       "be the built-in array for an array, a tuple and a readonly array" in {
