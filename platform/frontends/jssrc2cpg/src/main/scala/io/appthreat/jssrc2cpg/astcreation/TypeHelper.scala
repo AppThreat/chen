@@ -5,14 +5,12 @@ import io.appthreat.jssrc2cpg.passes.Defines
 import io.appthreat.jssrc2cpg.parser.BabelAst.*
 import io.appthreat.jssrc2cpg.utils.{TypeNames, TypeStringNormalizer}
 
-import java.util.regex.Pattern
-
 trait TypeHelper:
   this: AstCreator =>
 
   private val TypeAnnotationKey = "typeAnnotation"
   private val ReturnTypeKey     = "returnType"
-  private val ImportMatcher     = Pattern.compile("(typeof )?import\\([\"'](.*)[\"']\\)")
+  private val ImportMatcher     = TypeNames.ImportType
 
   protected def isPlainTypeAlias(alias: BabelNodeInfo): Boolean =
       if hasKey(alias.json, "right") then

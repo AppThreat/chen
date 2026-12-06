@@ -23,10 +23,23 @@ object TypeNames:
 
   private val NameChars = "^[A-Za-z_$@~./][\\w$@~#./:\\-]*$".r
   private val ImportClass =
-      "^import\\([\"']([^\"']+)[\"']\\)\\.([A-Za-z_$][\\w$.]*)(<.*>)?$".r
+      "^import\\([\"']([^\"']+)[\"'](?:,\\s*\\{\\s*with:\\s*\\{[^{}]*\\}\\s*\\})?\\)\\.([A-Za-z_$][\\w$.]*)(<.*>)?$".r
   private val Generic       = "^([A-Za-z_$][\\w$.]*)<.*>$".r
   private val NumberLiteral = "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$".r
   private val TypeofName    = "^typeof ([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)$".r
+
+  /** An import type, `import("x")` or `typeof import("x")`, with the attributes TypeScript 7.1
+    * writes for an ambient module declared with them (`typeof import("*.css", { with: { type: "css"
+    * } })`). Group 2 is the specifier.
+    */
+  val ImportType: java.util.regex.Pattern = java.util.regex.Pattern.compile(
+    "(typeof )?import\\([\"']([^\"']*)[\"'](?:,\\s*\\{\\s*with:\\s*\\{[^{}]*\\}\\s*\\})?\\)"
+  )
+
+  /** The specifier of the import type `t`, or None when `t` is not one. */
+  def importSpecifier(t: String): Option[String] =
+    val m = ImportType.matcher(t)
+    if m.matches() then Some(m.group(2)) else None
 
   def isName(t: String): Boolean = NameChars.matches(t)
 

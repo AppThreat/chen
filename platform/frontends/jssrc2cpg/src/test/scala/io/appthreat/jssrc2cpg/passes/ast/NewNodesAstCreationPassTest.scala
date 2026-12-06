@@ -28,6 +28,57 @@ class NewNodesAstCreationPassTest extends AbstractPassTest:
         val List(arg1) = call.argument.isLiteral.l
         arg1.code shouldBe "\"foo\""
       }
+
+      "keep the phase of import.source() and import.defer() in the code" in AstFixture("""
+          |const wasm = await import.source('./math.wasm');
+          |const reports = await import.defer('./reports.js');
+          |""".stripMargin) { cpg =>
+        cpg.call("import").code.l.sorted shouldBe List(
+          "import.defer(\"./reports.js\")",
+          "import.source(\"./math.wasm\")"
+        )
+        cpg.call("import").argument.isLiteral.code.l.sorted shouldBe List(
+          "\"./math.wasm\"",
+          "\"./reports.js\""
+        )
+      }
+  }
+
+  "AST generation for source phase and deferred import declarations" should {
+
+      "bind the imported name and record the import and the dependency" in TsAstFixture("""
+          |import source mathModule from './math.wasm';
+          |import defer * as reports from './reports.js';
+          |""".stripMargin) { cpg =>
+        cpg.imports.code.l.sorted shouldBe List(
+          "import defer * as reports from './reports.js'",
+          "import source mathModule from './math.wasm'"
+        )
+        cpg.imports.importedAs.l.sorted shouldBe List("mathModule", "reports")
+        cpg.dependency.dependencyGroupId.l.sorted shouldBe List("./math.wasm", "./reports.js")
+        (cpg.local.name.l should contain).allOf("mathModule", "reports")
+      }
+  }
+
+  "AST generation for ambient modules with import attributes" should {
+
+      "keep the module and its members" in TsAstFixture(
+        """
+          |declare module "*.css" with { type: "css" } {
+          |  const sheet: CSSStyleSheet;
+          |  export default sheet;
+          |}
+          |""".stripMargin,
+        "globals.ts"
+      ) { cpg =>
+        // astgen before atom-parsetools 2.0.2 (ASTGEN_VERSION 4.7.2) cannot parse the file and
+        // writes no AST for it; CI also runs the suite against the 1.x line.
+        if !cpg.file.name.exists(_.endsWith("globals.ts")) then
+          cancel("this astgen drops ambient modules with import attributes")
+        cpg.namespaceBlock.name.filter(_.contains("*.css")).l should not be empty
+        // Line numbers still point into the original text after the attributes are blanked.
+        cpg.identifier.nameExact("sheet").lineNumber.l.distinct shouldBe List(4)
+      }
   }
 
   "AST generation for TS Instantiation Expressions" should {
