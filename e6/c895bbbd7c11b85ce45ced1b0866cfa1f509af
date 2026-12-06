@@ -1,0 +1,19 @@
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/NewNodesAstCreationPassTest.scala
+  s_be86c67422d645::t_c74af623f9b341 74-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e6c895bbbd7c11b85ce45ced1b0866cfa1f509af",
+  "prompts": {},
+  "sessions": {
+    "s_be86c67422d645": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e92f506b-703d-4968-b094-8714e8b7d73e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
