@@ -1,0 +1,39 @@
+build.sbt
+  s_be86c67422d645::t_005a15965f0d59 3
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/NewNodesAstCreationPassTest.scala
+  s_be86c67422d645::t_ba07d6a7e023de 31-58,60-71,73,77
+  s_be86c67422d645::t_90f8d216e49ac2 75-76
+  s_be86c67422d645::t_9579f5c944c90d 59
+  s_be86c67422d645::t_5a257c54018cc0 72
+  s_be86c67422d645::t_2b62a404c06d24 74
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/TypeHelper.scala
+  s_be86c67422d645::t_4d520c26b47c2b 13
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/types/TypeNamesTests.scala
+  s_be86c67422d645::t_ba07d6a7e023de 23-25,47
+  s_be86c67422d645::t_4d520c26b47c2b 33,42-43
+  s_be86c67422d645::t_c44ca0a32b484b 34-41
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/AstForPrimitivesCreator.scala
+  s_be86c67422d645::t_1d03fff085eda3 116-119
+  s_be86c67422d645::t_957395fa6db577 128
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/utils/TypeNames.scala
+  s_be86c67422d645::t_4d520c26b47c2b 34-35,37-38,40-43
+  s_be86c67422d645::t_1d03fff085eda3 26
+  s_be86c67422d645::t_cf8046f3c62a94 31,36,39
+  s_be86c67422d645::t_ac6773d80a5b01 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "924603ed35889624b285d7ed4689f43c052f9f64",
+  "prompts": {},
+  "sessions": {
+    "s_be86c67422d645": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e92f506b-703d-4968-b094-8714e8b7d73e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
