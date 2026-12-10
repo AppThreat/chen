@@ -1,0 +1,21 @@
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/ImportSpecifiers.scala
+  s_aa3993ea51ff96::t_822e4ac0a5b8e3 20-23
+build.sbt
+  s_aa3993ea51ff96::t_cfd7d714a45127 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d5e2976d6bdd029dc2bf0851319bee2205ac1532",
+  "prompts": {},
+  "sessions": {
+    "s_aa3993ea51ff96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cd334150-4a8c-4090-aa7e-68db985ce59f",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
