@@ -1,0 +1,32 @@
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/ImportResolverPass.scala
+  s_aa3993ea51ff96::t_219c7eedbc78ea 67,72-89,96-102
+  s_aa3993ea51ff96::t_6dea8be71701cc 64
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ImportSpecifiersTests.scala
+  s_aa3993ea51ff96::t_e06c22978aa873 4,10
+  s_aa3993ea51ff96::t_22ae71604b4f19 40
+  s_aa3993ea51ff96::t_79f5455b781128 3,5,37-39,41
+  s_aa3993ea51ff96::t_1bede74ace2f90 26-28,30
+  s_aa3993ea51ff96::t_93ccf956c5b067 1-2,6-9,11-25,29,31-36,42-44
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ImportResolverPassTests.scala
+  s_aa3993ea51ff96::t_5443cbb438c0f5 52-148
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/ImportSpecifiers.scala
+  s_aa3993ea51ff96::t_822e4ac0a5b8e3 20-23
+  s_aa3993ea51ff96::t_6dea8be71701cc 5-7
+  s_aa3993ea51ff96::t_88cdb0b28d354b 1-4,8-19,24-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4cfdda852dd8806b01d4b6fba4bab2200e1fd212",
+  "prompts": {},
+  "sessions": {
+    "s_aa3993ea51ff96": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_cd334150-4a8c-4090-aa7e-68db985ce59f",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
