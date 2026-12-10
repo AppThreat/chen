@@ -61,29 +61,45 @@ class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
     // We want to know if the import is local since if an external name is used to match internal methods we may have
     // false paths.
     // ESM imports arrive as "specifier:importedName", requires as the bare specifier
+    val modulePath = ImportSpecifiers.modulePathOf(importedEntity)
     val svelteKitAliasPath =
         if importedEntity.startsWith(".") then None
-        else resolveAlias(fileName, rawEntity.split(pathSep).head)
+        else resolveAlias(fileName, modulePath)
     val isLocalImport = importedEntity.matches("^[.]+/?.*") || svelteKitAliasPath.isDefined
     // TODO: At times there is an operation inside of a require, e.g. path.resolve(__dirname + "/../config/env/all.js")
     //  this tries to recover the string but does not perform string constant propagation
     val entity = if matcher.find() then matcher.group(1) else rawEntity
-    lazy val resolvedPath = svelteKitAliasPath.getOrElse(
-      better.files
-          .File(currentDir, entity.split(pathSep).head)
-          .pathAsString
-          .stripPrefix(root)
-          .replace('\\', '/')
+    // The project path the import names, when one can be named. A module path that keeps a
+    // character no filesystem path can hold (`?`, `<`, `|` - Windows rejects each with
+    // InvalidPathException that used to fail the whole pass, atom#446) names none: the import
+    // stays unresolved and its entities are tagged unknown, like those of any external import.
+    lazy val resolvedPath: Option[String] = svelteKitAliasPath.orElse(
+      if modulePath.isEmpty then None
+      else
+        Try(
+          better.files
+              .File(currentDir, modulePath)
+              .pathAsString
+              .stripPrefix(root)
+              .replace('\\', '/')
+        ).toOption
+            .orElse {
+                logger.debug(s"'$importedEntity' cannot name a project file; leaving it unresolved")
+                None
+            }
     )
 
     val isImportingModule = !entity.contains(pathSep)
 
     def targetModule = Try(
       if isLocalImport then
-        cpg
-            .file(s"${Pattern.quote(resolvedPath)}\\.?.*")
-            .method
-            .nameExact(":program")
+        resolvedPath match
+          case Some(path) =>
+              cpg
+                  .file(s"${Pattern.quote(path)}\\.?.*")
+                  .method
+                  .nameExact(":program")
+          case None => Iterator.empty
       else
         Iterator.empty
     ) match

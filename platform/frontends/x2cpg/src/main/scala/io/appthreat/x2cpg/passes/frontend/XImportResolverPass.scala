@@ -37,8 +37,12 @@ abstract class XImportResolverPass(cpg: Cpg) extends ConcurrentWriterCpgPass[Imp
     *     `"vue-router:useRoute"`, `import * as Vue from 'vue'` → `"vue:Vue"`, scoped `import { ref
     *     } from '@vue/composition-api'` → `"@vue/composition-api:ref"`).
     *
-    * To recover just the package/module, strip the ESM name suffix with `takeWhile(_ != ':')` (or
-    * `split(':').head`); to recover the imported name, take the part after the last `':'`. Relative
+    * To recover just the package/module, strip the ESM name suffix at the first colon whose tail is
+    * an identifier (letters of any script, `_` and `$`); a colon whose tail continues with a
+    * separator belongs to the path, as in a `file:///abs/x.js` URL or a `C:/dir/x.js` drive path.
+    * The query (`?…`) and the fragment (`#…`) that loaders read after the path are no part of it,
+    * while a leading `#` names a subpath of the package's own `imports` field. jssrc2cpg keeps this
+    * reading in `ImportSpecifiers.modulePathOf`; other frontends write it inline. Relative
     * specifiers begin with `.` / `./`.
     */
   protected def optionalResolveImport(
