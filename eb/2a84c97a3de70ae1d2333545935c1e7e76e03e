@@ -1,0 +1,24 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AngularRecognizer.scala
+  h_0926447d100ad2 98-101,104,106-107,109-121,127-132,137-169,172-173,175-177,180-182,191-194,196,218-235,240-242,245-247,249,252-254,260-262,278,280-333,336-350,364-374,452-455,503-509,512,539-540,766-768,774-788
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DependencyBoundary.scala
+  h_0926447d100ad2 97-102,114-117
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsRecognizers.scala
+  h_0926447d100ad2 5,36-39
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsSupport.scala
+  h_0926447d100ad2 451-453,1037-1053,1323-1373,1396,1398-1403,1409-1419,1431-1434,1441-1455,1457
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/MemberTaintBridge.scala
+  h_0926447d100ad2 44-80,96-97,184,206-213,216-221,277-280,377-421,424,505,507-517
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/PackageAttribution.scala
+  h_0926447d100ad2 153-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb2a84c97a3de70ae1d2333545935c1e7e76e03e",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
