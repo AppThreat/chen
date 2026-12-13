@@ -1,0 +1,24 @@
+platform/frontends/jssrc2cpg/src/test/resources/js-tagger-snapshots/angular.golden
+  h_0926447d100ad2 261,284-286,288,290-291,293-297,299-302,480
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/AngularTagsTest.scala
+  h_0926447d100ad2 409-694
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/DependencyBoundaryTest.scala
+  h_0926447d100ad2 252-278
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsFrameworkRecognizersTest.scala
+  h_0926447d100ad2 93-191
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsTaintBridgesTest.scala
+  h_0926447d100ad2 104-250
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/PackageAttributionTest.scala
+  h_0926447d100ad2 197-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be63a7850bbe10e86736f2ea48615639bd2553e1",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
