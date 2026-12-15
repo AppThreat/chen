@@ -1,0 +1,27 @@
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/utils/AstGenRunner.scala
+  s_d49dfe48ad23c4::t_eef61cdc2fc6ec 252-254,256,266-267
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/utils/AstGenRunnerCacheTests.scala
+  s_d49dfe48ad23c4::t_834196a12308b8 21-22,26-28,104-109,136-146
+  s_d49dfe48ad23c4::t_88eb62cd9d26df 147-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af6b90cf8301f635322661f9001a2419221eb6ee",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  },
+  "sessions": {
+    "s_d49dfe48ad23c4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc5fa8ed-87b0-4097-b958-abb69606932d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
