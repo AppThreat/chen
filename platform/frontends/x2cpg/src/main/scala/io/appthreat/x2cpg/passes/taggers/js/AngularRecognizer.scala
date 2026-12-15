@@ -114,13 +114,22 @@ object AngularRecognizer extends JsFrameworkRecognizer:
           }
       }
 
+  /** The stored files a template path names: the one with exactly that name, else those whose
+    * name ends with it. Config file names keep the platform's separator, so they are compared with
+    * forward slashes, the separator the template path is resolved with.
+    */
+  private def templateConfigFiles(ctx: JsContext, html: String): List[ConfigFile] =
+    val exact = ctx.cpg.configFile.nameExact(html).l
+    if exact.nonEmpty then exact
+    else
+      ctx.cpg.configFile.l.filter { c =>
+          val name = c.name.replace('\\', '/')
+          name == html || name.endsWith("/" + html)
+      }
+
   /** The content a file is stored under, by the path the frontend names it by. */
   private def fileContent(ctx: JsContext, html: String): String =
-    val exact = ctx.cpg.configFile.nameExact(html).content.l
-    val found =
-        if exact.nonEmpty then exact
-        else ctx.cpg.configFile.l.filter(_.name.endsWith("/" + html)).flatMap(c => c.content)
-    found.mkString("\n")
+      templateConfigFiles(ctx, html).map(_.content).mkString("\n")
 
   /** The inline `template` of a component annotation, as the string the code spells: escapes
     * resolved, so `'<app-x [a]=\\'b\\'>'` reads as `<app-x [a]='b'>`.
@@ -359,8 +368,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
                       // a template astgen emitted nothing for (a child carrying only a plain
                       // attribute) has no FILE node; its configFile content still pairs it
                       val paired = ctx.cpg.file.nameExact(html).nonEmpty ||
-                          ctx.cpg.configFile.nameExact(html).nonEmpty ||
-                          ctx.cpg.configFile.l.exists(_.name.endsWith("/" + html))
+                          templateConfigFiles(ctx, html).nonEmpty
                       Option.when(paired)(td -> html)
                     }
                 case _ => None
