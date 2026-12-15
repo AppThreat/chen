@@ -356,17 +356,25 @@ object MethodRefIndex:
         case Some(ids) => ids.iterator.map(graph.node(_)).collect { case m: MethodRef => m }.toList
         case None      => Nil
 
-  private def entryFor(graph: overflowdb.Graph): Entry = entries.synchronized {
-      val count   = graph.nodeCount(MethodRef.Label)
-      val current = entries.get(graph)
-      if current != null && current.methodRefCount == count then current
-      else
-        // Graph order within each name, as the filter it replaces returned them.
-        val ids = new Cpg(graph).methodRef.l.groupBy(_.methodFullName).view.mapValues(
-          _.map(_.id()).toArray
-        ).toMap
-        val built = Entry(count, ids)
-        entries.put(graph, built)
-        built
-  }
+  private def entryFor(graph: overflowdb.Graph): Entry =
+    // Built outside the lock: the build scans the graph, and holding the monitor across it
+    // would park every solver thread that resolves a METHOD_REF behind that scan. Two threads
+    // may build the same entry at once; the first one stored is kept.
+    val count   = graph.nodeCount(MethodRef.Label)
+    val current = entries.synchronized(entries.get(graph))
+    if current != null && current.methodRefCount == count then current
+    else
+      // Graph order within each name, as the filter it replaces returned them.
+      val ids = new Cpg(graph).methodRef.l.groupBy(_.methodFullName).view.mapValues(
+        _.map(_.id()).toArray
+      ).toMap
+      val built = Entry(count, ids)
+      entries.synchronized {
+          val stored = entries.get(graph)
+          if stored != null && stored.methodRefCount == count then stored
+          else
+            entries.put(graph, built)
+            built
+      }
+  end entryFor
 end MethodRefIndex
