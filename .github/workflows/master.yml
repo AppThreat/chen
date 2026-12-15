@@ -57,7 +57,7 @@ jobs:
           # main's dependency cache is the one pull request and merge-queue runs can restore. Only
           # main writes it, and tag and release-branch runs neither read nor write it.
           cache: ${{ github.ref == 'refs/heads/main' && 'sbt' || '' }}  # zizmor: ignore[cache-poisoning] main-only; this workflow publishes nothing
-      - uses: sbt/setup-sbt@67d461eba2c4753196c230e02da850757ba4775e  # v1.5.14
+      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
       - name: "Install PHP"
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
         with:
@@ -137,7 +137,7 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: "sbt"
-      - uses: sbt/setup-sbt@67d461eba2c4753196c230e02da850757ba4775e  # v1.5.14
+      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '26.x'
