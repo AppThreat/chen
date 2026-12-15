@@ -18,9 +18,13 @@ class AstGenRunnerCacheTests extends AnyWordSpec with Matchers with BeforeAndAft
   /** An astgen runner that does not start astgen: it writes one AST file and counts what the
     * cache-related steps do, so a test sees which of them ran without timing anything.
     */
-  private class CountingRunner(config: Config) extends AstGenRunner(config):
+  private class CountingRunner(config: Config, environment: Map[String, String] = Map.empty)
+      extends AstGenRunner(config):
     var versionProbes = 0
     var astGenRuns    = 0
+
+    // independent of the ASTGEN_* variables of the shell that runs the tests
+    override private[utils] def astGenEnvironment: Map[String, String] = environment
 
     override private[utils] def astGenFingerprintInputs: Seq[String] =
       versionProbes += 1
@@ -97,8 +101,12 @@ class AstGenRunnerCacheTests extends AnyWordSpec with Matchers with BeforeAndAft
 
   "the astgen cache fingerprint" should {
 
-      def fingerprint(dir: File, config: Config = Config()): String =
-          new CountingRunner(config.withInputPath(dir.pathAsString)).astGenFingerprint
+      def fingerprint(
+        dir: File,
+        config: Config = Config(),
+        environment: Map[String, String] = Map.empty
+      ): String =
+          new CountingRunner(config.withInputPath(dir.pathAsString), environment).astGenFingerprint
 
       def setTime(file: File, millis: Long): Unit =
           Files.setLastModifiedTime(file.path, FileTime.fromMillis(millis))
@@ -123,6 +131,19 @@ class AstGenRunnerCacheTests extends AnyWordSpec with Matchers with BeforeAndAft
           source.writeText("var a = 3;")
           setTime(source, time)
           fingerprint(dir) should not be moved
+      }
+
+      "read node_modules by content when astgen parses the bundles there" in {
+          val dir     = project()
+          val bundles = Map("ASTGEN_INCLUDE_NODE_MODULES_BUNDLES" -> "true")
+          val dep     = (dir / "node_modules" / "dep" / "index.js").createFileIfNotExists(true)
+          dep.writeText("AAAA")
+          setTime(dep, 1_000_000L)
+          val before = fingerprint(dir, environment = bundles)
+
+          dep.writeText("BBBB")
+          setTime(dep, 1_000_000L)
+          fingerprint(dir, environment = bundles) should not be before
       }
 
       "leave .git out" in {

@@ -249,8 +249,11 @@ class AstGenRunner(config: Config):
         s"astgen-types=${config.effectiveAstGenTypes()}"
       ) ++ inheritedAstGenSettings
 
+  /** The environment astgen inherits. */
+  private[utils] def astGenEnvironment: Map[String, String] = sys.env
+
   private def inheritedAstGenSettings: Seq[String] =
-      sys.env.toSeq
+      astGenEnvironment.toSeq
           .filter((name, _) => name.startsWith("ASTGEN_") && name != "ASTGEN_TYPES")
           .sortBy(_._1)
           .map((name, value) => s"$name=$value")
@@ -260,8 +263,8 @@ class AstGenRunner(config: Config):
     * output and a size and time are not enough to describe them.
     */
   private def nodeModulesAreSources: Boolean =
-      sys.env.get("ASTGEN_INCLUDE_NODE_MODULES_BUNDLES").contains("true") ||
-          sys.env.get("ASTGEN_IGNORE_DIRS").exists(dirs =>
+      astGenEnvironment.get("ASTGEN_INCLUDE_NODE_MODULES_BUNDLES").contains("true") ||
+          astGenEnvironment.get("ASTGEN_IGNORE_DIRS").exists(dirs =>
               dirs.nonEmpty && !dirs.toLowerCase.contains("node_modules")
           )
 
