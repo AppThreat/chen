@@ -1,0 +1,19 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_d49dfe48ad23c4::t_6932ea5005aca8 360-362,373-377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8891bb4964953ebe98db88ed7980447ef51746b3",
+  "prompts": {},
+  "sessions": {
+    "s_d49dfe48ad23c4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc5fa8ed-87b0-4097-b958-abb69606932d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
