@@ -471,9 +471,11 @@ class AngularTagsTest extends DataFlowCodeToCpgSuite:
           cpg.tag.name("framework-input").member.name.l shouldBe List("html")
       }
 
-      "pair an external template astgen emits nothing for through the file's content" in {
-          // no binding and no custom element: astgen writes no AST for this template, so only
-          // the file's stored content shows that it renders the directive with a constant
+      "pair an external template with no binding through the file's content" in {
+          // no binding and no custom element: astgen 4.8.0 writes no AST for this template, so
+          // only the file's stored content shows that it renders the directive with a constant.
+          // Other astgen versions and platforms may emit the element; the pairing must hold
+          // either way.
           val cpg = tagged(code(
             """
           |import { Component, Directive, Input } from '@angular/core';
@@ -487,7 +489,6 @@ class AngularTagsTest extends DataFlowCodeToCpgSuite:
             """<div appStatic html="fixed text"></div>""",
             "src/app/parent.component.html"
           ))
-          cpg.templateDom.where(_.file.name(".*parent\\.component\\.html")).l shouldBe empty
           cpg.tag.name("framework-input").member.name.l shouldBe empty
       }
 
