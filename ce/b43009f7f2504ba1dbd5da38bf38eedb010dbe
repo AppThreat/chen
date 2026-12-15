@@ -1,0 +1,31 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/TypeLineage.scala
+  s_d49dfe48ad23c4::t_678d15ea7cd035 1-23
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/ChennaiTagsPass.scala
+  h_0926447d100ad2 20-21,536-537,540,542,545,556,570,573,682,705,707-709,727-728,730,733,740,744-758
+  s_d49dfe48ad23c4::t_dfc90d6a8037d3 5,10,538-539,543-544,555,557-558,565-569,571-572,574-579,677-681,683-704,706,710-726,729,734,741-743
+  s_d49dfe48ad23c4::t_a7cb4eb1df2487 541,546
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/querying/RouteCompositionTests.scala
+  h_0926447d100ad2 24-35,160,164-185,189-190,193-199,301-324,326-327
+  s_d49dfe48ad23c4::t_ed9a8c19c9bb4c 22-23,161-163,186-188,191-192,200-300,325
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ceb43009f7f2504ba1dbd5da38bf38eedb010dbe",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  },
+  "sessions": {
+    "s_d49dfe48ad23c4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc5fa8ed-87b0-4097-b958-abb69606932d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
