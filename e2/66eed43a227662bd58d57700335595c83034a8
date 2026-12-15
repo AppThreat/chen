@@ -1,0 +1,85 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsSupport.scala
+  h_0926447d100ad2 453-455,1039-1040,1042-1046,1313,1330-1331,1334-1335,1358-1362,1375,1380-1382,1385-1389,1398-1401,1420-1421,1423-1434,1437-1438,1445,1468,1470-1475,1481-1483,1490-1491,1552-1555,1562,1565-1567,1578
+  s_d49dfe48ad23c4::t_5cbb35cb41356d 3-4,1041,1172-1175,1221-1224,1314-1316,1332-1333,1336-1357,1363-1374,1376-1379,1383-1384,1390-1397,1402-1418,1422,1435-1436,1439-1444,1484-1489,1499,1502-1549,1563-1564,1568-1576,1580
+  s_d49dfe48ad23c4::t_280b1876770a82 1047,1225,1419,1550
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/AngularTagsTest.scala
+  s_d49dfe48ad23c4::t_8c462e7c9febff 410,474-476,479-482,487,490,529,549-553,622-625,701-703,741-901
+  h_0926447d100ad2 409,411-473,477-478,483-486,488-489,491-528,530-548,554-621,626-700,704-740
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/NitroRecognizer.scala
+  s_d49dfe48ad23c4::t_5a135093ef95e6 138,170
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsRecognizers.scala
+  h_0926447d100ad2 5,36-39
+  s_d49dfe48ad23c4::t_5e4bb7ac28a512 71-77
+  s_d49dfe48ad23c4::t_6f8aab1cd2d482 78
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsTaintBridgesTest.scala
+  s_d49dfe48ad23c4::t_28cab7144bb8c8 105,128-129,234-236,339-340,789-854
+  h_0926447d100ad2 104,106-127,130-233,237-338,341-366
+  s_d49dfe48ad23c4::t_d8b78fb5027fe8 855
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AngularRecognizer.scala
+  s_d49dfe48ad23c4::t_8e2a4dd2e1d129 98,102,104,106-114,119-126,128-155,180,183-197,199-201,203-206,209-211,214,222,224,231-233,240-246,261,265-266,269-305,312-314,319-321,349-367,444-446
+  h_0926447d100ad2 103,105,117-118,162-165,167,212,216-218,234-239,257,259-260,262-264,267-268,306-311,315-318,322,325-339,442-443,447,495-501,504,531-532,758-760,766-780
+  s_d49dfe48ad23c4::t_a8844d851c12a1 247
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AlpineRecognizer.scala
+  s_d49dfe48ad23c4::t_be8c3cf183daf8 80,95,99
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/MemberTaintBridge.scala
+  s_d49dfe48ad23c4::t_a93529a839215b 45-50,53-76,79-80,132,224,227-250,304-306,331-333,338-351,411-416,419-439,441-492,494-512
+  h_0926447d100ad2 44,51-52,77-78,81-87,103-104,191,213-220,223,225-226,251,307,417-418,440,493,513,516,597,599-609
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/SvelteRecognizer.scala
+  s_d49dfe48ad23c4::t_9fa9a7bc371e00 350
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/ReactiveBridge.scala
+  s_d49dfe48ad23c4::t_b79b9d727417b7 155,191,286,291,301,306
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/VueRecognizer.scala
+  s_d49dfe48ad23c4::t_43eed7a21d573b 421,477,481
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AngularTemplates.scala
+  s_d49dfe48ad23c4::t_e3cba058bae394 1-264
+  s_d49dfe48ad23c4::t_fe135dd0e4703c 265-267
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/PackageAttribution.scala
+  h_0926447d100ad2 153-157,162-168
+  s_d49dfe48ad23c4::t_44e3dcf06dcfe2 158-161
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/EmberRecognizer.scala
+  s_d49dfe48ad23c4::t_b56b2bf8c9c623 239,308
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/ReactRecognizer.scala
+  s_d49dfe48ad23c4::t_5349ca692a3697 136
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DependencyBoundary.scala
+  s_d49dfe48ad23c4::t_5f101b05a7550c 3,98-99,101-102,116-117,168
+  h_0926447d100ad2 97,100,103-104,118-120
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AstroRecognizer.scala
+  s_d49dfe48ad23c4::t_84df8ae37e9582 101
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsFrameworkRecognizersTest.scala
+  s_d49dfe48ad23c4::t_7376122d2f8f27 93-94,185,192-193,1216-1296
+  h_0926447d100ad2 95-184,186-191,194-231
+  s_d49dfe48ad23c4::t_b82335edead7ff 1297
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DataLinkBridge.scala
+  s_d49dfe48ad23c4::t_3ea15875c7c226 130,231
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/DependencyBoundaryTest.scala
+  s_d49dfe48ad23c4::t_c652e8812974d8 253-254,274-276,280-305
+  h_0926447d100ad2 252,255-273,277-278
+  s_d49dfe48ad23c4::t_3767202664fb63 279
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/PackageAttributionTest.scala
+  s_d49dfe48ad23c4::t_21043963976b41 198-199,244-245,260-261,289-306
+  h_0926447d100ad2 197,200-243,246-259,262-287
+  s_d49dfe48ad23c4::t_120a26437cc28a 288
+platform/frontends/jssrc2cpg/src/test/resources/js-tagger-snapshots/angular.golden
+  h_0926447d100ad2 261,284-286,288,290-291,293-297,299-302,480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e266eed43a227662bd58d57700335595c83034a8",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  },
+  "sessions": {
+    "s_d49dfe48ad23c4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc5fa8ed-87b0-4097-b958-abb69606932d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
