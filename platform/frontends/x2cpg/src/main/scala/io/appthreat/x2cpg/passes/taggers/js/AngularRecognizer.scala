@@ -114,8 +114,8 @@ object AngularRecognizer extends JsFrameworkRecognizer:
           }
       }
 
-  /** The stored files a template path names: the one with exactly that name, else those whose
-    * name ends with it. Config file names keep the platform's separator, so they are compared with
+  /** The stored files a template path names: the one with exactly that name, else those whose name
+    * ends with it. Config file names keep the platform's separator, so they are compared with
     * forward slashes, the separator the template path is resolved with.
     */
   private def templateConfigFiles(ctx: JsContext, html: String): List[ConfigFile] =
@@ -123,8 +123,8 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     if exact.nonEmpty then exact
     else
       ctx.cpg.configFile.l.filter { c =>
-          val name = c.name.replace('\\', '/')
-          name == html || name.endsWith("/" + html)
+        val name = c.name.replace('\\', '/')
+        name == html || name.endsWith("/" + html)
       }
 
   /** The content a file is stored under, by the path the frontend names it by. */
