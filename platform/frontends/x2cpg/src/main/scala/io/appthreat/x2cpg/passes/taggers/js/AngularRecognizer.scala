@@ -95,50 +95,85 @@ object AngularRecognizer extends JsFrameworkRecognizer:
 
   private val TemplateUrl = """templateUrl\s*:\s*['"`]([^'"`]+)['"`]""".r
   private val Selector    = """selector\s*:\s*['"`]([^'"`]+)['"`]""".r
-  private val Binding     = """\[\(?([\w$]+)\)?\]\s*=\s*"([^"]*)"""".r
+  private val InlineStart = """template\s*:\s*""".r
   private val InputAlias  = """(?:alias\s*:\s*|@Input\(\s*)['"`]([\w$-]+)['"`]""".r
   private val LeadingName = """^\s*(?:this\.)?([A-Za-z_$][\w$]*)""".r
 
-  /** Components and directives by what their selector matches: an element name (`app-rich-text`),
-    * or an attribute (`[appHighlight]`).
-    */
-  private def selectors(ctx: JsContext): List[(TypeDecl, Either[String, String])] =
-      ctx.cpg.annotation.nameExact("Component", "Directive").l.flatMap { annotation =>
-          annotation.astParent match
-            case td: TypeDecl =>
-                Selector.findFirstMatchIn(annotation.code).toList
-                    .flatMap(_.group(1).split(',').map(_.trim))
-                    .flatMap {
-                        case e if e.matches("[a-z][\\w-]*") => Some(td -> Left(e))
-                        case a if a.matches("\\[[\\w$-]+\\]") =>
-                            Some(td -> Right(a.drop(1).dropRight(1)))
-                        case _ => None
-                    }
-            case _ => None
+  import AngularTemplates.{Sel, Tag}
+
+  /** Every component's and directive's compound selectors, parsed once per run. */
+  private def selectors(ctx: JsContext): List[(TypeDecl, Sel)] =
+      ctx.memo("angular.selectors") {
+          ctx.cpg.annotation.nameExact("Component", "Directive").l.flatMap { annotation =>
+              annotation.astParent match
+                case td: TypeDecl =>
+                    Selector.findFirstMatchIn(annotation.code).toList
+                        .flatMap(m => AngularTemplates.selectors(m.group(1)))
+                        .map(td -> _)
+                case _ => None
+          }
       }
 
-  /** The template text of each component: the inline `template`, or the elements of its
-    * `templateUrl` file.
+  /** The stored files a template path names: the one with exactly that name, else those whose name
+    * ends with it. Config file names keep the platform's separator, so they are compared with
+    * forward slashes, the separator the template path is resolved with.
     */
-  private def templateTexts(ctx: JsContext): List[(TypeDecl, String)] =
-    val external = componentTemplates(ctx).map((td, html) =>
-        td -> ctx.cpg.templateDom.nameExact("JSXElement").where(_.file.nameExact(html)).code.l
-            .mkString("\n")
-    )
-    val inlined = ctx.cpg.annotation.nameExact("Component").l.flatMap { annotation =>
-        annotation.astParent match
-          case td: TypeDecl if annotation.code.contains("template:") => Some(td -> annotation.code)
-          case _                                                     => None
-    }
-    external ++ inlined
+  private def templateConfigFiles(ctx: JsContext, html: String): List[ConfigFile] =
+    val exact = ctx.cpg.configFile.nameExact(html).l
+    if exact.nonEmpty then exact
+    else
+      ctx.cpg.configFile.l.filter { c =>
+        val name = c.name.replace('\\', '/')
+        name == html || name.endsWith("/" + html)
+      }
+
+  /** The content a file is stored under, by the path the frontend names it by. */
+  private def fileContent(ctx: JsContext, html: String): String =
+      templateConfigFiles(ctx, html).map(_.content).mkString("\n")
+
+  /** The inline `template` of a component annotation, as the string the code spells: escapes
+    * resolved, so `'<app-x [a]=\\'b\\'>'` reads as `<app-x [a]='b'>`.
+    */
+  private def inlineTemplate(annotationCode: String): Option[String] =
+      InlineStart.findAllMatchIn(annotationCode).flatMap(m =>
+          AngularTemplates.stringLiteral(annotationCode, m.end)
+      ).nextOption()
+
+  /** The tags of each component's template, parsed once per run: the inline `template`, or the
+    * `templateUrl` file's content. The file's elements astgen emitted are read too, for a template
+    * whose content the graph does not hold.
+    */
+  private def templateTags(ctx: JsContext): List[(TypeDecl, List[Tag])] =
+      ctx.memo("angular.templateTags") {
+          val external = componentTemplates(ctx).map { (td, html) =>
+            val content = fileContent(ctx, html)
+            val text =
+                if content.nonEmpty then content
+                else
+                  ctx.cpg.templateDom.nameExact("JSXElement").where(_.file.nameExact(html))
+                      .code.l.mkString("\n")
+            td -> AngularTemplates.tags(text)
+          }
+          val inlined = ctx.cpg.annotation.nameExact("Component").l.flatMap { annotation =>
+              annotation.astParent match
+                case td: TypeDecl =>
+                    inlineTemplate(annotation.code).map(t => td -> AngularTemplates.tags(t))
+                case _ => None
+          }
+          external ++ inlined
+      }
 
   /** The member each binding name of a class's inputs stands for: the member's own name, or the
     * alias it is declared with (`@Input('promoHtml')`, `@Input({ alias: 'promoHtml' })`, `input('',
     * { alias: 'promoHtml' })`).
     */
   private def inputNames(ctx: JsContext, td: TypeDecl): Map[String, String] =
+    def nodeCode(n: AstNode): String = n match
+      case e: Expression        => e.code
+      case p: MethodParameterIn => p.code
+      case _                    => ""
     val initialisers = ctx.memberWrites.filter(_._1.id() == td.id())
-        .groupMap(_._2)(_._3.code)
+        .groupMap(_._2)(w => nodeCode(w._3))
     val annotated = JsIndexes.annotationsNamed(ctx.cpg.graph, "Input").flatMap { a =>
         a.astParent match
           case m: Member if m.typeDecl.id() == td.id() => Some(m.name -> a.code)
@@ -151,55 +186,73 @@ object AngularRecognizer extends JsFrameworkRecognizer:
         .toMap
 
   /** The inputs a parent's template binds on another component or directive: (the child, the input
-    * member, the parent, the bound expression's text).
+    * member, the parent, the bound expression's text). Parsed once per run.
     */
   private def templateBindings(ctx: JsContext): List[(TypeDecl, String, TypeDecl, String)] =
-    val bySelector = selectors(ctx)
-    if bySelector.isEmpty then return Nil
-    val aliases = mutable.HashMap.empty[Long, Map[String, String]]
-    def member(child: TypeDecl, bound: String) =
-        aliases.getOrElseUpdate(child.id(), inputNames(ctx, child)).getOrElse(bound, bound)
-    templateTexts(ctx).flatMap { (parent, text) =>
-        bySelector.flatMap {
-            case (child, Left(element)) =>
-                ("(?s)<" + java.util.regex.Pattern.quote(element) + "(\\s[^>]*)?>").r
-                    .findAllMatchIn(text).toList.flatMap(m =>
-                        Binding.findAllMatchIn(Option(m.group(1)).getOrElse("")).map(b =>
-                            (child, member(child, b.group(1)), parent, b.group(2))
+      ctx.memo("angular.templateBindings") {
+          val bySelector = selectors(ctx)
+          val aliases    = mutable.HashMap.empty[Long, Map[String, String]]
+          def member(child: TypeDecl, bound: String) =
+              aliases.getOrElseUpdate(child.id(), inputNames(ctx, child)).getOrElse(bound, bound)
+          if bySelector.isEmpty then Nil
+          else
+            templateTags(ctx).flatMap { (parent, tags) =>
+                tags.flatMap { tag =>
+                    bySelector.collect { case (child, sel) if sel.matches(tag) => child }
+                        .distinctBy(_.id())
+                        .flatMap(child =>
+                            tag.bindings.map((bound, expr) =>
+                                (child, member(child, bound), parent, expr)
+                            )
                         )
-                    )
-            case (child, Right(attribute)) =>
-                ("\\[" + java.util.regex.Pattern.quote(attribute) + "\\]\\s*=\\s*\"([^\"]*)\"").r
-                    .findAllMatchIn(text).toList
-                    .map(b => (child, member(child, attribute), parent, b.group(1)))
-        }
-    }
-  end templateBindings
+                }
+            }
+      }
 
-  /** True when a bound expression is a member of the parent - whose value the bridge can follow -
-    * or a constant.
+  /** True when a bound expression is a member of the parent - a field, an input, a method or getter
+    * it declares or inherits, whose value the bridge can follow - or a constant. A name the parent
+    * does not declare (a template variable) cannot be followed. A template literal is followable
+    * when every expression it interpolates is.
     */
   private def isFollowable(parent: TypeDecl, expr: String): Boolean =
-      expr.trim.matches("""'[^']*'|-?\d+(\.\d+)?|true|false|null""") ||
-          LeadingName.findFirstMatchIn(expr).map(_.group(1)).exists(name =>
-              parent.member.nameExact(name).nonEmpty || classMethods(parent).exists(_.name == name)
+      AngularTemplates.boundExpressions(expr).forall { e =>
+          e.trim.matches("""'[^']*'|"[^"]*"|`[^`$]*`|-?\d+(\.\d+)?|true|false|null""") ||
+          LeadingName.findFirstMatchIn(e).map(_.group(1)).exists(name =>
+              parent.member.nameExact(name).nonEmpty || allMethods(parent).exists(_.name == name)
           )
+      }
 
-  /** Components and directives some template renders, and of their inputs those a parent binds to
-    * something the bridge cannot follow (a template variable, `@if (product(); as p)`): those stay
-    * sources.
+  /** Components and directives some template renders - a tag satisfying the whole selector -, and
+    * of their inputs those a parent binds to something the bridge cannot follow (a template
+    * variable, `@if (product(); as p)`): those stay sources.
     */
   private def fedInputs(ctx: JsContext): (Set[Long], Set[(Long, String)]) =
     val bySelector = selectors(ctx)
-    val texts      = templateTexts(ctx).map(_._2)
+    val tags       = templateTags(ctx).flatMap(_._2)
     val fed = bySelector.collect {
-        case (td, Left(element)) if texts.exists(_.contains(s"<$element")) => td.id()
-        case (td, Right(attr)) if texts.exists(_.contains(s"[$attr]"))     => td.id()
+        case (td, sel) if tags.exists(sel.matches) => td.id()
     }.toSet
     val unfollowable = templateBindings(ctx).collect {
         case (child, input, parent, expr) if !isFollowable(parent, expr) => child.id() -> input
     }.toSet
     (fed, unfollowable)
+
+  /** The nearest declaration of `name` in the lineage: an override replaces the base method, so
+    * only its returns count - following the overridden-away base would bridge a value the executing
+    * code never returns.
+    */
+  private def nearestMethods(parent: TypeDecl, name: String): List[Method] =
+      lineage(parent).iterator
+          .map(td => classMethods(td).filter(_.name == name))
+          .find(_.nonEmpty).getOrElse(Nil).toList
+
+  /** True when a bound expression reads URL data off a route member: `route.snapshot.queryParams`,
+    * `route.paramMap`, through any `snapshot`/`parent`/`root`/`firstChild` hops; not `route.outlet`
+    * or the route object itself.
+    */
+  private def readsRouteData(expr: String): Boolean =
+      expr.trim.stripPrefix("this.").split("""\??\.|\[|\(""").toList.drop(1)
+          .map(_.trim).dropWhile(RouteHops.contains).headOption.exists(RouteDataFields.contains)
 
   /** A child's input is what its parents bind to it: `<app-rich-text [html]="sellerNote" />` hands
     * the parent's `sellerNote` to the child's `html`. Where a source reaches the parent member's
@@ -210,24 +263,89 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     val bindings = templateBindings(ctx)
     if bindings.isEmpty then return
     val members        = ctx.memberWrites.groupMap(w => (w._1.id(), w._2))(_._3)
+    val di             = Di(ctx)
     lazy val templates = componentTemplates(ctx).groupMap(_._1.id())(_._2)
+    def sourceTagOfNode(n: StoredNode): Option[String] =
+        Seq(INPUT, INGRESS).find(t => ctx.tagger.has(n.id(), t))
+
+    /** The source a bound expression carries in its parent, following what the expression reads:
+      * the parent's own input when the bound name is one, a method's or getter's returns, an
+      * arrow-function field's returns, the writes to a bound field, reads of that field already
+      * bridged from a grandparent, or a route read spelled out in the template. A template literal
+      * carries what any expression it interpolates carries.
+      */
+    def foundFor(parent: TypeDecl, expr: String): Option[(MemberTaintBridge.Found, StoredNode)] =
+        AngularTemplates.boundExpressions(expr).iterator.flatMap(foundForOne(parent, _))
+            .nextOption()
+    def foundForOne(parent: TypeDecl, expr: String): Option[(MemberTaintBridge.Found, StoredNode)] =
+        LeadingName.findFirstMatchIn(expr).map(_.group(1)).flatMap { name =>
+          val member = parent.member.nameExact(name).headOption
+          val writes = members.getOrElse((parent.id(), name), Nil)
+          def viaValues(values: List[AstNode]) =
+              values.flatMap(v =>
+                  MemberTaintBridge.sourceOfNode(ctx, v).map(f => (f, v: StoredNode))
+              )
+                  .headOption
+          val ownInput = member.flatMap(m =>
+              sourceTagOfNode(m).map(t =>
+                  (MemberTaintBridge.Found(t, m), m: StoredNode)
+              )
+          )
+          val viaMethod =
+              viaValues(nearestMethods(parent, name).flatMap(DataLinkBridge.returnedValues))
+          val viaArrow = viaValues(
+            writes.flatMap {
+                case e: Expression => callbackMethod(e)
+                case _             => None
+            }.flatMap(DataLinkBridge.returnedValues)
+          )
+          val viaWrites = viaValues(writes.toList)
+          val viaReads = thisReads(parent, name).flatMap(r =>
+              sourceTagOfNode(r).map(t => (MemberTaintBridge.Found(t, r), r: StoredNode))
+          ).toList.headOption
+          // the parent's template reads the member by bare name: a grandparent's binding to the
+          // parent's input tags that read, which is where a relayed value passes through
+          val viaTemplate = templates.getOrElse(parent.id(), Nil)
+              .flatMap(templateReads(ctx, _, name))
+              .flatMap(r =>
+                  sourceTagOfNode(r).map(t => (MemberTaintBridge.Found(t, r), r: StoredNode))
+              )
+              .headOption
+          val viaRoute = member.filter(_ => readsRouteData(expr)).flatMap { _ =>
+            val routeTyped = di.memberTypes(parent).get(name)
+                .filter(t =>
+                    t.is("ActivatedRoute", RoutePkg) || t.is("ActivatedRouteSnapshot", RoutePkg)
+                ).isDefined ||
+                writes.exists {
+                    case c: Call => di.injected(c).exists(t =>
+                            t.is("ActivatedRoute", RoutePkg) ||
+                                t.is("ActivatedRouteSnapshot", RoutePkg)
+                        )
+                    case _ => false
+                }
+            Option.when(routeTyped)(writes.headOption).flatten
+                .map(v => (MemberTaintBridge.Found(INPUT, v), v: StoredNode))
+          }
+          ownInput.orElse(viaMethod).orElse(viaArrow).orElse(viaWrites).orElse(viaReads)
+              .orElse(viaTemplate).orElse(viaRoute)
+        }
     bindings.filter(b => isFollowable(b._3, b._4))
         .groupMap(b => (b._1, b._2))(b => (b._3, b._4)).foreach { case ((child, input), from) =>
-            from.iterator.flatMap { (parent, expr) =>
-                LeadingName.findFirstMatchIn(expr).map(_.group(1)).toList
-                    .flatMap(name => members.getOrElse((parent.id(), name), Nil))
-                    .flatMap(v => MemberTaintBridge.sourceOf(ctx, v).map(_ -> v))
-            }.nextOption().foreach { (found, value) =>
-              val setters = classMethods(child).filter(_.name == input).flatMap(params)
-              val reads   = thisReads(child, input).toList
-              val inTemplate =
-                  templates.getOrElse(child.id(), Nil).flatMap(templateReads(ctx, _, input))
-              ctx.tagger.tagVia(
-                readChains(reads) ++ setters ++ inTemplate,
-                found.tag,
-                found.places(value)*
-              )
-            }
+            from.iterator.flatMap((parent, expr) => foundFor(parent, expr)).nextOption()
+                .foreach { (found, value) =>
+                  val setters = classMethods(child).filter(_.name == input).flatMap(params)
+                  val reads   = thisReads(child, input).toList
+                  val inTemplate =
+                      templates.getOrElse(child.id(), Nil).flatMap(templateReads(ctx, _, input))
+                  // the input member itself carries the source too: a grandchild bound to this
+                  // component's input finds it there, through any number of relays
+                  val memberNodes = child.member.nameExact(input).iterator
+                  ctx.tagger.tagVia(
+                    readChains(reads) ++ setters ++ inTemplate ++ memberNodes,
+                    found.tag,
+                    found.places(value)*
+                  )
+                }
         }
   end bridgeInputs
   private val PipeName = """name\s*:\s*['"`]([\w$-]+)['"`]""".r
@@ -237,15 +355,24 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     * expressions, which read the component's members by bare name.
     */
   def componentTemplates(ctx: JsContext): List[(TypeDecl, String)] =
-      ctx.cpg.annotation.nameExact("Component").l.flatMap { annotation =>
-          annotation.astParent match
-            case td: TypeDecl =>
-                TemplateUrl.findFirstMatchIn(annotation.code).map(_.group(1)).flatMap { url =>
-                  val html = JsModules.resolveRelative(td.filename, url)
-                  ctx.cpg.file.nameExact(html).headOption.map(_ => td -> html)
-                }
-            case _ => None
-      }
+      ctx.memo("angular.componentTemplates")(ctx.cpg.annotation.nameExact("Component").l.flatMap {
+          annotation =>
+              annotation.astParent match
+                case td: TypeDecl =>
+                    TemplateUrl.findFirstMatchIn(annotation.code).map(_.group(1)).flatMap { url =>
+                      // a bare `x.component.html` names the component's own directory, exactly as
+                      // `./x.component.html` does; only a leading dot marks a module specifier
+                      val relative =
+                          if url.startsWith(".") || url.startsWith("/") then url else "./" + url
+                      val html = JsModules.resolveRelative(td.filename, relative)
+                      // a template astgen emitted nothing for (a child carrying only a plain
+                      // attribute) has no FILE node; its configFile content still pairs it
+                      val paired = ctx.cpg.file.nameExact(html).nonEmpty ||
+                          templateConfigFiles(ctx, html).nonEmpty
+                      Option.when(paired)(td -> html)
+                    }
+                case _ => None
+      })
 
   /** Reads of a component member in its template: `term`, and `caption()` for a signal. */
   def templateReads(ctx: JsContext, template: String, member: String): List[CfgNode] =
@@ -320,7 +447,12 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     /** The type of a declared value from its type full name, or from its annotation in the code. */
     def declared(file: String, typeFullName: String, code: String): Option[JsTypeRef] =
       val (module, name) = JsModules.splitEntity(typeFullName.takeWhile(_ != '<'))
-      if name.nonEmpty && JsModules.packageOf(module).isDefined && !module.contains("<returnValue>")
+      // a project file's own type (`src/app/x.component.ts::program:CounterComponent`) is no
+      // package: its first path segment must not become one (`src`)
+      if name.nonEmpty && JsModules.packageOf(module).isDefined && !module.contains(
+          "<returnValue>"
+        ) &&
+        !module.contains("::program")
       then Some(JsTypeRef(name, JsModules.packageOf(module)))
       else
         val simple = simpleTypeName(typeFullName)
@@ -368,9 +500,16 @@ object AngularRecognizer extends JsFrameworkRecognizer:
           }
         )
 
+    /** Through temporaries, casts and non-null assertions: `inject(Router)!`, `(x as Router)`. */
+    private def unwrapAll(expr: Expression): Expression =
+        JsShapes.unwrap(expr) match
+          case c: Call if c.name == Operators.cast || c.name == "<operator>.notNullAssert" =>
+              c.argument.l.lastOption.map(unwrapAll).getOrElse(expr)
+          case other => other
+
     /** The type of `this.m`, of a parameter, or of a local initialised by `inject(X)`. */
     def typeOf(expr: Expression): Option[JsTypeRef] =
-        JsShapes.unwrap(expr) match
+        unwrapAll(expr) match
           case fa: Call if fa.name == Operators.fieldAccess =>
               (fieldBase(fa), fieldName(fa)) match
                 case (Some(base: Identifier), Some(field)) if base.name == "this" =>
@@ -397,7 +536,8 @@ object AngularRecognizer extends JsFrameworkRecognizer:
   private def resolveServiceCalls(ctx: JsContext, di: Di): Unit =
     val classes = ctx.cpg.typeDecl.internal.l.groupBy(_.name)
     ctx.cpg.call.filterNot(_.name.startsWith("<operator>")).foreach { call =>
-        if call.callee(using NoResolve).isEmpty then
+        // unresolved, or resolved only to the frontend's `<member>(state):setTerm` placeholder
+        if call.callee(using NoResolve).isMethod.forall(_.isExternal) then
           receiverOf(call).flatMap(di.typeOf).filter(_.pkg.isEmpty).foreach { t =>
               classes.getOrElse(t.name, Nil) match
                 case td :: Nil =>
@@ -623,18 +763,29 @@ object AngularRecognizer extends JsFrameworkRecognizer:
 
     // The requests behind a producer: a request, a service call returning one, or a `pipe`/`then`
     // chain on one - or a pipe whose `switchMap(x => request)` swaps its values for a response.
+    // A chain whose replacing operators return constants (`save() { return this.http.post(...)
+    // .pipe(map(() => undefined)); }`) hands its subscribers none of the response: no requests
+    // stand behind it any more.
     def requestsBehind(e: Expression, depth: Int = 6): List[Call] =
         if depth <= 0 then Nil
         else
           JsValues.origin(e) match
             case c: Call if producers.contains(c) => producers(c)
-            case c: Call if c.name == "pipe" || c.name == "then" =>
-                receiverOf(c).toList.flatMap(requestsBehind(_, depth - 1)) ++
-                    c.argument.filter(_.argumentIndex >= 1).isCall
-                        .filter(op => SwitchingOperators.contains(op.name)).l
-                        .flatMap(_.argument.l.flatMap(callbacksIn(_)))
-                        .flatMap(_.ast.isReturn.astChildren.collect { case r: Expression => r }.l)
-                        .flatMap(requestsBehind(_, depth - 1))
+            case c: Call if c.name == "pipe" =>
+                if !JsValues.derivedAfter(JsValues.pipeOperators(c)) then Nil
+                else
+                  receiverOf(c).toList.flatMap(requestsBehind(_, depth - 1)) ++
+                      c.argument.filter(_.argumentIndex >= 1).isCall
+                          .filter(op => SwitchingOperators.contains(op.name)).l
+                          .flatMap(_.argument.l.flatMap(callbacksIn(_)))
+                          .flatMap(_.ast.isReturn.astChildren.collect { case r: Expression => r }.l)
+                          .flatMap(requestsBehind(_, depth - 1))
+            case c: Call if c.name == "then" =>
+                val callbacks = c.argument.filter(_.argumentIndex >= 1).l
+                    .flatMap(a => callbacksIn(a))
+                if callbacks.nonEmpty && !callbacks.exists(JsValues.callbackReturnsDerived) then
+                  Nil
+                else receiverOf(c).toList.flatMap(requestsBehind(_, depth - 1))
             case _ => Nil
     def isProducer(e: Expression): Boolean = requestsBehind(e).nonEmpty
 

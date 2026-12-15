@@ -1,6 +1,6 @@
 package io.appthreat.x2cpg.passes.taggers.js
 
-import io.appthreat.x2cpg.passes.taggers.EasyTagsPass
+import io.appthreat.x2cpg.passes.taggers.{EasyTagsPass, TypeLineage}
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -94,7 +94,14 @@ object DependencyBoundary:
           pkg.filterNot(p => JsModules.isNodeBuiltin(p) || isFrameworkAlias(p)).foreach { p =>
               ctx.tagger.tag(
                 Iterator(c),
-                if HttpClients.contains(p) then HTTP_CLIENT else LIBRARY_CALL
+                // Angular's HttpClient lives in @angular/common, which is no HTTP-client package
+                // of the axios kind: a request verb called on an HttpClient is one, and the
+                // same-named methods of HttpParams, HttpHeaders and HttpContext are not
+                if HttpClients.contains(p) ||
+                  (p == "@angular/common" && HttpVerbs.contains(c.name) &&
+                      JsShapes.receiverOf(c).flatMap(typeOf).exists(_.is("HttpClient", p)))
+                then HTTP_CLIENT
+                else LIBRARY_CALL
               )
           }
         }
@@ -105,6 +112,11 @@ object DependencyBoundary:
   private def isFrameworkAlias(pkg: String): Boolean = pkg.startsWith("$") || pkg.startsWith("#")
 
   private val HttpClients: Set[String] = EasyTagsPass.HttpClientPackages.toSet
+
+  /** The request verbs `HttpClient` offers: `http.get(url)`, `inject(HttpClient).post(url, body)`.
+    */
+  private val HttpVerbs =
+      Set("get", "post", "put", "patch", "delete", "head", "options", "jsonp", "request")
 
   /** The package a project class inherits a member from, by the rule in the object's description.
     */
@@ -153,13 +165,7 @@ object DependencyBoundary:
     private def lineageOf(td: TypeDecl): List[TypeDecl] =
         lineages.getOrElseUpdate(
           td.fullName, {
-              val seen = mutable.LinkedHashMap[String, TypeDecl](td.fullName -> td)
-              var next = List(td)
-              while next.nonEmpty do
-                next = next.flatMap(t => t.inheritsFromTypeFullName.flatMap(baseClass(t, _)))
-                    .filterNot(t => seen.contains(t.fullName))
-                next.foreach(t => seen(t.fullName) = t)
-              seen.values.toList
+              TypeLineage.of(td, baseClass)
           }
         )
 

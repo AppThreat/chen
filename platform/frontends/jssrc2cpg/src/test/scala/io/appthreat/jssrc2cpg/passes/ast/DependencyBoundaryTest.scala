@@ -249,5 +249,59 @@ class DependencyBoundaryTest extends DataFlowCodeToCpgSuite:
           tags should contain("framework-input")
           tags should not contain "library-call"
       }
+
+      // A request verb on an HttpClient is an http-client sink, not a bare library call:
+      // `@angular/common` is no axios-style HTTP-client package, but its HttpClient is one.
+      "tag HttpClient request verbs from @angular/common as http-client" in {
+          val cpg = tagged(code(
+            """
+          |import { HttpClient } from '@angular/common/http';
+          |import { inject } from '@angular/core';
+          |export function load(id: string) {
+          |  const http = inject(HttpClient);
+          |  http.get('/api/pages/' + id);
+          |  return inject(HttpClient).get('/api/other/' + id);
+          |}
+          """.stripMargin,
+            "load.ts"
+          ).moreCode(
+            bom("pkg:npm/%40angular/common@22.3.3", "pkg:npm/%40angular/core@22.3.3"),
+            "bom.json"
+          ))
+          val getTags = tagsOf(cpg, "get")
+          getTags.size shouldBe 2
+          getTags.foreach { tags =>
+            tags should contain("http-client")
+            tags should contain("pkg:npm/%40angular/common@22.3.3")
+            tags should not contain "library-call"
+          }
+      }
+  }
+
+  "Angular's HttpClient helper classes" should {
+
+      "not make HttpParams, HttpHeaders or response header reads http-client calls" in {
+          val cpg = tagged(code(
+            """
+          |import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+          |import { inject } from '@angular/core';
+          |export function load(id: string) {
+          |  const http = inject(HttpClient);
+          |  const params = new HttpParams().set('id', id);
+          |  const pid = params.get('id');
+          |  const headers = new HttpHeaders({ a: 'b' });
+          |  const h = headers.delete('a');
+          |  return http.get('/api/pages/' + pid, { headers: h });
+          |}
+          """.stripMargin,
+            "load.ts"
+          ).moreCode(
+            bom("pkg:npm/%40angular/common@22.3.3", "pkg:npm/%40angular/core@22.3.3"),
+            "bom.json"
+          ))
+          cpg.tag.name("http-client").call.code.l shouldBe List(
+            "http.get('/api/pages/' + pid, { headers: h })"
+          )
+      }
   }
 end DependencyBoundaryTest

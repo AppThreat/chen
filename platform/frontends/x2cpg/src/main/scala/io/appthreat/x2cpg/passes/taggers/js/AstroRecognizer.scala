@@ -98,7 +98,7 @@ object AstroRecognizer extends JsFrameworkRecognizer:
         .filterNot(fa => middlewareFiles.contains(fa.method.filename)).l
         .flatMap(fa => localsField(fa).map(_ -> fa))
     writes.foreach { (field, value) =>
-        MemberTaintBridge.sourceOf(ctx, value).foreach { found =>
+        MemberTaintBridge.sourceOfNode(ctx, value).foreach { found =>
             ctx.tagger.tagVia(
               readChains(reads.collect { case (`field`, fa) => fa }),
               found.tag,

@@ -133,7 +133,7 @@ object ReactRecognizer extends JsFrameworkRecognizer:
             }
             val page = defaultExportValue(ctx, gssp.filename).flatMap(callbackMethod)
             page.foreach { component =>
-                props.iterator.flatMap(v => MemberTaintBridge.sourceOf(ctx, v).map(_ -> v))
+                props.iterator.flatMap(v => MemberTaintBridge.sourceOfNode(ctx, v).map(_ -> v))
                     .nextOption()
                     .foreach { (found, value) =>
                         ctx.tagger.tagVia(

@@ -97,7 +97,7 @@ jobs:
           distribution: 'temurin'
           java-version: ${{ matrix.jvm }}
           cache: "sbt"
-      - uses: sbt/setup-sbt@67d461eba2c4753196c230e02da850757ba4775e  # v1.5.14
+      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
         if: env.REUSED != 'true'
       # php2atom shells out to `php` and install.sh runs `composer`, so both binaries must be on
       # PATH on every OS. chen supplies its own php.ini (PhpParser passes `--php-ini`), so no ini,
@@ -193,7 +193,7 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: "sbt"
-      - uses: sbt/setup-sbt@67d461eba2c4753196c230e02da850757ba4775e  # v1.5.14
+      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '26.x'
@@ -228,7 +228,7 @@ jobs:
           distribution: 'temurin'
           java-version: '25'
           cache: "sbt"
-      - uses: sbt/setup-sbt@67d461eba2c4753196c230e02da850757ba4775e  # v1.5.14
+      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '26.x'

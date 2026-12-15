@@ -41,6 +41,50 @@ object MemberTaintBridge:
   private val MaxVisitsAfterFound = 120
   private val MaxOtherSources     = 6
 
+  /** Whether `value` reads a parameter of its method, through locals of that method:
+    * `remember(value) { this.q = value; }`, `this.q = value.trim()`, and `const kept = value;
+    * this.q = kept;` all hand the caller's argument to the field, so a source reaching a caller
+    * reaches the field - the method itself need hold no source. A local carries its parameter
+    * through a bare copy or a call rooted at it (`const t = value.trim(); this.q = t;`), not
+    * through an arithmetic combination (`const size = Math.ceil(15 / columns) * columns` builds a
+    * layout number, not the caller's argument handed on).
+    */
+  private def readsParameter(value: Expression): Boolean =
+    val m          = value.method
+    val paramNames = m.parameter.filterNot(_.name == "this").map(_.name).toSet
+    if paramNames.isEmpty then false
+    else
+      var seen  = Set.empty[String]
+      var queue = value.ast.isIdentifier.name.l.filterNot(_ == "this")
+      var found = false
+      while queue.nonEmpty && !found do
+        val name = queue.head
+        queue = queue.tail
+        if paramNames.contains(name) then found = true
+        else if !seen.contains(name) then
+          seen += name
+          queue ++= JsIndexes.assignedValues(m, name).flatMap {
+              case id: Identifier => List(id.name)
+              // a call rooted at the sought name (`value.trim()`); operator calls are
+              // arithmetic combinations, not hand-ons, and do not carry the expansion
+              case c: Call if !c.name.startsWith("<operator>") =>
+                  c.ast.isIdentifier.name.l
+              case _ => Nil
+          }
+      found
+    end if
+  end readsParameter
+
+  /** Whether a field write is worth following: its method already holds a source, or the value
+    * written is built from the method's own parameter - a parameter property's parameter counts by
+    * construction.
+    */
+  private def writeEligible(withSources: Set[Long], value: AstNode): Boolean =
+      value match
+        case e: Expression        => withSources.contains(e.method.id()) || readsParameter(e)
+        case _: MethodParameterIn => true
+        case _                    => false
+
   def run(ctx: JsContext): Unit =
     val classWrites = ctx.memberWrites
     val localWrites = localRefWrites(ctx)
@@ -56,8 +100,8 @@ object MemberTaintBridge:
       round += 1
       val withSources = ctx.methodsWithSources
       classWrites.foreach { case (td, member, value) =>
-          if !done.contains((td.fullName, member)) && withSources.contains(value.method.id()) then
-            sourceOf(ctx, value).foreach { found =>
+          if !done.contains((td.fullName, member)) && writeEligible(withSources, value) then
+            sourceOfNode(ctx, value).foreach { found =>
               done += ((td.fullName, member))
               grew = true
               val reads = classMethods(td).iterator
@@ -85,7 +129,7 @@ object MemberTaintBridge:
       localWrites.foreach { case (declMethod, local, member, value) =>
           val key = (declMethod.fullName + "|" + local, member)
           if !done.contains(key) then
-            sourceOf(ctx, value).foreach { found =>
+            sourceOfNode(ctx, value).foreach { found =>
               done += key
               grew = true
               val reads = JsIndexes
@@ -144,7 +188,7 @@ object MemberTaintBridge:
   end localRefWrites
 
   /** (class, field, value written) for every field write in a class. */
-  private[js] def memberWrites(ctx: JsContext): List[(TypeDecl, String, Expression)] =
+  private[js] def memberWrites(ctx: JsContext): List[(TypeDecl, String, AstNode)] =
     val assignments = ctx.cpg.call.nameExact(Operators.assignment).l.flatMap { a =>
         (a.argumentOption(1), a.argumentOption(2)) match
           // this.x = v, which is also how a field initialiser `x = v` is lowered; a static
@@ -166,8 +210,44 @@ object MemberTaintBridge:
                 case _ => None
           case _ => None
     }
-    assignments ++ stores
+    // a TypeScript parameter property (`constructor(private readonly cmd: string) {}`) is a field
+    // the constructor fills from its parameter, with no assignment anywhere to enumerate
+    val paramProps = ctx.cpg.method.nameExact("<init>").l.flatMap { ctor =>
+        params(ctor).filter(isParamProperty).flatMap { p =>
+            enclosingTypeDecl(ctor).map(td => (td, p.name, p: AstNode))
+        }
+    }
+    assignments ++ stores ++ paramProps
   end memberWrites
+
+  /** `private readonly cmd: string` in a constructor parameter list declares the field `cmd`;
+    * decorators may precede the modifiers (`@Inject(forwardRef(() => Token)) private cmd: string`).
+    */
+  private def isParamProperty(p: MethodParameterIn): Boolean =
+    val code              = p.code
+    var i                 = 0
+    def skipSpace(): Unit = while i < code.length && code.charAt(i).isWhitespace do i += 1
+    // decorators, each a dotted name with an optional argument list of balanced parentheses
+    skipSpace()
+    while i < code.length && code.charAt(i) == '@' do
+      i += 1
+      while i < code.length && (code.charAt(i).isLetterOrDigit || "_$.".contains(code.charAt(i)))
+      do i += 1
+      if i < code.length && code.charAt(i) == '(' then
+        var depth = 0
+        var done  = false
+        while !done && i < code.length do
+          val c = code.charAt(i)
+          if c == '(' then depth += 1
+          else if c == ')' then
+            depth -= 1
+            if depth == 0 then done = true
+          i += 1
+      skipSpace()
+    val rest = code.substring(i)
+    val mods = """^(?:(?:public|private|protected|readonly|override|abstract|declare)\s+)+"""
+    rest.matches(mods + java.util.regex.Pattern.quote(p.name) + "\\b(?s).*")
+  end isParamProperty
 
   /** A static initialiser or static method, or a function nested in one (whose full name extends
     * the enclosing method's).
@@ -207,7 +287,6 @@ object MemberTaintBridge:
   private[js] def sourceTagOf(ctx: JsContext, value: Expression): Option[String] =
       sourceTagThrough(ctx, value)._1
 
-  /** A source found behind a value: its kind, and the node that carries it. */
   /** A source found behind a value: its kind, the node that carries it, and the call-site arguments
     * the value crossed on the way (`setTerm(route.query.term)`).
     */
@@ -222,8 +301,10 @@ object MemberTaintBridge:
       */
     def places(value: StoredNode): Seq[StoredNode] = ((at :: hops) ++ others) :+ value
 
-  /** [[sourceTagOf]], with the node the source was found at, for provenance. */
-  private[js] def sourceOf(ctx: JsContext, value: Expression): Option[Found] =
+  /** [[sourceTagOf]], with the node the source was found at, for provenance. The value may be an
+    * expression or, for a parameter property, the parameter itself.
+    */
+  private[js] def sourceOfNode(ctx: JsContext, value: AstNode): Option[Found] =
     val (tag, _, at, hops, others) = search(ctx, value)
     tag.zip(at).map((t, a) => Found(t, a, hops, others))
 
@@ -247,19 +328,26 @@ object MemberTaintBridge:
                   case id: Identifier if id.name != "this" =>
                       JsValues.origin(id) match
                         case made: Expression =>
-                            constructedClass(made).exists { name =>
-                              val file = fa.method.filename
-                              name == td.name && (td.filename == file ||
-                                  ctx.modules.resolve(file, name).exists(i =>
-                                      td.filename.contains(
-                                        i.module.dropWhile(c => c == '.' || c == '/' || c == '$')
-                                            .replaceAll("\\.(js|ts)$", "")
-                                      )
-                                  ))
-                            }
+                            constructedClass(made).exists(name =>
+                                name == td.name && seesClass(ctx, fa.method.filename, td)
+                            )
                   case _ => false
               }
           )
+
+  /** True when `file` names project class `td` by its own name: the class is declared there, or
+    * imported from the module that declares it. A same-named class imported from a package, or from
+    * another project module, is a different class.
+    */
+  private def seesClass(ctx: JsContext, file: String, td: TypeDecl): Boolean =
+    def stem(path: String) = path.replaceAll("\\.(?:[cm]?[jt]sx?|vue|svelte)$", "")
+    td.filename == file || ctx.modules.resolve(file, td.name).exists { i =>
+        i.packageName.isEmpty && {
+            val target = stem(JsModules.resolveRelative(file, i.module))
+            val decl   = stem(td.filename)
+            decl == target || decl == target + "/index"
+        }
+    }
 
   /** The class a `new C(...)` expression constructs - lowered to a block around the `new` call. */
   private def constructedClass(e: Expression): Option[String] =
@@ -320,9 +408,112 @@ object MemberTaintBridge:
             }
         case _ => Nil
 
+  /** The arguments reaching an unresolved parameter (`null` when resolution found callers, so this
+    * never widens a resolved call): allocations of the constructor's class or of a subclass that
+    * inherits the constructor, the `super(...)` calls of subclasses with a constructor of their
+    * own, assignments to the property a setter method serves, and calls of the field an
+    * arrow-function property is stored in - each inside the method's own class. Memoized per
+    * parameter for the run: the bridge rounds ask again for the same parameters.
+    */
+  private def unresolvedCallerArgs(ctx: JsContext, p: MethodParameterIn): List[Expression] =
+      ctx.memo("memberTaint.callerArgs")(mutable.HashMap.empty[Long, List[Expression]])
+          .getOrElseUpdate(p.id(), computeCallerArgs(ctx, p))
+
+  /** Indexes the caller search shares across parameters, built once per run. */
+  private final class CallerIndexes(ctx: JsContext):
+    val projectTypes: List[TypeDecl] = ctx.cpg.typeDecl.internal.l
+
+    /** Each project class's direct project subclasses. */
+    val subclasses: Map[Long, List[TypeDecl]] =
+        projectTypes.flatMap(x => lineage(x).drop(1).headOption.map(_.id() -> x))
+            .groupMap(_._1)(_._2)
+
+    /** `new C(...)` calls by the simple name they construct (lowered to `<operator>.new`, named by
+      * its code).
+      */
+    val allocations: Map[String, List[Call]] =
+        JsIndexes.callsNamed(ctx.cpg.graph, "<operator>.new").groupBy { c =>
+          val head = c.code.stripPrefix("new ").takeWhile(ch =>
+              ch.isLetterOrDigit || ch == '_' || ch == '$' || ch == '.'
+          )
+          head.split('.').lastOption.getOrElse(head)
+        }
+
+    /** `this.<field> = v` assignments by field, with the class they are made in. */
+    val thisWrites: Map[String, List[(TypeDecl, Call)]] =
+        JsIndexes.callsNamed(ctx.cpg.graph, Operators.assignment).flatMap { a =>
+            a.argumentOption(1) match
+              case Some(fa: Call)
+                  if fa.name == Operators.fieldAccess && fa.code.startsWith("this.") =>
+                  fieldName(fa).flatMap(f => enclosingTypeDecl(a.method).map(td => f -> (td, a)))
+              case _ => None
+        }.groupMap(_._1)(_._2)
+
+    /** The `super(...)` call of a class's own constructor, if it declares one. */
+    def superCall(td: TypeDecl): Option[Call] =
+        classMethods(td).filter(_.name == "<init>").flatMap(_.call.nameExact("super").l).headOption
+  end CallerIndexes
+
+  private def computeCallerArgs(ctx: JsContext, p: MethodParameterIn): List[Expression] =
+    val idx     = ctx.memo("memberTaint.callerIndexes")(CallerIndexes(ctx))
+    val m       = p.method
+    val ownerTd = enclosingTypeDecl(m)
+    val byIndex = (c: Call) =>
+        c.argument.collectFirst { case a if a.argumentIndex == p.index => a }
+    def inLineageOf(td: TypeDecl, ancestor: TypeDecl): Boolean =
+        td.id() == ancestor.id() || lineage(td).exists(_.id() == ancestor.id())
+    if m.name == "<init>" then
+      ownerTd.toList.flatMap { td =>
+        // the classes whose allocation runs this constructor with the caller's arguments: the
+        // class and the subclasses that declare no constructor of their own; a subclass that
+        // does hands this constructor what its `super(...)` call passes
+        val forwarding = mutable.ListBuffer(td)
+        val supers     = mutable.ListBuffer.empty[Call]
+        var frontier   = List(td)
+        while frontier.nonEmpty do
+          frontier = frontier.flatMap(t => idx.subclasses.getOrElse(t.id(), Nil)).flatMap { sub =>
+              idx.superCall(sub) match
+                case Some(call) =>
+                    supers += call; None
+                case None =>
+                    forwarding += sub; Some(sub)
+          }
+        // `const J = Job; new J(cmd)`
+        def aliasedTo(c: Call, head: String, cls: TypeDecl): Boolean =
+            c.method.ast.isCall.nameExact(Operators.assignment).exists { a =>
+                a.argumentOption(1).exists(_.code == head) &&
+                a.argumentOption(2).exists(_.code == cls.name)
+            }
+        val allocated = forwarding.toList.flatMap { cls =>
+            idx.allocations.getOrElse(cls.name, Nil).filter(c =>
+                seesClass(ctx, c.method.filename, cls)
+            )
+        } ++ idx.allocations.toList.flatMap { (head, calls) =>
+            calls.filter(c => forwarding.exists(cls => cls.name != head && aliasedTo(c, head, cls)))
+        }
+        (allocated ++ supers).distinctBy(_.id()).flatMap(byIndex)
+      }
+    else
+      val setterArgs = ownerTd.toList.flatMap { td =>
+          idx.thisWrites.getOrElse(m.name, Nil)
+              .filter((x, _) => inLineageOf(x, td))
+              .flatMap((_, a) => a.argumentOption(2))
+      }
+      val arrowArgs = ctx.memberWrites.flatMap { (td, field, value) =>
+          value match
+            case e: Expression if callbackMethod(e).exists(_.id() == m.id()) =>
+                JsIndexes.callsNamed(ctx.cpg.graph, field)
+                    .filter(c => enclosingTypeDecl(c.method).exists(x => inLineageOf(x, td)))
+                    .flatMap(byIndex)
+            case _ => Nil
+      }
+      (setterArgs ++ arrowArgs).distinctBy(_.id())
+    end if
+  end computeCallerArgs
+
   private def search(
     ctx: JsContext,
-    value: Expression
+    value: AstNode
   ): (Option[String], Boolean, Option[StoredNode], List[StoredNode], List[StoredNode]) =
     var derived                = false
     var at: Option[StoredNode] = None
@@ -403,12 +594,19 @@ object MemberTaintBridge:
                       p.method._callIn.l.collect {
                           case c: io.shiftleft.codepropertygraph.generated.nodes.Call => c
                       } ++ ctx.tagger.callSitesOf(p.method)
-                callers.foreach { call =>
+                val directArgs = callers.flatMap { call =>
                     call.argument.collectFirst { case a if a.argumentIndex == p.index => a }
-                        .foreach { arg =>
-                          crossed += arg.id()
-                          push(arg)
-                        }
+                }
+                // No resolved caller: the ways a value still reaches this parameter - `new Job(cmd)`
+                // for a constructor (and `new Sub(cmd)` for one inherited), `this.q = v` for a
+                // setter, `this.remember(v)` for an arrow-function field. Each is scoped to the
+                // method's own class, so a same-named call elsewhere cannot lend it a source.
+                val args =
+                    if directArgs.nonEmpty || entered.contains(p.method.id()) then directArgs
+                    else unresolvedCallerArgs(ctx, p)
+                args.foreach { arg =>
+                  crossed += arg.id()
+                  push(arg)
                 }
             case c: Call if isAssignment(c.name) =>
                 c.argumentOption(2).foreach(push(_))

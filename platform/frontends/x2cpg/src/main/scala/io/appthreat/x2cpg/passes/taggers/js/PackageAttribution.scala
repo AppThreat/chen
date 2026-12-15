@@ -150,8 +150,22 @@ object PackageAttribution:
                   typeOf(r).flatMap(_.pkg).orElse(handlePackage(ctx, file, r))
               )
           }
-      case _ => receiverOf(call).flatMap(r => handlePackage(ctx, file, r))
-    fromReceiver.orElse(packageOfResolvedName(ctx, call))
+      // a call receiver (`inject(Router).parseUrl(x)`): the package is the receiver type's -
+      // `inject`'s own package would name the wrong package for the call being made. A receiver
+      // whose type is known to be the project's own (no package) stays unattributed: falling
+      // through to the handle would re-attribute it to `inject`'s package.
+      case _ => receiverOf(call).flatMap { r =>
+              typeOf(r) match
+                case Some(t) => t.pkg
+                case None    => handlePackage(ctx, file, r)
+          }
+    // a receiver of known project type (no package) stays unattributed even when the resolved
+    // callee name carries the producer's package (`@angular/core:inject:<returnValue>:delete`
+    // for `inject(ProjectSvc).delete(x)`)
+    val knownProjectReceiver =
+        receiverOf(call).flatMap(typeOf).exists(_.pkg.isEmpty)
+    if knownProjectReceiver && fromReceiver.isEmpty then None
+    else fromReceiver.orElse(packageOfResolvedName(ctx, call))
   end packageOf
 
   /** The package behind a member read made a sink (`resource.list`): its base, by the same rules as

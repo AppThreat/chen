@@ -1,5 +1,7 @@
 package io.appthreat.x2cpg.passes.taggers.js
 
+import io.appthreat.x2cpg.passes.taggers.TypeLineage
+
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
@@ -448,8 +450,9 @@ object JsModules:
       specifier.startsWith("node:") || NodeBuiltinNames.contains(specifier.takeWhile(_ != '/'))
 
   def packageOf(module: String): Option[String] =
-      if module.isEmpty || module.startsWith(".") || module.startsWith("/") ||
-        module.startsWith("#") || module.startsWith("~") || module.startsWith("$")
+      if module.isEmpty || module.contains("::program") || module.startsWith(".") ||
+        module.startsWith("/") || module.startsWith("#") || module.startsWith("~") ||
+        module.startsWith("$")
       then
         // `#imports`/`#app` (Nuxt), `~/x` and `$lib`/`$app` (SvelteKit) are aliases, not packages,
         // but `$app/*` and `#app` name framework modules the recognizers care about; they are
@@ -1033,6 +1036,15 @@ object JsShapes:
   def classMethods(td: TypeDecl): List[Method] =
       JsIndexes.methodsUnder(td.graph, td.fullName + ":")
 
+  /** A class and its project ancestors, nearest first, resolved by heritage full name. */
+  def lineage(td: TypeDecl): List[TypeDecl] =
+      TypeLineage.of(td, (t, name) => JsIndexes.typeDeclsByFullName(t.graph, name).headOption)
+
+  /** The methods of a class and its ancestors: a binding to an inherited method or getter-call
+    * resolves exactly like one the class declares itself.
+    */
+  def allMethods(td: TypeDecl): List[Method] = lineage(td).flatMap(classMethods)
+
   /** The functions nested in a method (closures, handlers), by full-name prefix. */
   def nestedMethods(m: Method): List[Method] = JsIndexes.methodsUnder(m.graph, m.fullName + ":")
 
@@ -1157,6 +1169,10 @@ object JsIndexes:
     lazy val annotations: Map[String, List[Annotation]] =
       JsStats.built("annotations")
       cpg.annotation.l.groupBy(_.name)
+
+    lazy val methodRefs: Map[String, List[MethodRef]] =
+      JsStats.built("methodRefs")
+      cpg.methodRef.l.groupBy(_.methodFullName)
   end NameIndexes
 
   private val nameIndexes =
@@ -1201,6 +1217,11 @@ object JsIndexes:
   def annotationsNamed(graph: overflowdb.Graph, name: String): List[Annotation] =
     JsStats.looked("annotations")
     names(graph).annotations.getOrElse(name, Nil)
+
+  /** The method references that name a function: where a callback is passed. */
+  def methodRefsTo(m: Method): List[MethodRef] =
+    JsStats.looked("methodRefs")
+    names(m.graph).methodRefs.getOrElse(m.fullName, Nil)
 
   /** Forget everything built for a graph (between runs over a mutated graph). */
   def clear(graph: overflowdb.Graph): Unit =
@@ -1289,6 +1310,10 @@ object JsValues:
     "concatMap",
     "exhaustMap",
     "flatMap",
+    "switchMapTo",
+    "mergeMapTo",
+    "concatMapTo",
+    "mapTo",
     "tap",
     "filter",
     "takeWhile",
@@ -1301,6 +1326,122 @@ object JsValues:
   /** rxjs combinators whose output carries every input's values. */
   val Combinators: Set[String] =
       Set("forkJoin", "combineLatest", "zip", "merge", "concat", "race", "from", "defer")
+
+  /** Value operators that replace each emitted value with what their callback builds, instead of
+    * passing the input value through (`tap`, `filter`, ...). After one of these, downstream
+    * callbacks receive the callback's return - derived from its input only when the return actually
+    * reads its parameter.
+    */
+  val ReplacingOperators: Set[String] =
+      Set(
+        "map",
+        "switchMap",
+        "mergeMap",
+        "concatMap",
+        "exhaustMap",
+        "flatMap",
+        "mapTo",
+        "switchMapTo",
+        "mergeMapTo",
+        "concatMapTo"
+      )
+
+  /** Operators that take the replacing value or observable itself, not a callback: whatever they
+    * emit is derived from nothing upstream.
+    */
+  private val ConstantOperators: Set[String] =
+      Set("mapTo", "switchMapTo", "mergeMapTo", "concatMapTo")
+
+  /** Operators whose callback returns the observable or promise that replaces each value. */
+  private val SwitchingOperators: Set[String] =
+      Set("switchMap", "mergeMap", "concatMap", "exhaustMap", "flatMap")
+
+  /** Whether an expression reads the first parameter of `cb`, directly or through locals of `cb`
+    * assigned from it, to a fixpoint: `const a = x; const b = a.trim(); return b;` still reads `x`.
+    */
+  private def readsParam(e: Expression, cb: Method, param: String): Boolean =
+    var known  = Set(param)
+    var rounds = 0
+    var found  = false
+    while !found && rounds < 16 do
+      rounds += 1
+      if e.ast.isIdentifier.name.exists(known.contains) then found = true
+      else
+        val grown = cb.ast.isCall.nameExact(Operators.assignment).l.flatMap { a =>
+            (a.argumentOption(1), a.argumentOption(2)) match
+              case (Some(id: Identifier), Some(rhs))
+                  if !known.contains(id.name) &&
+                      rhs.ast.isIdentifier.name.exists(known.contains) =>
+                  List(id.name)
+              case _ => Nil
+        }
+        if grown.isEmpty then rounds = 16 else known ++= grown
+    found
+
+  /** Whether a callback's returns are built from the value it was handed: `map((x) => x.trim())`
+    * derived, `map(() => '<p>loaded</p>')` and `switchMap(() => of('x'))` not. A callback that
+    * takes no parameter yields what it captures: a variable or field of the enclosing scope, unless
+    * the code only ever assigns that a literal.
+    */
+  def callbackReturnsDerived(cb: Method): Boolean =
+      JsShapes.firstParam(cb) match
+        case None =>
+            DataLinkBridge.returnedValues(cb).exists {
+                case id: Identifier if id.name == "undefined" => false
+                case id: Identifier =>
+                    origin(id) match
+                      case _: Literal                    => false
+                      case fa: Call if isFieldAccess(fa) => !isConstantField(fa, cb)
+                      case _                             => true
+                case fa: Call if isFieldAccess(fa) => !isConstantField(fa, cb)
+                case _                             => false
+            }
+        case Some(param) =>
+            DataLinkBridge.returnedValues(cb).exists(r => readsParam(r, cb, param.name))
+
+  private def isFieldAccess(c: Call): Boolean = c.name == Operators.fieldAccess
+
+  /** `this.banner` where the class only ever assigns `banner` a literal. */
+  private def isConstantField(fa: Call, from: Method): Boolean =
+      fa.code.startsWith("this.") && JsShapes.fieldName(fa).exists { field =>
+          JsShapes.enclosingTypeDecl(from).exists { td =>
+            val values = JsShapes.classMethods(td).flatMap(m =>
+                Iterator(m).assignment.filter(_.method.id() == m.id()).l.flatMap { a =>
+                    a.argumentOption(1) match
+                      case Some(t: Call) if isFieldAccess(t) && t.code == "this." + field =>
+                          a.argumentOption(2).toList
+                      case _ => Nil
+                }
+            )
+            values.nonEmpty && values.forall(_.isInstanceOf[Literal])
+          }
+      }
+
+  /** Whether any callback handed to operator call `op` returns a value derived from its input. */
+  def returnsDerived(op: Call): Boolean =
+      if ConstantOperators.contains(op.name) then false
+      else
+        val callbacks =
+            op.argument.filter(_.argumentIndex >= 1).l.flatMap(JsShapes.callbacksIn(_))
+        callbacks.isEmpty || callbacks.exists(callbackReturnsDerived)
+
+  /** The value operators of a `pipe` call in argument order. */
+  def pipeOperators(pipe: Call): List[Call] =
+      pipe.argument.filter(_.argumentIndex >= 1).isCall
+          .filter(op => ValueOperators.contains(op.name)).l.sortBy(_.argumentIndex)
+
+  /** Whether a value still derived from the producer reaches the end of an operator sequence:
+    * walked in order, a replacing operator breaks the chain when its callback returns a constant
+    * (`map(() => 'x')`, `switchMap(() => of('x'))`), and nothing downstream of it is the producer's
+    * data any more.
+    */
+  def derivedAfter(operators: List[Call]): Boolean =
+    var derived = true
+    operators.foreach { op =>
+        if derived && ReplacingOperators.contains(op.name) && !returnsDerived(op) then
+          derived = false
+    }
+    derived
 
   /** The callback parameters that receive the values a producer delivers, where the producer is a
     * Promise (`p.then(cb)`) or an Observable (`o.subscribe(cb)`, `o.subscribe({ next: cb })`,
@@ -1324,20 +1465,30 @@ object JsValues:
         .flatMap { c =>
             c.name match
               case "then" =>
-                  c.argument.filter(_.argumentIndex == 1).l
+                  val callbacks = c.argument.filter(_.argumentIndex == 1).l
                       .flatMap(a => JsShapes.callbacksIn(a))
-                      .flatMap(JsShapes.firstParam) ++ consumersOf(c, depth - 1)
+                  // the next link receives what this callback returns: derived only when it
+                  // builds on the value it was handed (`then(() => 'x')` breaks the chain)
+                  val derivedNext =
+                      callbacks.isEmpty || callbacks.exists(callbackReturnsDerived)
+                  callbacks.flatMap(JsShapes.firstParam) ++
+                      (if derivedNext then consumersOf(c, depth - 1) else Nil)
               case "subscribe" =>
                   c.argument.filter(_.argumentIndex == 1).l
                       .flatMap(a => JsShapes.callbacksIn(a, Set("next")))
                       .flatMap(JsShapes.firstParam)
               case _ =>
-                  c.argument.filter(_.argumentIndex >= 1).isCall
-                      .filter(op => ValueOperators.contains(op.name))
-                      .l
-                      .flatMap(op => op.argument.filter(_.argumentIndex >= 1).l)
-                      .flatMap(a => JsShapes.callbacksIn(a))
-                      .flatMap(JsShapes.firstParam) ++ consumersOf(c, depth - 1)
+                  val params  = scala.collection.mutable.ListBuffer.empty[MethodParameterIn]
+                  var derived = true
+                  pipeOperators(c).foreach { opRN =>
+                    if derived then
+                      params ++= opRN.argument.filter(_.argumentIndex >= 1).l
+                          .flatMap(a => JsShapes.callbacksIn(a))
+                          .flatMap(JsShapes.firstParam)
+                    if ReplacingOperators.contains(opRN.name) && !returnsDerived(opRN) then
+                      derived = false
+                  }
+                  params.toList ++ (if derived then consumersOf(c, depth - 1) else Nil)
         }
     // `forkJoin([a, b])`, `combineLatest({ a, b })`: the array/object literal is lowered into a
     // block of pushes or property writes, so the producer is found among the argument's reads.
@@ -1345,28 +1496,86 @@ object JsValues:
         .filter(c => Combinators.contains(c.name))
         .filter(_.argument.filter(_.argumentIndex >= 1).ast.isIdentifier.exists(fromProducer))
         .flatMap(consumersOf(_, depth - 1))
-    (chained ++ combined).distinctBy(_.id())
+    (chained ++ combined ++ switchedInto(producer, depth)).distinctBy(_.id())
   end consumersOf
 
+  /** The consumers a producer reaches by replacing the values of another chain: returned from a
+    * `switchMap(() => ...)` or `then(() => ...)` callback (also as `toPromise()` or
+    * `firstValueFrom(...)` of it), or handed to `switchMapTo(...)`. What follows that operator in
+    * its chain receives this producer's values.
+    */
+  private def switchedInto(producer: Expression, depth: Int): List[MethodParameterIn] =
+    val producerId = producer.id()
+    def isProducer(e: Expression): Boolean =
+        origin(e).id() == producerId || (e match
+          case c: Call if c.name == "toPromise" =>
+              JsShapes.receiverOf(c).exists(r => origin(r).id() == producerId)
+          case c: Call if c.name == "firstValueFrom" || c.name == "lastValueFrom" =>
+              c.argument.filter(_.argumentIndex == 1).exists(a => origin(a).id() == producerId)
+          case _ => false
+        )
+    // the operator call whose replacing value this producer is
+    val operator: Option[Call] =
+        producer.astParent match
+          case op: Call if ConstantOperators.contains(op.name) && op.name != "mapTo" => Some(op)
+          case _ =>
+              val cb = producer.method
+              Option.when(DataLinkBridge.returnedValues(cb).exists(isProducer))(cb)
+                  .flatMap(cb => JsIndexes.methodRefsTo(cb).headOption)
+                  .flatMap(_.astParent match
+                    case op: Call if SwitchingOperators.contains(op.name) || op.name == "then" =>
+                        Some(op)
+                    case _ => None
+                  )
+    operator.toList.flatMap { op =>
+        if op.name == "then" then consumersOf(op, depth - 1)
+        else
+          op.astParent match
+            case pipe: Call if pipe.name == "pipe" =>
+                val after   = pipeOperators(pipe).dropWhile(_.id() != op.id()).drop(1)
+                val params  = scala.collection.mutable.ListBuffer.empty[MethodParameterIn]
+                var derived = true
+                after.foreach { next =>
+                  if derived then
+                    params ++= next.argument.filter(_.argumentIndex >= 1).l
+                        .flatMap(a => JsShapes.callbacksIn(a))
+                        .flatMap(JsShapes.firstParam)
+                  if ReplacingOperators.contains(next.name) && !returnsDerived(next) then
+                    derived = false
+                }
+                params.toList ++ (if derived then consumersOf(pipe, depth - 1) else Nil)
+            case _ => Nil
+    }
+  end switchedInto
+
   /** In `producer.pipe(map(f), switchMap(g))`, the callback after a `map` receives what `f`
-    * returns: each such parameter, with the values the map's callback returns.
+    * returns: each such parameter, with the values the map's callback returns. Only when the map
+    * actually returns something built from its own input, and what reached the map was still the
+    * producer's data: after `map(() => 'x')` the next callback receives a constant, not the
+    * producer's values, however derived its own return looks.
     */
   def mappedInto(producer: Expression): List[(MethodParameterIn, List[Expression])] =
     val producerId = producer.id()
     producer.method.call.nameExact("pipe").l
         .filter(c => JsShapes.receiverOf(c).exists(r => origin(r).id() == producerId))
         .flatMap { pipe =>
-          val operators = pipe.argument.filter(_.argumentIndex >= 1).isCall
-              .filter(op => ValueOperators.contains(op.name)).l.sortBy(_.argumentIndex)
-          operators.zip(operators.drop(1)).flatMap { (before, after) =>
-              if before.name != "map" then Nil
-              else
-                val returned = before.argument.l.flatMap(JsShapes.callbacksIn(_))
-                    .flatMap(cb =>
-                        cb.ast.isReturn.astChildren.collect { case e: Expression => e }.l
-                    )
-                after.argument.l.flatMap(JsShapes.callbacksIn(_)).flatMap(JsShapes.firstParam)
-                    .map(_ -> returned)
+          val operators = pipeOperators(pipe)
+          val out = scala.collection.mutable.ListBuffer.empty[
+            (MethodParameterIn, List[Expression])
+          ]
+          var derived = true
+          operators.zip(operators.drop(1)).foreach { (before, after) =>
+            if before.name == "map" && derived && returnsDerived(before) then
+              val returned = before.argument.l.flatMap(JsShapes.callbacksIn(_))
+                  .flatMap(cb =>
+                      cb.ast.isReturn.astChildren.collect { case e: Expression => e }.l
+                  )
+              out ++= after.argument.l.flatMap(JsShapes.callbacksIn(_))
+                  .flatMap(JsShapes.firstParam).map(_ -> returned)
+            if ReplacingOperators.contains(before.name) && !returnsDerived(before) then
+              derived = false
           }
+          out.toList
         }
+  end mappedInto
 end JsValues

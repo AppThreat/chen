@@ -194,5 +194,115 @@ class PackageAttributionTest extends DataFlowCodeToCpgSuite:
           sinkTags should not contain "framework"
           sinkTags.filter(_.startsWith("pkg:")) shouldBe empty
       }
+
+      // `inject(Router).parseUrl(x)` is a call on a Router: the package behind the receiver's
+      // type, not the package `inject` itself was imported from (AppThreat/chen#371).
+      "attribute inject(X) chained calls to the package of X, in every spelling" in {
+          val guards =
+              """
+          |import { HttpClient } from '@angular/common/http';
+          |import { inject } from '@angular/core';
+          |import { CanActivateFn, Router } from '@angular/router';
+          |export const chainedGuard: CanActivateFn = (route) => {
+          |  const next = route.queryParamMap.get('next') ?? '';
+          |  return inject(Router).parseUrl(next);
+          |};
+          |export const localGuard: CanActivateFn = (route) => {
+          |  const next = route.queryParamMap.get('next') ?? '';
+          |  const router = inject(Router);
+          |  return router.parseUrl(next);
+          |};
+          |export const castGuard: CanActivateFn = (route) => {
+          |  const next = route.queryParamMap.get('next') ?? '';
+          |  return (inject(Router) as Router).parseUrl(next);
+          |};
+          |export const nonNullGuard: CanActivateFn = (route) => {
+          |  const next = route.queryParamMap.get('next') ?? '';
+          |  return inject(Router)!.parseUrl(next);
+          |};
+          |export const chainedResolver = (route) => {
+          |  const id = route.queryParamMap.get('id') ?? '';
+          |  return inject(HttpClient).get('/api/pages/' + id, { responseType: 'text' });
+          |};
+          """.stripMargin
+          val cpg = tagged(code(guards, "src/app/guards.ts").moreCode(
+            bom(
+              "pkg:npm/%40angular/common@22.3.3",
+              "pkg:npm/%40angular/core@22.3.3",
+              "pkg:npm/%40angular/router@22.3.3"
+            ),
+            "bom.json"
+          ))
+          val purls = purlsOf(cpg)
+          purls.count(_ == ("parseUrl" -> "pkg:npm/%40angular/router@22.3.3")) shouldBe 4
+          purls.count(_ == ("get" -> "pkg:npm/%40angular/common@22.3.3")) shouldBe 1
+          purls.filter(_._1 == "parseUrl").map(_._2).distinct shouldBe
+              List("pkg:npm/%40angular/router@22.3.3")
+      }
+
+      "not make a signal read in a project component a library call" in {
+          // `this.label()` calls the component's own signal field; the first path segment of
+          // its file (`src`) is no package
+          val cpg = tagged(code(
+            """
+          |import { Component, input } from '@angular/core';
+          |@Component({ selector: 'app-counter', template: '' })
+          |export class CounterComponent {
+          |  readonly label = input('');
+          |  describe(): string { return this.label(); }
+          |}
+          """.stripMargin,
+            "src/app/counter.component.ts"
+          ))
+          cpg.tag.name("library-call").call.code.l should not contain "this.label()"
+      }
+
+      // A receiver whose type is the project's own class (two same-named project classes, so
+      // service resolution declines) is no library call into `inject`'s package.
+      "not attribute a chained call on a project-typed inject() to @angular/core" in {
+          val cpg = tagged(code(
+            """
+          |export class Svc { delete(x: string) {} }
+          """.stripMargin,
+            "a/svc.ts"
+          ).moreCode(
+            """
+          |export class Svc { delete(x: string) {} }
+          """.stripMargin,
+            "b/svc.ts"
+          ).moreCode(
+            """
+          |import { inject } from '@angular/core';
+          |import { Svc } from './a/svc';
+          |export function go(y: string) { inject(Svc).delete(y); }
+          """.stripMargin,
+            "go.ts"
+          ).moreCode(
+            bom("pkg:npm/%40angular/core@22.3.3"),
+            "bom.json"
+          ))
+          val deleteTags = cpg.call.nameExact("delete").flatMap(_.tag.name.l).l
+          deleteTags should not contain "library-call"
+          deleteTags should not contain "pkg:npm/%40angular/core@22.3.3"
+      }
+  }
+
+  "a project file that imports a framework class" should {
+
+      "attribute an injected Router's calls to @angular/router" in {
+          val cpg = tagged(code(
+            """
+          |import { inject } from '@angular/core';
+          |import { Router } from '@angular/router';
+          |export function go(x: string) { const r = inject(Router); return r.navigateByUrl(x); }
+          """.stripMargin,
+            "src/app/nav.ts"
+          ).moreCode(
+            bom("pkg:npm/%40angular/core@22.3.3", "pkg:npm/%40angular/router@22.3.3"),
+            "bom.json"
+          ))
+          cpg.call.nameExact("navigateByUrl").flatMap(_.tag.name.l).l.sorted shouldBe
+              List("framework-output", "pkg:npm/%40angular/router@22.3.3", "redirect")
+      }
   }
 end PackageAttributionTest

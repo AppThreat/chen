@@ -2,7 +2,7 @@ package io.appthreat.x2cpg.passes.taggers.js
 
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.Languages
-import io.shiftleft.codepropertygraph.generated.nodes.{Expression, TypeDecl}
+import io.shiftleft.codepropertygraph.generated.nodes.{AstNode, TypeDecl}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
 import overflowdb.BatchedUpdate.DiffGraphBuilder
@@ -33,8 +33,10 @@ final class JsContext(val cpg: Cpg, val modules: JsModules, val tagger: JsTagger
   lazy val fieldAccesses: List[io.shiftleft.codepropertygraph.generated.nodes.Call] =
       cpg.call.nameExact(io.shiftleft.codepropertygraph.generated.Operators.fieldAccess).l
 
-  /** Every field write of every class, built once per run. */
-  lazy val memberWrites: List[(TypeDecl, String, Expression)] = MemberTaintBridge.memberWrites(this)
+  /** Every field write of every class, built once per run. A write's value is usually an
+    * expression; a parameter property's is the parameter itself.
+    */
+  lazy val memberWrites: List[(TypeDecl, String, AstNode)] = MemberTaintBridge.memberWrites(this)
 
   /** Field accesses by the field they name, in graph order: a search for one member's reads asks
     * for that member's list, not for every access in the project.
@@ -65,6 +67,14 @@ final class JsContext(val cpg: Cpg, val modules: JsModules, val tagger: JsTagger
         (String, String),
         Option[io.shiftleft.codepropertygraph.generated.nodes.Method]
       ]
+
+  private val memos = mutable.HashMap.empty[String, AnyRef]
+
+  /** A value computed once per run under `key`, for analyses several recognizer steps consult and
+    * whose inputs (templates, annotations) the run does not change.
+    */
+  private[js] def memo[T <: AnyRef](key: String)(compute: => T): T =
+      memos.getOrElseUpdate(key, compute).asInstanceOf[T]
 
   /** The template elements that render a project component, resolved once. */
   lazy val elements: ComponentCallBridge.Elements = ComponentCallBridge.resolve(this)

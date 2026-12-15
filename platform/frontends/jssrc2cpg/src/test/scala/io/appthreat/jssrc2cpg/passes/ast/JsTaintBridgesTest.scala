@@ -101,6 +101,269 @@ class JsTaintBridgesTest extends DataFlowCodeToCpgSuite:
           cpg.tag.name("framework-input").call.code.l should contain("this.orderId")
           cpg.tag.name("framework-input").call.code.l should not contain "this.label"
       }
+
+      // The writing method holds no source itself: it forwards its parameter (AppThreat/chen#369).
+      "make a field a method fills from its parameter a source, through locals and derivations" in {
+          def fixture(rememberBody: String) =
+              s"""
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-fs', template: '' })
+          |export class FieldSetterComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  private q = '';
+          |  trusted = '';
+          |  ngOnInit(): void {
+          |    const fromUrl = this.route.snapshot.queryParamMap.get('q') ?? '';
+          |    this.remember(fromUrl);
+          |  }
+          |  private remember(value: string): void { $rememberBody }
+          |  render(): void { const raw = this.q; this.trusted = this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          """.stripMargin
+          val direct = tagged(code(fixture("this.q = value;"), "fs1.component.ts"))
+          direct.tag.name("framework-input").call.code.l should contain("this.q")
+          val local =
+              tagged(code(fixture("const kept = value; this.q = kept;"), "fs2.component.ts"))
+          local.tag.name("framework-input").call.code.l should contain("this.q")
+          val trimmed = tagged(code(fixture("this.q = value.trim();"), "fs3.component.ts"))
+          trimmed.tag.name("framework-input").call.code.l should contain("this.q")
+      }
+
+      "carry a service field set from a parameter to a method that reads it back" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, OnInit, inject, Injectable } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Injectable({ providedIn: 'root' })
+          |export class SearchStateService {
+          |  private term = '';
+          |  setTerm(value: string): void { this.term = value; }
+          |  currentTerm(): string { return this.term; }
+          |}
+          |@Component({ selector: 'app-search-box', template: '' })
+          |export class SearchBoxComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly state = inject(SearchStateService);
+          |  ngOnInit(): void {
+          |    const fromUrl = this.route.snapshot.queryParamMap.get('q') ?? '';
+          |    this.state.setTerm(fromUrl);
+          |  }
+          |}
+          |@Component({ selector: 'app-search-summary', template: '' })
+          |export class SearchSummaryComponent {
+          |  private readonly state = inject(SearchStateService);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  trusted = '';
+          |  render(): void { const term = this.state.currentTerm(); this.trusted = this.sanitizer.bypassSecurityTrustHtml(term); }
+          |}
+          """.stripMargin,
+            "search.components.ts"
+          ))
+          cpg.tag.name("framework-input").call.code.l should contain("this.term")
+      }
+
+      "make a constructor-filled field read in another method a source" in {
+          val cpg = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |class Labelled {
+          |  constructor(private readonly label: string) {}
+          |  show() { return this.label; }
+          |}
+          |function handler(req, res) {
+          |  new Job(req.query.cmd).run();
+          |  const labelled = new Labelled(req.query.q);
+          |  res.send(labelled.show());
+          |}
+          """.stripMargin,
+            "job.js"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
+          cpg.tag.name("framework-input").call.codeExact("this.label").l should not be empty
+      }
+
+      "follow a field written through a setter accessor and an arrow-function property" in {
+          val setter = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-set', template: '' })
+          |export class SetComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  private stored = '';
+          |  trusted = '';
+          |  set q(value: string) { this.stored = value; }
+          |  ngOnInit(): void { this.q = this.route.snapshot.queryParamMap.get('q') ?? ''; }
+          |  render(): void { const raw = this.stored; this.trusted = this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          """.stripMargin,
+            "setter.component.ts"
+          ))
+          setter.tag.name("framework-input").call.code.l should contain("this.stored")
+          val arrow = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-arrow', template: '' })
+          |export class ArrowComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  private q = '';
+          |  trusted = '';
+          |  private readonly remember = (value: string): void => { this.q = value; };
+          |  ngOnInit(): void { this.remember(this.route.snapshot.queryParamMap.get('q') ?? ''); }
+          |  render(): void { const raw = this.q; this.trusted = this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          """.stripMargin,
+            "arrowprop.component.ts"
+          ))
+          arrow.tag.name("framework-input").call.code.l should contain("this.q")
+      }
+
+      // A local computed by a call rooted at the parameter still hands it on; decorated
+      // parameter properties declare fields; setter and arrow callers in subclasses count;
+      // constructor matching is scoped to the class's file, its importers and aliases.
+      "follow computed-through-local fills, decorated param properties and subclass callers" in {
+          val computed = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-cl', template: '' })
+          |export class ComputedLocalComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private q = '';
+          |  ngOnInit(): void { this.remember(this.route.snapshot.queryParamMap.get('q') ?? ''); }
+          |  private remember(value: string): void { const t = value.trim(); this.q = t; }
+          |  render(): string { return this.q; }
+          |}
+          """.stripMargin,
+            "computed-local.ts"
+          ))
+          computed.tag.name("framework-input").call.code.l should contain("this.q")
+          val decorated = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |function Inject(token: string) { return (target: any, key: string) => {}; }
+          |class Job {
+          |  constructor(@Inject('cmd') private readonly cmd: string) {}
+          |  run() { exec(this.cmd); }
+          |}
+          |function handler(req, res) { new Job(req.query.cmd).run(); res.send('ok'); }
+          """.stripMargin,
+            "decorated.ts"
+          ))
+          decorated.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
+          val subclassSetter = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |class Base {
+          |  private stored = '';
+          |  set q(v) { this.stored = v; }
+          |  run() { exec(this.stored); }
+          |}
+          |class Sub extends Base {
+          |  fill(req) { this.q = req.query.x; }
+          |}
+          |function handler(req, res) { const s = new Sub(); s.fill(req); s.run(); res.send('ok'); }
+          """.stripMargin,
+            "subsetter.js"
+          ))
+          subclassSetter.tag.name("framework-input").call.codeExact("this.stored").l should not be empty
+          val subclassArrow = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |class Base {
+          |  private cmd = '';
+          |  readonly remember = (v) => { this.cmd = v; };
+          |  run() { exec(this.cmd); }
+          |}
+          |class Sub extends Base {
+          |  fill(req) { this.remember(req.query.x); }
+          |}
+          |function handler(req, res) { const s = new Sub(); s.fill(req); s.run(); res.send('ok'); }
+          """.stripMargin,
+            "subarrow.js"
+          ))
+          subclassArrow.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
+      }
+
+      "scope constructor matching to the class's file, importers and aliases" in {
+          val alias = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |function handler(req, res) {
+          |  const J = Job;
+          |  new J(req.query.cmd).run();
+          |  res.send('ok');
+          |}
+          """.stripMargin,
+            "alias.js"
+          ))
+          alias.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
+          val collision = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |export class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |export function victim() { return new Job('fixed').run(); }
+          """.stripMargin,
+            "victim.js"
+          ).moreCode(
+            """
+          |import { exec } from 'node:child_process';
+          |class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |export function handler(req, res) { new Job(req.query.cmd).run(); res.send('ok'); }
+          """.stripMargin,
+            "other.js"
+          ))
+          // victim.js constructs its own Job with a constant; the same-named class in other.js,
+          // constructed with request data, lends it no source
+          val victimReads = collision.tag.name("framework-input").call
+              .codeExact("this.cmd").l.filter(_.method.filename == "victim.js")
+          victimReads shouldBe empty
+          val otherReads = collision.tag.name("framework-input").call
+              .codeExact("this.cmd").l.filter(_.method.filename == "other.js")
+          otherReads should not be empty
+      }
+
+      "follow a field filled by an inherited constructor" in {
+          val cpg = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |class LoggedJob extends Job {}
+          |function handler(req, res) {
+          |  new LoggedJob(req.query.cmd).run();
+          |  res.send('ok');
+          |}
+          """.stripMargin,
+            "logged.js"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
+      }
   }
 
   "The reactive bridge" should {
@@ -521,6 +784,73 @@ class JsTaintBridgesTest extends DataFlowCodeToCpgSuite:
           bridged.tag.name.l should contain("via:src/middleware.ts#4")
           // a field middleware set to a constant is no source
           cpg.call.code("Astro\\.locals\\.theme").tag.name.l should not contain "framework-input"
+      }
+  }
+
+  "constructor callers of a class" should {
+
+      "not take a same-named class imported from a package for the project's class" in {
+          def fixture(importLine: String) = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |export class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          """.stripMargin,
+            "job.js"
+          ).moreCode(
+            s"""
+          |$importLine
+          |export function handler(req, res) { new Job(req.query.name); res.send('ok'); }
+          """.stripMargin,
+            "queue.js"
+          ))
+          fixture("import { Job } from 'bullmq';").tag.name("framework-input").call
+              .codeExact("this.cmd").l shouldBe empty
+          fixture("import { Job } from './job';").tag.name("framework-input").call
+              .codeExact("this.cmd").l should not be empty
+      }
+
+      "follow a subclass constructor through what it passes to super" in {
+          def fixture(subclassCtor: String) = tagged(code(
+            s"""
+          |import { exec } from 'node:child_process';
+          |class Base {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |class Sub extends Base {
+          |  $subclassCtor
+          |}
+          |export function handler(req, res) { new Sub(req.query.label).run(); res.send('ok'); }
+          """.stripMargin,
+            "sub.js"
+          ))
+          def cmdReads(cpg: Cpg) = cpg.tag.name("framework-input").call.codeExact("this.cmd").l
+          cmdReads(
+            fixture("constructor(label) { super('ls'); this.label = label; }")
+          ) shouldBe empty
+          cmdReads(fixture("constructor(label) { super(label); }")) should not be empty
+          // no constructor of its own: the base's runs with the caller's arguments
+          cmdReads(fixture("")) should not be empty
+      }
+
+      "read a parameter property behind a decorator with nested parentheses" in {
+          val cpg = tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |function Inject(token: any) { return (target: any, key: string) => {}; }
+          |function forwardRef(f: any) { return f; }
+          |class Job {
+          |  constructor(@Inject(forwardRef(() => 'cmd')) private readonly cmd: string) {}
+          |  run() { exec(this.cmd); }
+          |}
+          |function handler(req, res) { new Job(req.query.cmd).run(); res.send('ok'); }
+          """.stripMargin,
+            "decorated.ts"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
       }
   }
 end JsTaintBridgesTest
