@@ -2,11 +2,12 @@ package io.appthreat.x2cpg.passes.taggers
 
 import io.circe.*
 import io.circe.parser.*
-import io.appthreat.x2cpg.passes.taggers.JavaFrameworks
+import io.appthreat.x2cpg.passes.taggers.{JavaFrameworks, TypeLineage}
 import io.appthreat.x2cpg.passes.taggers.js.{JsModules, JsRecognizers, JsTagger}
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.EdgeTypes
 import io.shiftleft.codepropertygraph.generated.Languages
+import io.shiftleft.codepropertygraph.generated.ModifierTypes
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.{
     Annotation,
@@ -16,7 +17,8 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Literal,
     Local,
     Method,
-    MethodRef
+    MethodRef,
+    TypeDecl
 }
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
@@ -531,6 +533,17 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
   private def decamelised(name: String): String =
       name.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase
 
+  private val lineageCache = scala.collection.mutable.HashMap.empty[String, List[TypeDecl]]
+
+  /** A type and its ancestors in the project, nearest first. Memoized per pass instance: handler
+    * resolution asks for the lineage of every bean class.
+    */
+  private def typeLineage(td: TypeDecl): List[TypeDecl] =
+      lineageCache.getOrElseUpdate(
+        td.fullName,
+        TypeLineage.of(td, (_, name) => atom.typeDecl.fullNameExact(name).headOption)
+      )
+
   /** Route literals declared by the annotations on a handler's own TYPE - the class-level
     * `@RequestMapping("/api")` or JAX-RS `@Path("/api")` that every method route hangs off.
     *
@@ -539,13 +552,31 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
     * method body.
     */
   private def classRouteLiterals(method: Method, annotationNames: Seq[String]): Iterator[Literal] =
-      method.typeDecl.annotation
+      method.typeDecl.toList.iterator.flatMap(td => ownClassRouteLiterals(td, annotationNames))
+
+  private def ownClassRouteLiterals(td: TypeDecl, annotationNames: Seq[String]): List[Literal] =
+      td.annotation
           .name(annotationNames.mkString("|"))
           .parameterAssign
           .where(_.parameter.code("^(value|path)$"))
           .ast
           .isLiteral
           .filter(l => looksLikeRouteValue(l.code))
+          .l
+
+  /** The type-level prefix Spring applies to a handler served by `bean`: the mapping on the nearest
+    * type in its lineage that declares one. Spring looks the type-level mapping up through the
+    * superclasses and stops at the first, so prefixes never compose.
+    */
+  private def springClassRouteLiterals(
+    bean: TypeDecl,
+    annotationNames: Seq[String]
+  ): List[Literal] =
+      typeLineage(bean).iterator
+          .filter(_.annotation.name(annotationNames.mkString("|")).nonEmpty)
+          .map(t => ownClassRouteLiterals(t, annotationNames))
+          .nextOption()
+          .getOrElse(Nil)
 
   /** Records the route a handler actually serves, as a `route-path` tag on the METHOD.
     *
@@ -643,28 +674,88 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
     val springHandlers = atom.method
         .where(_.annotation.name(http.springMappingAnnotations.mkString("|")))
         .l
-    springHandlers.foreach { handler =>
+    // Handlers across inheritance. Spring serves a mapped method on every bean class that
+    // inherits it: through an unannotated override (the tag lands on the override) or by
+    // inheritance alone (the tag lands on the declared method), under the bean's own type-level
+    // prefix. An override that carries a mapping of its own replaces the base mapping. A role is
+    // (node to tag, method whose annotation maps it, bean class that serves it).
+    val handlerRoles: List[(Method, Method, TypeDecl)] =
+      def isAbstract(td: TypeDecl): Boolean =
+          td.astChildren.isModifier.modifierType(ModifierTypes.ABSTRACT).nonEmpty
+      def isBean(td: TypeDecl): Boolean =
+          !isAbstract(td) &&
+              td.annotation.name(http.springControllerAnnotations.mkString("|")).nonEmpty
+      // Declared parameters without the implicit `this`, generics erased to the raw type.
+      def parameterTypes(m: Method): List[String] =
+          m.parameter.l.filterNot(_.name == "this").sortBy(_.index)
+              .map(_.typeFullName.takeWhile(_ != '<').trim)
+      // `candidate` overrides `base`: same name and arity, and each parameter type equal, or the
+      // base's a type variable (erased to Object, or kept as a bare capital).
+      def overrides(candidate: Method, base: Method): Boolean =
+          candidate.name == base.name && {
+              val mine   = parameterTypes(candidate)
+              val theirs = parameterTypes(base)
+              mine.size == theirs.size && mine.zip(theirs).forall { (m, t) =>
+                  m == t || t == "java.lang.Object" || t.matches("[A-Z][A-Za-z0-9]?")
+              }
+          }
+      def isMapped(m: Method): Boolean =
+          m.annotation.name(http.springMappingAnnotations.mkString("|")).nonEmpty
+      val projectTypes = atom.typeDecl.isExternal(false).l
+      val descendantsOf: Map[String, List[TypeDecl]] =
+          projectTypes.flatMap(t => typeLineage(t).tail.map(a => a.fullName -> t))
+              .groupMap(_._1)(_._2)
+      springHandlers.flatMap { annotated =>
+          annotated.typeDecl.toList.flatMap { owner =>
+            val beans = descendantsOf.getOrElse(owner.fullName, Nil).filter(isBean)
+            // The declaring class serves the handler itself when it is a bean, and also when
+            // nothing in the project extends it as one: a controller whose stereotype comes
+            // from elsewhere (a meta-annotation, XML configuration) keeps its routes.
+            val contexts =
+                (if isBean(owner) || (beans.isEmpty && !isAbstract(owner)) then List(owner)
+                 else Nil) ++ beans
+            contexts.distinctBy(_.id()).flatMap { context =>
+              // the implementation and the mapping Spring uses for this bean: the nearest
+              // method in the lineage that overrides the annotated one, and the nearest of
+              // those that carries a mapping
+              val chain = typeLineage(context).takeWhile(_.fullName != owner.fullName)
+                  .flatMap(_.method.isExternal(false).filter(overrides(_, annotated)).headOption)
+              val implementation = chain.headOption.getOrElse(annotated)
+              val mapping        = chain.find(isMapped).getOrElse(annotated)
+              Option.when(mapping.id() == annotated.id())((implementation, annotated, context))
+            }
+          }
+      }.distinctBy(r => (r._1.id(), r._3.id()))
+    end handlerRoles
+    handlerRoles.foreach { (handler, source, context) =>
       // One traversal per literal set per handler: the tags below and tagComposedRoutes are the
       // same queries, and running them per consumer doubled the annotation traversals.
-      val methodLiterals = javaRouteLiterals(handler, http.springMappingAnnotations).l
-      val classLiterals  = classRouteLiterals(handler, http.springMappingAnnotations).l
+      val methodLiterals = javaRouteLiterals(source, http.springMappingAnnotations).l
+      val classLiterals  = springClassRouteLiterals(context, http.springMappingAnnotations)
       methodLiterals.foreach(lit => storeTag(Iterator(lit), FRAMEWORK_ROUTE, dstGraph))
       // A class-level @RequestMapping is a route of its own (the prefix every method route
       // hangs off); tag it wherever the handler's type declares one.
       classLiterals.foreach(lit => storeTag(Iterator(lit), FRAMEWORK_ROUTE, dstGraph))
       tagComposedRoutes(handler, classLiterals, methodLiterals, dstGraph)
-      handler.annotation
-          .name(http.springMappingAnnotations.mkString("|"))
-          .name
-          .flatMap(springHttpMethod)
-          .foreach(verb =>
-              Iterator(handler).newTagNodePair(HTTP_METHOD, verb).store()(using dstGraph)
-          )
-      val inRestController = handler.typeDecl
-          .annotation
-          .name(http.springControllerAnnotations.mkString("|"))
-          .nonEmpty
-      tagJavaHandlerMethod(handler, dstGraph, responseWriting = inRestController)
+    }
+    // Verb and handler-entrypoint tags once per handler node, response-writing judged over every
+    // bean the node serves: an inherited handler of a @RestController subclass writes the
+    // response even when its declaring base carries no stereotype.
+    handlerRoles.groupBy(_._1.id()).foreach { case (_, roles) =>
+        val (handler, source, _) = roles.head
+        source.annotation
+            .name(http.springMappingAnnotations.mkString("|"))
+            .name
+            .flatMap(springHttpMethod)
+            .foreach(verb =>
+                Iterator(handler).newTagNodePair(HTTP_METHOD, verb).store()(using dstGraph)
+            )
+        val inRestController = roles.exists { case (_, _, context) =>
+            typeLineage(context).exists { td =>
+                td.annotation.name(http.springControllerAnnotations.mkString("|")).nonEmpty
+            }
+        }
+        tagJavaHandlerMethod(handler, dstGraph, responseWriting = inRestController)
     }
 
     // Parameters carrying request-data annotations are web-facing even on methods that carry
