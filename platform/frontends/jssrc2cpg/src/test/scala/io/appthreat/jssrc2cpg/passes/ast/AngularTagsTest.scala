@@ -406,4 +406,497 @@ class AngularTagsTest extends DataFlowCodeToCpgSuite:
           (taggedCalls should contain).allOf("this.route.snapshot.params", "this.route.queryParams")
       }
   }
+
+  // Which template belongs to a component, and whether a template renders it (AppThreat/chen#368).
+  "Angular template pairing" should {
+
+      "pair a templateUrl without ./ with its template" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, OnInit, inject, Pipe, PipeTransform } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Pipe({ name: 'trustHtml' })
+          |export class TrustHtmlPipe implements PipeTransform {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  transform(value: string | undefined) { return this.sanitizer.bypassSecurityTrustHtml(value ?? ''); }
+          |}
+          |@Component({ selector: 'app-bare', imports: [TrustHtmlPipe], templateUrl: 'bare.component.html' })
+          |export class BareComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          |""".stripMargin,
+            "src/app/bare.component.ts"
+          ).moreCode(
+            """<div [innerHTML]="note | trustHtml"></div>""",
+            "src/app/bare.component.html"
+          ))
+          cpg.call.nameExact("trustHtml").callee(using NoResolve).name.l should contain("transform")
+      }
+
+      "not mark app-card rendered by an app-card-list element" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input } from '@angular/core';
+          |@Component({ selector: 'app-card', template: '' })
+          |export class CardComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-badge', template: '' })
+          |export class BadgeComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-card-list', template: '' })
+          |export class CardListComponent { @Input() titles: string[] = []; }
+          |@Component({ selector: 'app-dashboard', imports: [CardListComponent], templateUrl: './dashboard.component.html' })
+          |export class DashboardComponent { protected readonly titles = ['Orders']; }
+          |""".stripMargin,
+            "src/app/cards.ts"
+          ).moreCode(
+            """<app-card-list [titles]="titles"></app-card-list>""",
+            "src/app/dashboard.component.html"
+          ))
+          cpg.tag.name("framework-input").member.name.l.sorted shouldBe List("html", "html")
+      }
+
+      "not mark a component whose element sits in an inline template comment" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input } from '@angular/core';
+          |@Component({ selector: 'app-note', template: '' })
+          |export class NoteComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-board', imports: [NoteComponent], template: '<p>notes</p> <!-- <app-note html="fixed"></app-note> -->' })
+          |export class BoardComponent {}
+          |""".stripMargin,
+            "src/app/notes.ts"
+          ))
+          cpg.tag.name("framework-input").member.name.l shouldBe List("html")
+      }
+
+      "pair an external template astgen emits nothing for through the file's content" in {
+          // no binding and no custom element: astgen writes no AST for this template, so only
+          // the file's stored content shows that it renders the directive with a constant
+          val cpg = tagged(code(
+            """
+          |import { Component, Directive, Input } from '@angular/core';
+          |@Directive({ selector: '[appStatic]' })
+          |export class StaticDirective { @Input() html = ''; }
+          |@Component({ selector: 'app-parent', imports: [StaticDirective], templateUrl: './parent.component.html' })
+          |export class ParentComponent {}
+          |""".stripMargin,
+            "src/app/parent.component.ts"
+          ).moreCode(
+            """<div appStatic html="fixed text"></div>""",
+            "src/app/parent.component.html"
+          ))
+          cpg.templateDom.where(_.file.name(".*parent\\.component\\.html")).l shouldBe empty
+          cpg.tag.name("framework-input").member.name.l shouldBe empty
+      }
+
+      "match compound, element-plus-attribute and class selectors" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input } from '@angular/core';
+          |@Component({ selector: 'tr[app-row]', template: '' })
+          |export class RowComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-cell[appRow]', template: '' })
+          |export class CellAttrComponent { @Input() html = ''; }
+          |@Component({ selector: '.app-marked', template: '' })
+          |export class MarkedComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-page', imports: [RowComponent, CellAttrComponent, MarkedComponent], template: '<table><tr app-row html="fixed"></tr></table><app-cell appRow html="fixed"></app-cell><span class="app-marked" html="fixed"></span>' })
+          |export class PageComponent {}
+          |""".stripMargin,
+            "src/app/selectors.ts"
+          ))
+          cpg.tag.name("framework-input").member.name.l shouldBe empty
+      }
+
+      "count a directive applied by its bare attribute as rendered" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Directive, Input } from '@angular/core';
+          |@Directive({ selector: '[appTip]' })
+          |export class TipDirective { @Input() appTip = ''; }
+          |@Directive({ selector: '[appBoundTip]' })
+          |export class BoundTipDirective { @Input() appBoundTip = ''; }
+          |@Component({ selector: 'app-tips', imports: [TipDirective, BoundTipDirective], template: `<span appTip="fixed"></span><span [appBoundTip]="'fixed'"></span>` })
+          |export class TipsComponent {}
+          |""".stripMargin,
+            "src/app/tips.ts"
+          ))
+          cpg.tag.name("framework-input").member.name.l shouldBe empty
+      }
+  }
+
+  // A child's input bound to a method, getter or the parent's own input (AppThreat/chen#367).
+  "Angular input bridging" should {
+
+      "bridge inputs bound to a field, a method, a getter and the parent's own inputs" in {
+          val child = (sel: String, cls: String) =>
+              s"""
+          |@Component({ selector: '$sel', template: '' })
+          |export class $cls {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  @Input() html = '';
+          |  trusted = '';
+          |  render(): void { const raw = this.html; this.trusted = this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          """.stripMargin
+          val cpg = tagged(code(
+            """
+          |import { Component, Input, OnInit, inject, input } from '@angular/core';
+          |import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          """.stripMargin + child("app-field-child", "FieldChildComponent") +
+                child("app-method-child", "MethodChildComponent") +
+                child("app-getter-child", "GetterChildComponent") +
+                child("app-relay-child", "RelayChildComponent") +
+                child("app-signal-relay-child", "SignalRelayChildComponent") +
+                """
+          |@Component({ selector: 'app-parent', imports: [FieldChildComponent, MethodChildComponent, GetterChildComponent, RelayChildComponent, SignalRelayChildComponent], templateUrl: './parent.component.html' })
+          |export class ParentComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  @Input() html = '';
+          |  readonly title = input('');
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |  currentNote(): string { return this.note; }
+          |  get noteText(): string { return this.note; }
+          |}
+          """.stripMargin,
+            "src/app/children.ts"
+          ).moreCode(
+            """
+          |<app-field-child [html]="note"></app-field-child>
+          |<app-method-child [html]="currentNote()"></app-method-child>
+          |<app-getter-child [html]="noteText"></app-getter-child>
+          |<app-relay-child [html]="html"></app-relay-child>
+          |<app-signal-relay-child [html]="title()"></app-signal-relay-child>
+          """.stripMargin,
+            "src/app/parent.component.html"
+          ))
+          // one tagged `this.html` read per child: field, method, getter, relay, signal relay
+          cpg.tag.name("framework-input").call.codeExact("this.html").l.size shouldBe 5
+      }
+
+      "leave a child bound to a parent method returning a constant unbridged and untagged" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |@Component({ selector: 'app-kid', template: '' })
+          |export class KidComponent {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  @Input() html = '';
+          |  render(): void { const raw = this.html; this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="fixedNote()"></app-kid>' })
+          |export class ParentComponent {
+          |  fixedNote(): string { return 'fixed text'; }
+          |}
+          """.stripMargin,
+            "src/app/const-method.ts"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.html").l shouldBe empty
+          cpg.tag.name("framework-input").member.name.l shouldBe empty
+      }
+
+      "bridge an input bound to an arrow-function field and to a route read spelled out" in {
+          val fixture = (binding: String, parentBody: String) =>
+              s"""
+          |import { Component, Input, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-kid', template: '' })
+          |export class KidComponent {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  @Input() html = '';
+          |  render(): void { const raw = this.html; this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="$binding"></app-kid>' })
+          |export class ParentComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  $parentBody
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          """.stripMargin
+          val arrow = tagged(code(
+            fixture("currentNote()", "readonly currentNote = (): string => this.note;"),
+            "src/app/arrow.ts"
+          ))
+          arrow.tag.name("framework-input").call.codeExact("this.html").l.size shouldBe 1
+          val direct = tagged(code(
+            """
+          |import { Component, Input, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-kid', template: '' })
+          |export class KidComponent {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  @Input() html = '';
+          |  render(): void { const raw = this.html; this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], templateUrl: './parent.component.html' })
+          |export class ParentComponent {
+          |  readonly route = inject(ActivatedRoute);
+          |}
+          """.stripMargin,
+            "src/app/direct.ts"
+          ).moreCode(
+            """<app-kid [html]="route.snapshot.queryParamMap.get('note')"></app-kid>""",
+            "src/app/parent.component.html"
+          ))
+          direct.tag.name("framework-input").call.codeExact("this.html").l.size shouldBe 1
+      }
+
+      "bridge a relayed input through a grandparent binding" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-kid', template: '' })
+          |export class KidComponent {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  @Input() html = '';
+          |  render(): void { const raw = this.html; this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="html"></app-kid>' })
+          |export class ParentComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-grand', imports: [ParentComponent], template: '<app-parent [html]="note"></app-parent>' })
+          |export class GrandComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          """.stripMargin,
+            "src/app/relay.ts"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.html").l.size shouldBe 1
+      }
+
+      "bridge an input bound with single quotes" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-kid', template: '' })
+          |export class KidComponent {
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  @Input() html = '';
+          |  render(): void { const raw = this.html; this.sanitizer.bypassSecurityTrustHtml(raw); }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: "<app-kid [html]='note'></app-kid>" })
+          |export class ParentComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          """.stripMargin,
+            "src/app/singlequote.ts"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.html").l.size shouldBe 1
+      }
+
+      // An attribute name inside a quoted value, or as the tail of a longer attribute name,
+      // does not render the component; a `>` inside a quoted binding expression does not end
+      // the tag.
+      "not count attribute names inside quoted values or longer names as rendered" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input } from '@angular/core';
+          |@Component({ selector: 'tr[app-row]', template: '' })
+          |export class RowComponent { @Input() html = ''; }
+          |@Component({ selector: '.app-marked', template: '' })
+          |export class MarkedComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-page', imports: [RowComponent, MarkedComponent], template: '<table><tr title="app-row" html="fixed"></tr></table><span subclass="app-marked" html="fixed"></span>' })
+          |export class PageComponent {}
+          """.stripMargin,
+            "src/app/quoted.ts"
+          ))
+          cpg.tag.name("framework-input").member.name.l.sorted shouldBe List("html", "html")
+      }
+
+      "bridge a binding whose expression contains a quoted comparison" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, Input, OnInit, inject } from '@angular/core';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'app-kid', template: '' })
+          |export class KidComponent {
+          |  @Input() html = '';
+          |  render(): string { return this.html; }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="note.length > 0 ? note : note"></app-kid>' })
+          |export class ParentComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          """.stripMargin,
+            "src/app/quotedgt.ts"
+          ))
+          cpg.tag.name("framework-input").call.codeExact("this.html").l.size shouldBe 1
+      }
+  }
+
+  private val ngImports =
+      """
+      |import { Component, Directive, Input, OnInit, inject } from '@angular/core';
+      |import { DomSanitizer } from '@angular/platform-browser';
+      |import { ActivatedRoute } from '@angular/router';
+      |""".stripMargin
+
+  /** A child component whose `html` input reaches a sanitiser bypass. */
+  private def htmlChild(selector: String, cls: String): String =
+      s"""
+      |@Component({ selector: '$selector', template: '' })
+      |export class $cls {
+      |  private readonly sanitizer = inject(DomSanitizer);
+      |  @Input() html = '';
+      |  render(): void { const raw = this.html; this.sanitizer.bypassSecurityTrustHtml(raw); }
+      |}
+      |""".stripMargin
+
+  private def unfedInputs(cpg: Cpg): List[String] =
+      cpg.tag.name("framework-input").member.name.l.sorted
+
+  private def bridgedHtml(cpg: Cpg): Int =
+      cpg.tag.name("framework-input").call.codeExact("this.html").l.size
+
+  "Angular selector matching" should {
+
+      "honour :not() in a selector" in {
+          def fixture(attrs: String) = tagged(code(
+            ngImports +
+                s"""
+          |@Component({ selector: 'app-x:not([disabled])', template: '' })
+          |export class XComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-host', imports: [XComponent], template: '<app-x $attrs html="fixed"></app-x>' })
+          |export class HostComponent {}
+          """.stripMargin,
+            "src/app/not.ts"
+          ))
+          unfedInputs(fixture("")) shouldBe empty
+          // the excluded form does not render the component, so its input stays a source
+          unfedInputs(fixture("disabled")) shouldBe List("html")
+      }
+
+      "not take an unquoted attribute value for an attribute" in {
+          def fixture(row: String) = tagged(code(
+            ngImports +
+                s"""
+          |@Component({ selector: 'tr[app-row]', template: '' })
+          |export class RowComponent { @Input() html = ''; }
+          |@Component({ selector: 'app-page', imports: [RowComponent], template: '<table><tr $row html="fixed"></tr></table>' })
+          |export class PageComponent {}
+          """.stripMargin,
+            "src/app/rows.ts"
+          ))
+          unfedInputs(fixture("title=app-row")) shouldBe List("html")
+          unfedInputs(fixture("app-row")) shouldBe empty
+      }
+
+      "not apply a directive through an attr., class. or style. binding" in {
+          def fixture(span: String) = tagged(code(
+            ngImports +
+                s"""
+          |@Directive({ selector: '[appTip]' })
+          |export class TipDirective { @Input() appTip = ''; }
+          |@Component({ selector: 'app-tips', imports: [TipDirective], template: '$span' })
+          |export class TipsComponent {}
+          """.stripMargin,
+            "src/app/tips.ts"
+          ))
+          unfedInputs(fixture("""<span [attr.appTip]="1"></span>""")) shouldBe List("appTip")
+          unfedInputs(fixture("""<span [class.appTip]="1"></span>""")) shouldBe List("appTip")
+          unfedInputs(fixture("""<span [appTip]="1"></span>""")) shouldBe empty
+          unfedInputs(fixture("""<span appTip="x"></span>""")) shouldBe empty
+      }
+
+      "match an attribute selector with a value only on that value" in {
+          def fixture(input: String) = tagged(code(
+            ngImports +
+                s"""
+          |@Directive({ selector: 'input[type=search]' })
+          |export class SearchDirective { @Input() html = ''; }
+          |@Component({ selector: 'app-form', imports: [SearchDirective], template: '$input' })
+          |export class FormComponent {}
+          """.stripMargin,
+            "src/app/form.ts"
+          ))
+          unfedInputs(fixture("""<input type="text" html="fixed">""")) shouldBe List("html")
+          unfedInputs(fixture("""<input type="search" html="fixed">""")) shouldBe empty
+      }
+  }
+
+  "Angular input bridging from template expressions" should {
+
+      "follow only the URL data of a route member" in {
+          def fixture(expr: String) = tagged(code(
+            ngImports + htmlChild("app-kid", "KidComponent") +
+                s"""
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="$expr"></app-kid>' })
+          |export class ParentComponent {
+          |  readonly route = inject(ActivatedRoute);
+          |}
+          """.stripMargin,
+            "src/app/route.ts"
+          ))
+          bridgedHtml(fixture("route.outlet")) shouldBe 0
+          bridgedHtml(fixture("route.snapshot.queryParams.q")) shouldBe 1
+      }
+
+      "follow an inherited method the parent does not override" in {
+          val cpg = tagged(code(
+            ngImports + htmlChild("app-kid", "KidComponent") +
+                """
+          |export class BaseParent {
+          |  protected readonly route = inject(ActivatedRoute);
+          |  note(): string { return this.route.snapshot.queryParamMap.get('n') ?? ''; }
+          |}
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="note()"></app-kid>' })
+          |export class ParentComponent extends BaseParent {}
+          """.stripMargin,
+            "src/app/inherit.ts"
+          ))
+          bridgedHtml(cpg) shouldBe 1
+      }
+
+      "read an inline template with escaped quotes as the string it spells" in {
+          val cpg = tagged(code(
+            ngImports + htmlChild("app-kid", "KidComponent") +
+                """
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]=\'note\'></app-kid>' })
+          |export class ParentComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          """.stripMargin,
+            "src/app/escaped.ts"
+          ))
+          bridgedHtml(cpg) shouldBe 1
+      }
+
+      "follow the expressions a template literal binding interpolates" in {
+          def fixture(literal: String) = tagged(code(
+            ngImports + htmlChild("app-kid", "KidComponent") +
+                s"""
+          |@Component({ selector: 'app-parent', imports: [KidComponent], template: '<app-kid [html]="$literal"></app-kid>' })
+          |export class ParentComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  note = '';
+          |  ngOnInit(): void { this.note = this.route.snapshot.queryParamMap.get('note') ?? ''; }
+          |}
+          """.stripMargin,
+            "src/app/literal.ts"
+          ))
+          bridgedHtml(fixture("`<b>$${note}</b>`")) shouldBe 1
+          // no interpolation: a constant, which neither bridges nor leaves the input a source
+          val constant = fixture("`<b>fixed</b>`")
+          bridgedHtml(constant) shouldBe 0
+          unfedInputs(constant) shouldBe empty
+      }
+  }
 end AngularTagsTest

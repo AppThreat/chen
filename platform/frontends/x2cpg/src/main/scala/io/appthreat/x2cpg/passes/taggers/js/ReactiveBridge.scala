@@ -152,7 +152,7 @@ object ReactiveBridge:
         if !reads.forall(r => ctx.tagger.has(r.id(), JsTags.INPUT)) then
           callersOf(ctx, m).iterator
               .flatMap(_.argument.filter(_.argumentIndex == p.index).l)
-              .flatMap(arg => MemberTaintBridge.sourceOf(ctx, arg).map(_ -> arg))
+              .flatMap(arg => MemberTaintBridge.sourceOfNode(ctx, arg).map(_ -> arg))
               .nextOption()
               .foreach { (found, arg) =>
                 if reads.exists(r => !ctx.tagger.has(r.id(), found.tag)) then grew = true
@@ -188,7 +188,7 @@ object ReactiveBridge:
     ctx.cpg.call.nameExact(MemberTaintBridge.StateHooks.toSeq*).l.foreach { hook =>
         if MemberTaintBridge.setterCalls(hook).nonEmpty then
           stateVariable(hook).foreach { name =>
-              MemberTaintBridge.sourceOf(ctx, hook).foreach { found =>
+              MemberTaintBridge.sourceOfNode(ctx, hook).foreach { found =>
                 val scope = (hook.method :: nestedMethods(hook.method))
                     .filterNot(m => m.id() != hook.method.id() && declares(m, name))
                 // a Solid signal is read by calling its getter: `html()`
@@ -283,12 +283,12 @@ object ReactiveBridge:
             val found = c.argument.filter(_.argumentIndex >= 1).sortBy(_.argumentIndex).headOption
                 .flatMap(a =>
                     callbackMethod(a).flatMap(returnTaint(ctx, _))
-                        .orElse(MemberTaintBridge.sourceOf(ctx, a))
+                        .orElse(MemberTaintBridge.sourceOfNode(ctx, a))
                 )
             (found, found.nonEmpty)
         case _ =>
             val (_, derived) = MemberTaintBridge.sourceTagThrough(ctx, value)
-            (MemberTaintBridge.sourceOf(ctx, value), derived)
+            (MemberTaintBridge.sourceOfNode(ctx, value), derived)
 
   private def returnTaint(ctx: JsContext, m: Method): Option[MemberTaintBridge.Found] =
       returnedTaint(ctx, m).map(_._1)
@@ -298,12 +298,12 @@ object ReactiveBridge:
     m: Method
   ): Option[(MemberTaintBridge.Found, Expression)] =
       m.ast.isReturn.astChildren.collect { case e: Expression => e }.l.iterator
-          .flatMap(e => MemberTaintBridge.sourceOf(ctx, e).map(_ -> e)).nextOption()
+          .flatMap(e => MemberTaintBridge.sourceOfNode(ctx, e).map(_ -> e)).nextOption()
 
   private def readTag(ctx: JsContext, id: Identifier): Option[MemberTaintBridge.Found] =
       Seq(JsTags.INPUT, JsTags.INGRESS).find(t => ctx.tagger.has(id.id(), t))
           .map(MemberTaintBridge.Found(_, id))
-          .orElse(MemberTaintBridge.sourceOf(ctx, id))
+          .orElse(MemberTaintBridge.sourceOfNode(ctx, id))
 
   /** Reads of `name` in the functions nested in `method` that capture it. */
   private def capturedReads(ctx: JsContext, method: Method, name: String): Iterator[Identifier] =

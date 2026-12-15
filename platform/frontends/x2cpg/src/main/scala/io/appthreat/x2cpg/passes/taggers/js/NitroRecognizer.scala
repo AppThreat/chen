@@ -135,7 +135,7 @@ object NitroRecognizer extends JsFrameworkRecognizer:
               runByTaskName.find((file, _) => file.contains(wanted)).foreach { (_, run) =>
                 ctx.tagger.resolveCall(call, run)
                 call.argument.filter(_.argumentIndex == 2).headOption
-                    .flatMap(v => MemberTaintBridge.sourceOf(ctx, v).map(_ -> v))
+                    .flatMap(v => MemberTaintBridge.sourceOfNode(ctx, v).map(_ -> v))
                     .foreach((found, v) =>
                         ctx.tagger.tagVia(firstParam(run).iterator, found.tag, found.places(v)*)
                     )
@@ -167,7 +167,7 @@ object NitroRecognizer extends JsFrameworkRecognizer:
         inServer(fa)
     }
     writes.foreach { (field, value) =>
-        MemberTaintBridge.sourceOf(ctx, value).foreach { found =>
+        MemberTaintBridge.sourceOfNode(ctx, value).foreach { found =>
             ctx.tagger.tagVia(
               readChains(allReads.filter(fieldName(_).contains(field))),
               found.tag,

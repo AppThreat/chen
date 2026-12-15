@@ -258,6 +258,7 @@ callsites-typeref={"name":"Status","line":41,"column":17}	track-result/track-res
 callsites-typeref={"name":"Subscription","line":55,"column":31}	search-result/search-result.component.ts:1	METHOD	:program
 callsites-typeref={"name":"Subscription","line":56,"column":39}	search-result/search-result.component.ts:1	METHOD	:program
 callsites-typeref={"name":"UntypedFormControl","line":56,"column":21}	login/login.component.ts:1	METHOD	:program
+framework-input=	?:5	MEMBER	@Input() label: string = '';
 framework-input=	extra/parent.component.ts:9	CALL	this.route.snapshot.queryParams
 framework-input=	extra/parent.component.ts:9	CALL	this.route.snapshot.queryParams["q"]
 framework-input=	login/login.component.ts:100	CALL	this.route.snapshot.queryParamMap
@@ -280,60 +281,60 @@ framework-output=	login/login.component.ts:144	CALL	this.router.navigateByUrl(re
 framework-output=	search-result/search-result.component.ts:110	CALL	this.sanitizer.bypassSecurityTrustHtml(tableData[i].description)
 framework-output=	search-result/search-result.component.ts:143	CALL	this.sanitizer.bypassSecurityTrustHtml(queryParam)
 framework-output=	track-result/track-result.component.ts:48	CALL	this.sanitizer.bypassSecurityTrustHtml(`<code>${results.data[0].orderId}</code>`)
+http-client=	Services/product.service.ts:21	CALL	this.http.get(`${this.hostServer}/rest/products/search?q=${criteria}`)
+http-client=	Services/product.service.ts:25	CALL	this.http.get(this.host + '/', { params })
+http-client=	Services/product.service.ts:29	CALL	this.http.get(`${this.host}/${id}?d=${encodeURIComponent(new Date().toDateString())}`)
 http-client=	Services/product.service.ts:29	IDENTIFIER	id
+http-client=	Services/product.service.ts:34	CALL	this.http.put(`${this.host}/${id}`, params)
 http-client=	Services/product.service.ts:34	IDENTIFIER	id
+http-client=	Services/user.service.ts:29	CALL	this.http.get(this.hostServer + '/rest/user/authentication-details/', { params })
+http-client=	Services/user.service.ts:34	CALL	this.http.get(`${this.host}/${id}`)
 http-client=	Services/user.service.ts:34	IDENTIFIER	id
+http-client=	Services/user.service.ts:38	CALL	this.http.post(this.host + '/', params)
+http-client=	Services/user.service.ts:46	CALL	this.http.post(this.hostServer + '/rest/user/login', params)
+http-client=	Services/user.service.ts:54	CALL	this.http.get(this.hostServer + '/rest/user/change-password?current=' + passwords.current + '&new=' +     passwords.new + '&repeat=' + passwords.repeat)
+http-client=	Services/user.service.ts:59	CALL	this.http.post(this.hostServer + '/rest/user/reset-password', params)
+http-client=	Services/user.service.ts:64	CALL	this.http.get(this.hostServer + '/rest/user/whoami' + queryParam)
 http-client=	Services/user.service.ts:64	IDENTIFIER	queryParam
+http-client=	Services/user.service.ts:68	CALL	this.http.get('https://www.googleapis.com/oauth2/v1/userinfo?alt=json&access_token=' + accessToken)
+http-client=	Services/user.service.ts:72	CALL	this.http.get(this.hostServer + '/rest/saveLoginIp')
+http-client=	Services/user.service.ts:76	CALL	this.http.get(this.hostServer + '/rest/deluxe-membership')
+http-client=	Services/user.service.ts:80	CALL	this.http.post(this.hostServer + '/rest/deluxe-membership', { paymentMode, paymentId })
 library-call=	Services/product.service.ts:15	CALL	inject(HttpClient)
 library-call=	Services/product.service.ts:21	CALL	catchError((err) => { throw err })
 library-call=	Services/product.service.ts:21	CALL	map((response: any) => response.data)
-library-call=	Services/product.service.ts:21	CALL	this.http.get(`${this.hostServer}/rest/products/search?q=${criteria}`)
 library-call=	Services/product.service.ts:25	CALL	catchError((err) => { throw err })
 library-call=	Services/product.service.ts:25	CALL	map((response: any) => response.data)
-library-call=	Services/product.service.ts:25	CALL	this.http.get(this.host + '/', { params })
 library-call=	Services/product.service.ts:29	CALL	map((response: any) =>       response.data)
-library-call=	Services/product.service.ts:29	CALL	this.http.get(`${this.host}/${id}?d=${encodeURIComponent(new Date().toDateString())}`)
 library-call=	Services/product.service.ts:30	CALL	catchError((err) => { throw err })
 library-call=	Services/product.service.ts:34	CALL	catchError((err) => { throw err })
 library-call=	Services/product.service.ts:34	CALL	map((response: any) => response.data)
-library-call=	Services/product.service.ts:34	CALL	this.http.put(`${this.host}/${id}`, params)
 library-call=	Services/request.interceptor.ts:14	CALL	req.clone({         setHeaders: {           Authorization: `Bearer ${localStorage.getItem('token')}`         }       })
 library-call=	Services/request.interceptor.ts:21	CALL	req.clone({         setHeaders: {           'X-User-Email': String(localStorage.getItem('email'))         }       })
 library-call=	Services/request.interceptor.ts:27	CALL	next.handle(req)
 library-call=	Services/user.service.ts:22	CALL	inject(HttpClient)
 library-call=	Services/user.service.ts:29	CALL	map((response: any) =>       response.data)
-library-call=	Services/user.service.ts:29	CALL	this.http.get(this.hostServer + '/rest/user/authentication-details/', { params })
 library-call=	Services/user.service.ts:30	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:34	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:34	CALL	map((response: any) => response.data)
-library-call=	Services/user.service.ts:34	CALL	this.http.get(`${this.host}/${id}`)
-library-call=	Services/user.service.ts:38	CALL	this.http.post(this.host + '/', params)
 library-call=	Services/user.service.ts:39	CALL	map((response: any) => response.data)
 library-call=	Services/user.service.ts:40	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:45	CALL	this.isLoggedIn.next(true)
 library-call=	Services/user.service.ts:46	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:46	CALL	map((response: any) => response.authentication)
-library-call=	Services/user.service.ts:46	CALL	this.http.post(this.hostServer + '/rest/user/login', params)
 library-call=	Services/user.service.ts:50	CALL	this.isLoggedIn.asObservable()
-library-call=	Services/user.service.ts:54	CALL	this.http.get(this.hostServer + '/rest/user/change-password?current=' + passwords.current + '&new=' +     passwords.new + '&repeat=' + passwords.repeat)
 library-call=	Services/user.service.ts:55	CALL	catchError((err) => { throw err.error })
 library-call=	Services/user.service.ts:55	CALL	map((response: any) => response.user)
 library-call=	Services/user.service.ts:59	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:59	CALL	map((response: any) => response.user)
-library-call=	Services/user.service.ts:59	CALL	this.http.post(this.hostServer + '/rest/user/reset-password', params)
 library-call=	Services/user.service.ts:64	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:64	CALL	map((response: any) => response.user)
-library-call=	Services/user.service.ts:64	CALL	this.http.get(this.hostServer + '/rest/user/whoami' + queryParam)
-library-call=	Services/user.service.ts:68	CALL	this.http.get('https://www.googleapis.com/oauth2/v1/userinfo?alt=json&access_token=' + accessToken)
 library-call=	Services/user.service.ts:72	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:72	CALL	map((response: any) => response)
-library-call=	Services/user.service.ts:72	CALL	this.http.get(this.hostServer + '/rest/saveLoginIp')
 library-call=	Services/user.service.ts:76	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:76	CALL	map((response: any) => response.data)
-library-call=	Services/user.service.ts:76	CALL	this.http.get(this.hostServer + '/rest/deluxe-membership')
 library-call=	Services/user.service.ts:80	CALL	catchError((err) => { throw err })
 library-call=	Services/user.service.ts:80	CALL	map((response: any) => response.data)
-library-call=	Services/user.service.ts:80	CALL	this.http.post(this.hostServer + '/rest/deluxe-membership', { paymentMode, paymentId })
 library-call=	login/login.component.ts:104	CALL	this.cookieService.put('token', authentication.token, { expires })
 library-call=	login/login.component.ts:109	CALL	catchError((err) => {               console.log(err)               return of(void 0)             })
 library-call=	login/login.component.ts:111	CALL	of(void 0)
@@ -476,6 +477,7 @@ via:Services/user.service.ts#64=	Services/user.service.ts:64	METHOD_PARAMETER_IN
 via:Services/user.service.ts#72=	Services/user.service.ts:72	METHOD_PARAMETER_IN	response: any
 via:Services/user.service.ts#76=	Services/user.service.ts:76	METHOD_PARAMETER_IN	response: any
 via:Services/user.service.ts#80=	Services/user.service.ts:80	METHOD_PARAMETER_IN	response: any
+via:extra/parent.component.ts#9=	?:5	MEMBER	@Input() label: string = '';
 via:login/login.component.ts#100=	login/login.component.ts:115	IDENTIFIER	redirectUrl
 via:login/login.component.ts#100=	login/login.component.ts:144	IDENTIFIER	redirectUrl
 via:login/login.component.ts#115=	login/login.component.ts:144	IDENTIFIER	redirectUrl

@@ -127,7 +127,7 @@ object DataLinkBridge:
     path: List[String]
   ): Option[(MemberTaintBridge.Found, Expression)] =
       values.iterator.flatMap(valueAt(_, path))
-          .flatMap(v => MemberTaintBridge.sourceOf(ctx, v).map(_ -> v))
+          .flatMap(v => MemberTaintBridge.sourceOfNode(ctx, v).map(_ -> v))
           .nextOption()
 
   /** Where a consumer's member path leads: to what some values - a producer's returns, the props an
@@ -228,7 +228,7 @@ object DataLinkBridge:
             val ps = params(fn)
             bind.argument.filter(_.argumentIndex >= 2).l.foreach { value =>
                 ps.lift(value.argumentIndex - 2).foreach { p =>
-                    MemberTaintBridge.sourceOf(ctx, value).foreach(found =>
+                    MemberTaintBridge.sourceOfNode(ctx, value).foreach(found =>
                         ctx.tagger.tagVia(Iterator(p), found.tag, found.places(value)*)
                     )
                 }

@@ -347,7 +347,7 @@ object SvelteRecognizer extends JsFrameworkRecognizer:
         case _ => if candidates.size == 1 then candidates else Nil
       if action.nonEmpty then
         attr.ast.isCall.filterNot(_.astParent.isInstanceOf[Call]).l.iterator
-            .flatMap(v => MemberTaintBridge.sourceOf(ctx, v).map(_ -> v)).nextOption()
+            .flatMap(v => MemberTaintBridge.sourceOfNode(ctx, v).map(_ -> v)).nextOption()
             .foreach { (found, value) =>
                 ctx.tagger.tagVia(
                   action.flatMap(m => params(m).lift(1)),

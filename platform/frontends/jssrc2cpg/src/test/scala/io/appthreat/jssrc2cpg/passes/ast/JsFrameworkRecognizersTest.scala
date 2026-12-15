@@ -90,6 +90,145 @@ class JsFrameworkRecognizersTest extends DataFlowCodeToCpgSuite:
           flows(cpg, "framework-output", "service-ingress") should be > 0
       }
 
+      // A callback after a map is a source only when the map returns something built from its
+      // input; a constant breaks the chain for everything downstream (AppThreat/chen#370).
+      "not source the callback after a map that returns a constant" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |import { map, of, switchMap, tap } from 'rxjs';
+          |@Component({ selector: 'app-mc', template: '' })
+          |export class MapConstantComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  trusted = '';
+          |  ngOnInit(): void {
+          |    this.route.queryParamMap.pipe(
+          |      map(() => '<p>route changed</p>'),
+          |      tap((banner) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(banner); })
+          |    ).subscribe();
+          |    this.route.queryParamMap.pipe(
+          |      map((params) => params.get('q') ?? ''),
+          |      tap((kept) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(kept); })
+          |    ).subscribe();
+          |    this.route.queryParamMap.pipe(
+          |      switchMap(() => of('<p>switched</p>')),
+          |      tap((switched) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(switched); })
+          |    ).subscribe();
+          |  }
+          |}
+          """.stripMargin,
+            "map-constant.component.ts"
+          ))
+          val params = cpg.tag.name("framework-input").parameter.name.l
+          params should not contain "banner"
+          params should not contain "switched"
+          params.sorted shouldBe List("kept", "params")
+      }
+
+      "not carry a service response through a map that returns a constant" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { SaverService } from './saver.service';
+          |@Component({ selector: 'app-c', template: '' })
+          |export class CComponent {
+          |  private readonly saver = inject(SaverService);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  trusted = '';
+          |  go(): void {
+          |    this.saver.save().subscribe((result) => {
+          |      this.trusted = this.sanitizer.bypassSecurityTrustHtml(String(result));
+          |    });
+          |    this.saver.savePlain().subscribe((plain) => {
+          |      this.trusted = this.sanitizer.bypassSecurityTrustHtml(String(plain));
+          |    });
+          |  }
+          |}
+          """.stripMargin,
+            "c.component.ts"
+          ).moreCode(
+            """
+          |import { HttpClient } from '@angular/common/http';
+          |import { Injectable, inject } from '@angular/core';
+          |import { map } from 'rxjs';
+          |@Injectable({ providedIn: 'root' })
+          |export class SaverService {
+          |  private readonly http = inject(HttpClient);
+          |  save() { return this.http.post('/api/notes', {}).pipe(map(() => undefined)); }
+          |  savePlain() { return this.http.post('/api/notes', {}); }
+          |}
+          """.stripMargin,
+            "saver.service.ts"
+          ))
+          val params = cpg.tag.name("service-ingress").parameter.name.l
+          params should not contain "result"
+          params.sorted shouldBe List("plain")
+      }
+
+      "not source a DOM sink from a fetch piped through a constant map" in {
+          val cpg = tagged(code(
+            """
+          |import { map, from, tap } from 'rxjs';
+          |const page = fetch('/api/pages/first');
+          |from(page).pipe(map(() => '<p>loaded</p>'), tap((banner) => { document.body.innerHTML = banner; })).subscribe();
+          |from(page).pipe(map((p) => p.url), tap((kept) => { document.body.innerHTML = kept; })).subscribe();
+          """.stripMargin,
+            "plain.ts"
+          ))
+          // the derived tap still closes a flow; the constant one must not source `banner`
+          cpg.tag.name("service-ingress").parameter.name.l should not contain "banner"
+          flows(cpg, "xss", "service-ingress") should be > 0
+          val sources    = cpg.tag.name("service-ingress").parameter.l
+          val bannerSink = cpg.call.code(".*innerHTML = banner.*").l
+          bannerSink.iterator.reachableByFlows(sources.iterator).size shouldBe 0
+          val keptSink = cpg.call.code(".*innerHTML = kept.*").l
+          keptSink.iterator.reachableByFlows(sources.iterator).size should be > 0
+      }
+
+      // Derivation through two locals, a zero-parameter callback closing over the route read,
+      // and switchMapTo, which discards its input, breaking the chain.
+      "follow derivations through two locals and captured reads; switchMapTo breaks the chain" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |import { map, of, switchMapTo, tap } from 'rxjs';
+          |@Component({ selector: 'app-dv', template: '' })
+          |export class DerivedComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  trusted = '';
+          |  ngOnInit(): void {
+          |    this.route.queryParamMap.pipe(
+          |      map((x) => { const a = x; const b = a.get('q') ?? ''; return b; }),
+          |      tap((twoLocal) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(twoLocal); })
+          |    ).subscribe();
+          |    const captured = this.route.snapshot.queryParamMap.get('q') ?? '';
+          |    this.route.queryParamMap.pipe(
+          |      map(() => captured),
+          |      tap((closedOver) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(closedOver); })
+          |    ).subscribe();
+          |    this.route.queryParamMap.pipe(
+          |      map((x) => x.get('q') ?? ''),
+          |      switchMapTo(of('<p>fixed</p>')),
+          |      tap((switchedAway) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(switchedAway); })
+          |    ).subscribe();
+          |  }
+          |}
+          """.stripMargin,
+            "derived.component.ts"
+          ))
+          val params = cpg.tag.name("framework-input").parameter.name.l
+          params should contain("twoLocal")
+          params should contain("closedOver")
+          params should not contain "switchedAway"
+      }
+
       "carry service responses combined by forkJoin to the subscriber" in {
           val cpg = tagged(code(
             """
@@ -1072,6 +1211,88 @@ class JsFrameworkRecognizersTest extends DataFlowCodeToCpgSuite:
           cpg.tag.name("framework-output").call
               .filter(_.file.name.headOption.contains("pages/api/echo.ts"))
               .code.l shouldBe List("res.status(200).json({ q: req.query.q })")
+      }
+  }
+
+  "rxjs and Promise chains that switch to another producer" should {
+
+      "make the request a switchMap callback returns the origin of what follows" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { HttpClient } from '@angular/common/http';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |import { switchMap, tap } from 'rxjs';
+          |@Component({ selector: 'app-sw', template: '' })
+          |export class SwComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly http = inject(HttpClient);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  trusted: any = '';
+          |  ngOnInit(): void {
+          |    this.route.paramMap.pipe(switchMap(() => this.http.get<string>('/api/x')), tap((resp) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(resp); })).subscribe();
+          |    this.route.paramMap.pipe(switchMap(() => this.http.get<string>('/api/y'))).subscribe((resp2) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(resp2); });
+          |    this.route.paramMap.pipe(switchMap((p) => this.http.get<string>('/api/z/' + p.get('id')))).subscribe((resp3) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(resp3); });
+          |  }
+          |}
+          """.stripMargin,
+            "sw.component.ts"
+          ))
+          cpg.tag.name("service-ingress").parameter.name.l.sorted shouldBe List(
+            "resp",
+            "resp2",
+            "resp3"
+          )
+          // a callback that ignores the route's value ends its chain: what follows is the
+          // response alone; one that builds the request from it keeps the route as a source
+          cpg.tag.name("framework-input").parameter.name.l should contain noneOf ("resp", "resp2")
+          cpg.tag.name("framework-input").parameter.name.l should contain("resp3")
+      }
+
+      "make the request a then callback returns the origin of the next links" in {
+          val cpg = tagged(code(
+            """
+          |fetch('/api/a').then(() => fetch('/api/b')).then((r) => r.text()).then((body) => { document.body.innerHTML = body; });
+          |fetch('/api/c').then(() => 'fixed').then((constant) => { document.body.innerHTML = constant; });
+          """.stripMargin,
+            "then.ts"
+          ))
+          cpg.tag.name("service-ingress").parameter.name.l.sorted shouldBe List("body", "r")
+      }
+
+      "treat a map to a captured constant, a constant field or mapTo as a constant" in {
+          val cpg = tagged(code(
+            """
+          |import { Component, OnInit, inject } from '@angular/core';
+          |import { DomSanitizer } from '@angular/platform-browser';
+          |import { ActivatedRoute } from '@angular/router';
+          |import { map, mapTo, tap } from 'rxjs';
+          |@Component({ selector: 'app-mc', template: '' })
+          |export class MapConstComponent implements OnInit {
+          |  private readonly route = inject(ActivatedRoute);
+          |  private readonly sanitizer = inject(DomSanitizer);
+          |  trusted: any = '';
+          |  private readonly banner = '<p>fixed</p>';
+          |  private copied = '';
+          |  ngOnInit(): void {
+          |    const fixed = '<p>fixed</p>';
+          |    const read = this.route.snapshot.queryParamMap.get('b');
+          |    this.copied = this.route.snapshot.queryParamMap.get('c') ?? '';
+          |    this.route.queryParamMap.pipe(map(() => fixed), tap((viaLocal) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(viaLocal); })).subscribe();
+          |    this.route.queryParamMap.pipe(map(() => this.banner), tap((viaField) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(viaField); })).subscribe();
+          |    this.route.queryParamMap.pipe(mapTo('<p>x</p>'), tap((viaMapTo) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(viaMapTo); })).subscribe();
+          |    this.route.queryParamMap.pipe(map(() => read), tap((viaRead) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(viaRead); })).subscribe();
+          |    this.route.queryParamMap.pipe(map(() => this.copied), tap((viaCopied) => { this.trusted = this.sanitizer.bypassSecurityTrustHtml(viaCopied); })).subscribe();
+          |  }
+          |}
+          """.stripMargin,
+            "mc.component.ts"
+          ))
+          val sourced = cpg.tag.name("framework-input").parameter.name.l
+          sourced should contain noneOf ("viaLocal", "viaField", "viaMapTo")
+          // a captured read and a field assigned URL data still carry it
+          (sourced should contain).allOf("viaRead", "viaCopied")
       }
   }
 end JsFrameworkRecognizersTest

@@ -77,7 +77,7 @@ object AlpineRecognizer extends JsFrameworkRecognizer:
       val inner = JsIndexes.methodsUnder(ctx.cpg.graph, component.callback.fullName + ":")
       // this.q inside the component's getters and methods
       component.properties.foreach { (key, value) =>
-          MemberTaintBridge.sourceOf(ctx, value).foreach { found =>
+          MemberTaintBridge.sourceOfNode(ctx, value).foreach { found =>
             val reads = inner.iterator.flatMap(_.ast.isCall.nameExact(Operators.fieldAccess))
                 .filter(fa =>
                     fieldName(fa).contains(key) && fieldBase(fa).exists(_.code == "this") &&
@@ -92,11 +92,11 @@ object AlpineRecognizer extends JsFrameworkRecognizer:
       )
       templateReads.groupBy(fa => fieldName(fa).getOrElse("")).foreach { (key, reads) =>
         val found = component.properties.get(key).flatMap(v =>
-            MemberTaintBridge.sourceOf(ctx, v).map(_ -> (v: StoredNode))
+            MemberTaintBridge.sourceOfNode(ctx, v).map(_ -> (v: StoredNode))
         ).orElse(
           component.methods.get(key).flatMap(m =>
               m.ast.isReturn.astChildren.collect { case e: Expression => e }.l.iterator
-                  .flatMap(e => MemberTaintBridge.sourceOf(ctx, e).map(_ -> (e: StoredNode)))
+                  .flatMap(e => MemberTaintBridge.sourceOfNode(ctx, e).map(_ -> (e: StoredNode)))
                   .nextOption()
           )
         )

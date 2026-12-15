@@ -236,7 +236,7 @@ object EmberRecognizer extends JsFrameworkRecognizer:
                 items <- receiverOf(each)
                 fn <- each.argument.filter(_.argumentIndex == 1).headOption.flatMap(callbackMethod)
                 item  <- fn.parameter.find(_.index == 1)
-                found <- MemberTaintBridge.sourceOf(ctx, items)
+                found <- MemberTaintBridge.sourceOfNode(ctx, items)
               do ctx.tagger.tagVia(Iterator(item), found.tag, found.places(items)*)
           }
 
@@ -305,7 +305,7 @@ object EmberRecognizer extends JsFrameworkRecognizer:
       modifiers.foreach { (call, fn) =>
           call.argument.filter(a => a.argumentIndex == 2 || a.argumentIndex == 3).l.foreach { arg =>
               fn.parameter.indexFrom(1).find(_.index == arg.argumentIndex).foreach { p =>
-                  MemberTaintBridge.sourceOf(ctx, arg).foreach(found =>
+                  MemberTaintBridge.sourceOfNode(ctx, arg).foreach(found =>
                       ctx.tagger.tagVia(Iterator(p), found.tag, found.places(arg)*)
                   )
               }

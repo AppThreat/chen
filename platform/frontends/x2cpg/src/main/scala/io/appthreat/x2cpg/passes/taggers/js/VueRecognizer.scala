@@ -418,7 +418,7 @@ object VueRecognizer extends JsFrameworkRecognizer:
       if attr.code.startsWith("v-") then
         byName.get(name).foreach { hooks =>
             attr.ast.isCall.filterNot(_.astParent.isInstanceOf[Call]).l.iterator
-                .flatMap(v => MemberTaintBridge.sourceOf(ctx, v).map(_ -> v)).nextOption()
+                .flatMap(v => MemberTaintBridge.sourceOfNode(ctx, v).map(_ -> v)).nextOption()
                 .foreach { (found, value) =>
                     ctx.tagger.tagVia(
                       hooks.flatMap(m => params(m).lift(1)),
@@ -474,11 +474,11 @@ object VueRecognizer extends JsFrameworkRecognizer:
               )
           computed.foreach { (key, m) =>
               m.ast.isReturn.astChildren.collect { case e: Expression => e }.l.iterator
-                  .flatMap(e => MemberTaintBridge.sourceOf(ctx, e).map(_ -> e)).nextOption()
+                  .flatMap(e => MemberTaintBridge.sourceOfNode(ctx, e).map(_ -> e)).nextOption()
                   .foreach((found, e) => ctx.tagger.tagVia(reads(key), found.tag, found.places(e)*))
           }
           data.foreach { (key, v) =>
-              MemberTaintBridge.sourceOf(ctx, v).foreach(found =>
+              MemberTaintBridge.sourceOfNode(ctx, v).foreach(found =>
                   ctx.tagger.tagVia(reads(key), found.tag, found.places(v)*)
               )
           }
