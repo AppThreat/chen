@@ -1,0 +1,168 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AngularRecognizer.scala
+  h_0926447d100ad2 103,105,120,129-131,171-174,176,221,225-227,243-248,266,268-269,271-273,276-277,315-320,324-327,331,334-348,450-451,455,503-509,512,539-540,766-768,774-788
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DependencyBoundary.scala
+  h_0926447d100ad2 97,100,103-104,118-120
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsRecognizers.scala
+  h_0926447d100ad2 5,36-39
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsSupport.scala
+  h_0926447d100ad2 453-455,1039-1040,1042-1047,1313,1330-1331,1334-1335,1358,1359-1360,1361-1362,1375,1380-1382,1385-1387,1388,1389,1398,1399-1401,1420-1421,1423-1426,1427-1434,1437-1438,1445,1468,1470-1475,1481-1483,1490-1491,1552-1555,1562,1565-1567,1578
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/MemberTaintBridge.scala
+  h_0926447d100ad2 44,51-52,77-78,81-87,103-104,191,213-220,223,225,226,251,307,417-418,440,493,513,516,597,599-609
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/PackageAttribution.scala
+  h_0926447d100ad2 153,154-157,162-168
+platform/frontends/jssrc2cpg/src/test/resources/js-tagger-snapshots/angular.golden
+  h_0926447d100ad2 261,284-286,288,290-291,293-297,299-302,480
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/AngularTagsTest.scala
+  h_0926447d100ad2 409,411-473,479-480,485-488,490-529,531-549,555-622,627-700,701,705-741,902
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/DependencyBoundaryTest.scala
+  h_0926447d100ad2 252,255-273,277-278
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsFrameworkRecognizersTest.scala
+  h_0926447d100ad2 95-184,186-191,194-231
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsTaintBridgesTest.scala
+  h_0926447d100ad2 104,106-127,130-233,237-338,341-348,349-366
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/PackageAttributionTest.scala
+  h_0926447d100ad2 197,200-243,246-258,259,262-287
+build.sbt
+  h_0926447d100ad2 3
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/querying/RouteCompositionTests.scala
+  h_0926447d100ad2 24-35,160,164-185,189-190,193-195,196-199,301-324,326-327
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/ChennaiTagsPass.scala
+  h_0926447d100ad2 20-21,536-537,540,542,545,556,570,573,682,705,707-709,727-728,730,733,740,744-745,746-752,753-756,757-758
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  h_0926447d100ad2 359
+docs/lessons/lesson-5-pysrc2cpg.md
+  s_3a1c600159f7de::t_ac061b60b8126c 53,55,57,64-66,68-71
+docs/lessons/lesson-12-traversals.md
+  s_3a1c600159f7de::t_ac061b60b8126c 133
+docs/lessons/lesson-19-export-and-algorithms.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 52
+  s_3a1c600159f7de::t_ac061b60b8126c 142
+.prettierignore
+  s_3a1c600159f7de::t_c2e59f67e29883 1-2
+docs/lessons/lesson-2-javasrc2cpg.md
+  s_3a1c600159f7de::t_ac061b60b8126c 166-167,170,172,174,182-183
+  s_3a1c600159f7de::t_1c58bd7dd11a36 103-108
+  s_3a1c600159f7de::t_182fd9a911ce00 128-129,133-137
+  s_3a1c600159f7de::t_0cc475d5ffaf10 138
+docs/lessons/lesson-8-stitch.md
+  s_3a1c600159f7de::t_ac061b60b8126c 30-31,37-39,48-49,99
+docs/FLOW_ENGINE_COMPARISON.md
+  s_3a1c600159f7de::t_9c9591cda8af3e 108-114
+  s_3a1c600159f7de::t_f56a33877184bb 203-205
+  s_3a1c600159f7de::t_5fbe91d778f70c 230-237
+docs/_sidebar.md
+  s_3a1c600159f7de::t_a0512d6bae1c13 33
+docs/lessons/lesson-15-flow-summaries.md
+  s_3a1c600159f7de::t_ac061b60b8126c 5-6,19,74,78,144,172,206,221,257
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/accesspath/AccessPathAlgebra.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 1,29-30,38,44,46,48-50,59,75
+docs/v4/api.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 27-32,150-160,348-356,648-662
+  s_3a1c600159f7de::t_9bb061dbe85b44 15
+  s_3a1c600159f7de::t_b6bc24ae064597 44
+docs/lessons/lesson-1-c2cpg.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 107-129,185-187,189-192,378-387
+  s_3a1c600159f7de::t_ac061b60b8126c 71,77-78,82-83,86,88,90,92,94,96,433
+docs/README.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 61-70
+  s_3a1c600159f7de::t_9bb061dbe85b44 87-88
+docs/v4/README.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 36-41
+  s_3a1c600159f7de::t_9bb061dbe85b44 31
+docs/lessons/lesson-13-dataflow-engine.md
+  s_3a1c600159f7de::t_32065664fb96b1 157-161,166-167,169-171,176
+  s_3a1c600159f7de::t_4e09d88455b525 112-116,121-123,127-130,135,144-150
+  s_3a1c600159f7de::t_1683b1f0006c56 210-212
+  s_3a1c600159f7de::t_e94c3bf9fc00ae 259
+  s_3a1c600159f7de::t_a6464fafd136d4 42,47-48
+  s_3a1c600159f7de::t_ac061b60b8126c 24
+  s_3a1c600159f7de::t_6f32a5cec332e2 40,45
+  s_3a1c600159f7de::t_c69d2836547a27 5
+  s_3a1c600159f7de::t_d944f385b2f552 77-79,81-97
+  s_3a1c600159f7de::t_883045cadc6529 251
+docs/lessons/lesson-4-jssrc2cpg.md
+  s_3a1c600159f7de::t_0b3bba6809aaf4 432
+  s_3a1c600159f7de::t_ac061b60b8126c 56-62,71-74,76,164,215-216,225,236-237,248-249,399
+  s_3a1c600159f7de::t_9a919589a6bbf2 297-319
+  s_3a1c600159f7de::t_ed367cad0dd0b2 15,161-163,165-167,264-273,285
+  s_3a1c600159f7de::t_18a10f1ac95375 349-358
+  s_3a1c600159f7de::t_3d718992e28647 335-338
+  s_3a1c600159f7de::t_6f32a5cec332e2 431
+docs/lessons/lesson-16-atom-cli-commands.md
+  s_3a1c600159f7de::t_ac061b60b8126c 115,231,234,237
+  s_3a1c600159f7de::t_75e16b67f7ce13 1,11,19-20,26-29
+  s_3a1c600159f7de::t_97970ca37ccd22 138-139,153,163-174,176-195,203-206
+  s_3a1c600159f7de::t_ed367cad0dd0b2 37-64,113,135,157-162,196-202
+docs/lessons/lesson-18-storage-format.md
+  s_3a1c600159f7de::t_ac061b60b8126c 19,35-36,76-78,82,127
+docs/DSL_IN_DEPTH.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 313-319
+README.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 63-72
+docs/lessons/lesson-14-reachability-and-semantics.md
+  s_3a1c600159f7de::t_77b5856f1239b8 62,72-74,79-83
+  s_3a1c600159f7de::t_ac061b60b8126c 32,138,199
+  s_3a1c600159f7de::t_18b4d52a69f5a8 164,168
+  s_3a1c600159f7de::t_042779afc5bc30 84
+docs/lessons/lesson-9-ast-caching.md
+  s_3a1c600159f7de::t_ac061b60b8126c 34-35,54,60-63,121
+  s_3a1c600159f7de::t_fda8b066b37e9c 17
+  s_3a1c600159f7de::t_6f32a5cec332e2 18
+docs/lessons/lesson-6-php-ruby.md
+  s_3a1c600159f7de::t_ac061b60b8126c 13,15,56-62,91,104-106,109,112,114,116
+docs/lessons/lesson-7-x2cpg.md
+  s_3a1c600159f7de::t_ac061b60b8126c 32-34,52,57-58,98-100,126-130
+docs/lessons/lesson-20-security-tagger-vocabulary.md
+  s_3a1c600159f7de::t_70c93485da5f71 1-20,37-100,103-116
+  s_3a1c600159f7de::t_ed367cad0dd0b2 21-36
+  s_3a1c600159f7de::t_6d95389c0dec1d 101-102
+docs/TRAVERSAL.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 8-47
+  s_3a1c600159f7de::t_57fd2476f4cc59 3-7,48-51,127-130
+  s_3a1c600159f7de::t_17691b3c1d2a90 131
+docs/lessons/lesson-11-custom-taggers.md
+  s_3a1c600159f7de::t_375fec4058ba78 120
+  s_3a1c600159f7de::t_e6a34997d58274 88
+  s_3a1c600159f7de::t_ac061b60b8126c 24-26
+  s_3a1c600159f7de::t_500ade91cd372d 10,15,19-22,27
+platform/frontends/c2cpg/tools/README.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 6-9
+docs/v4/overflowdb2.md
+  s_3a1c600159f7de::t_9bb061dbe85b44 6-7
+  s_3a1c600159f7de::t_ed367cad0dd0b2 79-80,82-85
+platform/frontends/edg2atom/README.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 38
+docs/lessons/lesson-10-astgen.md
+  s_3a1c600159f7de::t_ac061b60b8126c 15,21,35-37,135,149
+  s_3a1c600159f7de::t_ed367cad0dd0b2 27
+docs/lessons/lesson-17-slicing.md
+  s_3a1c600159f7de::t_ac061b60b8126c 5-6,11,141
+docs/lessons/lesson-3-jimple2cpg.md
+  s_3a1c600159f7de::t_d949ea4de5893c 6
+  s_3a1c600159f7de::t_ac061b60b8126c 72,76-77,81,83,85,188,191
+docs/v4/frontends.md
+  s_3a1c600159f7de::t_ed367cad0dd0b2 18-30,107-122,244-252,459-467
+docs/v4/cpg2.md
+  s_3a1c600159f7de::t_9bb061dbe85b44 5-6,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "106805f635d5aaeb6f632af040121fa14caf0ba4",
+  "prompts": {},
+  "humans": {
+    "h_0926447d100ad2": {
+      "author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  },
+  "sessions": {
+    "s_3a1c600159f7de": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "sess_2c2d26db-ffd1-4269-bc69-db64106d3d2f",
+        "model": "GLM-5.3"
+      },
+      "human_author": "Prabhu Subramanian <prabhu@appthreat.com>"
+    }
+  }
+}
