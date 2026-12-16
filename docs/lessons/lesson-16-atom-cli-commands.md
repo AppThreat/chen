@@ -1,4 +1,4 @@
-# Lesson 16: The atom CLI — Generation, Slicing & Subcommands
+# Lesson 16: The atom CLI: Generation, Slicing & Subcommands
 
 ### Learning Objective
 
@@ -8,7 +8,7 @@ and the language-to-frontend routing logic inside `Atom.scala`.
 ### Pre-requisites
 
 - A working `atom` installation (JVM 23+, atom jar on PATH).
-- Familiarity with CPG concepts (lessons 1–8).
+- Familiarity with CPG concepts (lessons 1 to 8).
 
 ### Conceptual Background
 
@@ -16,13 +16,17 @@ and the language-to-frontend routing logic inside `Atom.scala`.
 
 1. **Generates** a `.atom` file from source code using a language-specific frontend.
 2. **Enhances** the CPG with overlay passes (`OssDataFlow`, tagger passes).
-3. **Slices** the CPG into a compact JSON representation (data-flow, usages, reachables).
+3. **Slices** the CPG into a compact JSON representation (data-flow, usages, reachables,
+   callsites, memory-safety).
 4. Alternatively **exports** or runs **graph algorithms** on the CPG.
 
 The CLI is parsed by `scopt` in `Atom.scala`. Every option is mapped onto a `BaseConfig`
 subclass (`AtomConfig`, `AtomDataFlowConfig`, `AtomUsagesConfig`, `AtomReachablesConfig`,
 `AtomExportConfig`, `AtomAlgorithmsConfig`). Subcommands (`data-flow`, `usages`, `reachables`,
-`export`, `algorithms`, `parsedeps`) switch the active config subclass.
+`callsites`, `memory-safety`, `export`, `algorithms`, `parsedeps`) switch the active config
+subclass. atom 4.0.x documents the complete option set on its own site
+([CLI usage](https://github.com/AppThreat/atom/blob/main/docs/docs/cli.md)); this lesson covers
+the shape of the surface and the subcommands chen embedders meet most often.
 
 ### Real Commands and Code Examples
 
@@ -30,26 +34,34 @@ subclass (`AtomConfig`, `AtomDataFlowConfig`, `AtomUsagesConfig`, `AtomReachable
 
 Source: `atom/src/main/scala/io/appthreat/atom/Atom.scala`
 
-| CLI flag                     | Default        | Description                                            |
-| ---------------------------- | -------------- | ------------------------------------------------------ |
-| `-o` / `--output`            | `app.atom`     | Output atom file path                                  |
-| `-s` / `--slice-outfile`     | `slices.json`  | Slice JSON output path                                 |
-| `-l` / `--language`          | _(required)_   | Source language identifier                             |
-| `--frontend-args`            | —              | Key=value pairs forwarded to the frontend              |
-| `--with-data-deps`           | `false`        | Generate `REACHING_DEF` edges                          |
-| `--remove-atom`              | `false`        | Delete the atom after slicing                          |
-| `-x` / `--export-atom`       | `false`        | Export to GraphML after build                          |
-| `--reuse-atom`               | `false`        | Skip rebuilding if atom already exists                 |
-| `--export-dir`               | `atom-exports` | Directory for graph exports                            |
-| `--export-format`            | `graphml`      | Export format for `-x` flag                            |
-| `--config`                   | —              | JSON config file for export/algorithms commands        |
-| `--validation-config`        | —              | JSON file declaring sanitizers/validators              |
-| `--file-filter`              | —              | Regex filter on source file names                      |
-| `--method-name-filter`       | —              | Regex filter on method names for slices                |
-| `--method-parameter-filter`  | —              | Regex filter on parameter types                        |
-| `--method-annotation-filter` | —              | Regex filter on method annotations                     |
-| `--max-num-def`              | `2000`         | Max definitions per method before bail-out             |
-| `--legacy-dataflow`          | `false`        | Disable Flux engine, fragment caching & flow summaries |
+| CLI flag                                              | Default         | Description                                                                                              |
+| ----------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------- |
+| `-o` / `--output`                                     | `app.atom`      | Output atom file path                                                                                    |
+| `-s` / `--slice-outfile`                              | `slices.json`   | Slice JSON output path                                                                                   |
+| `-l` / `--language`                                   | _(required)_    | Source language identifier                                                                               |
+| `--frontend-args`                                     | :               | Key=value pairs forwarded to the frontend                                                                |
+| `--with-data-deps`                                    | `false`         | Generate `REACHING_DEF` edges                                                                            |
+| `--remove-atom`                                       | `false`         | Delete the atom after slicing                                                                            |
+| `-x` / `--export-atom`                                | `false`         | Export to GraphML after build                                                                            |
+| `--reuse-atom`                                        | `false`         | Skip rebuilding if atom already exists                                                                   |
+| `--export-dir`                                        | `atom-exports`  | Directory for graph exports                                                                              |
+| `--export-format`                                     | `graphml`       | Export format for `-x` flag                                                                              |
+| `--config`                                            | :               | JSON config file for export/algorithms commands                                                          |
+| `--project-config`                                    | :               | `atom.json` read from the project root (opt-in)                                                          |
+| `--validation-config`                                 | :               | JSON file declaring sanitizers/validators                                                                |
+| `--file-filter`                                       | :               | Regex filter on source file names                                                                        |
+| `--method-name-filter`                                | :               | Regex filter on method names for slices                                                                  |
+| `--method-parameter-filter`                           | :               | Regex filter on parameter types                                                                          |
+| `--method-annotation-filter`                          | :               | Regex filter on method annotations                                                                       |
+| `--max-num-def`                                       | `2000`          | Max definitions per method before bail-out                                                               |
+| `--legacy-dataflow`                                   | `false`         | Use the classic data-flow engine and disable mini-graph fragment caching; the default is the Flux engine |
+| `--cache`                                             | `all`           | Cache mode: `all`, `none`, `no-ast`, `no-cpg`, `no-astgen`, `no-summary`                                 |
+| `--cache-dir`                                         | `<input>/.chen` | Directory for the on-disk AST cache (`--no-ast-cache` disables it)                                       |
+| `--exclude` / `--exclude-regex`                       | :               | Files or path patterns to skip during analysis                                                           |
+| `--external-paths`                                    | :               | Vendored directories: parsed, but marked external, their uses become callsites records                   |
+| `--bom-file` / `--bom-dir`                            | :               | CycloneDX BOM(s) giving reachables its package URLs and callsites its attribution                        |
+| `--perf-report` / `--parse-report`                    | :               | Opt-in per-stage timing (NDJSON) and per-file parse outcome reports                                      |
+| `--c-frontend` / `--edga-path` / `--compile-commands` | :               | C/C++ frontend selection and compilation-database parsing                                                |
 
 #### 2. Language identifiers and frontend routing
 
@@ -98,9 +110,9 @@ atom -l python --with-data-deps \
 | Option          | Default | Description                                |
 | --------------- | ------- | ------------------------------------------ |
 | `--slice-depth` | `7`     | Max DDG traversal depth from each sink     |
-| `--sink-filter` | —       | Regex applied to sink call `code` property |
+| `--sink-filter` | :       | Regex applied to sink call `code` property |
 
-The subcommand forces `withDataDependencies(true)` — data-deps are always computed.
+The subcommand forces `withDataDependencies(true)`: data-deps are always computed.
 
 #### 5. The `usages` subcommand
 
@@ -120,9 +132,11 @@ atom -l jssrc \
 | `--min-num-calls`     | `1`     | Minimum calls on the tracked object to include slice |
 | `--include-source`    | `false` | Embed raw method source code in the slice JSON       |
 | `--extract-endpoints` | `false` | Run `atom-tools convert` to produce an OpenAPI JSON  |
+| `--also-callsites`    | :       | Also write the callsites slice from the same process |
 
 When `--extract-endpoints` is set, atom shell-invokes `atom-tools convert` passing the usage slice
-as input. The tool must be on `PATH` (e.g. via `pip install atom-tools`).
+as input. The tool must be on `PATH` (e.g. via `pip install atom-tools`); atom resolves it from
+the absolute `PATH` entries outside the scanned project.
 
 #### 6. The `reachables` subcommand
 
@@ -136,20 +150,60 @@ atom -l javasrc --with-data-deps \
     --sink-tag "sql,file-io,code-execution" \
     --slice-depth 10 \
     --include-crypto \
+    --profile appsec \
     /path/to/project
 ```
 
-| Option             | Default            | Description                                        |
-| ------------------ | ------------------ | -------------------------------------------------- |
-| `--source-tag`     | `framework-input`  | Comma-separated source tags                        |
-| `--sink-tag`       | `framework-output` | Comma-separated sink tags                          |
-| `--slice-depth`    | `7`                | Max DDG depth during backward reachability         |
-| `--include-crypto` | `false`            | Include `crypto-generate`/`crypto-algorithm` flows |
+| Option             | Default            | Description                                                                                                    |
+| ------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `--source-tag`     | `framework-input`  | Comma-separated source tags (regex allowed)                                                                    |
+| `--sink-tag`       | `framework-output` | Comma-separated sink tags (regex allowed)                                                                      |
+| `--slice-depth`    | `7`                | Max DDG depth during backward reachability                                                                     |
+| `--include-crypto` | `false`            | Include `crypto-generate`/`crypto-algorithm` flows (Lesson 20)                                                 |
+| `--profile`        | `generic`          | Flow-filtering profile: `appsec` keeps web-facing sources only and treats validators and ORM reads as barriers |
 
-Default source tags include `framework-input`, `framework-route`, `cli-source`, `driver-source`,
-`event`, `pii`, `sensitive-data`, and `service-ingress`. Default sink tags include `sql`,
-`file-io`, `code-execution`, `reflection`, `serialization`, `http`, `network`, `cloud`,
-`tracker`, `adware`, `on-device-ai`, and more. The full lists are constants in `Atom.scala`.
+Default source tags include `framework-input`, `framework-route`, `framework`, `cli-source`,
+`driver-source`, `event`, `pii`, `sensitive-data`, `service-ingress`, `mcp-input` and
+`ai-model-artifact`. Default sink tags include `framework-output`, `library-call`, `sql`,
+`file-io`, `code-execution`, `shell-exec`, `reflection`, `serialization`, `http`, `http-client`,
+`ssrf`, `network`, `cloud`, `rpc`, `ldap`, `xxe`, `regex`, `cron`, `mail`, `template-injection`,
+`path-traversal`, `sandbox-render`, `on-device-ai`, `ai-prompt`, `ai-invoke`, `service-egress`,
+`tracker`, `adware`, `api` and `pkg.*`. The full lists are the `DEFAULT_SOURCE_TAGS` and
+`DEFAULT_SINK_TAGS` constants in `Atom.scala`.
+
+#### 6a. The `callsites` subcommand
+
+```bash
+# One record per use of an imported module, class, function or header
+atom -l js -o app.atom -s callsites.json callsites /path/to/project
+```
+
+The slice records `file`, `line`, `col`, `method`, `module`, `path`, `kind`, `via`,
+`resolvedMethod` and, when known, `purl` for every external use site. C and C++ records whose
+module is a header also carry `resolvedPath` and `isSystem`. Package URLs come from a CycloneDX
+BOM (`--bom-file`/`--bom-dir`), `java-classpath.json`, Composer's `installed.json`,
+`Gemfile.lock` or the local Gradle and Maven caches, depending on the language. `usages
+--also-callsites <file>` writes both slices from one process.
+
+#### 6b. The `memory-safety` subcommand
+
+```bash
+# Run chen's memory-safety overlay on a C/C++ project
+atom -l c -o app.atom -s findings.json \
+    memory-safety --min-confidence 0.5 --format sarif /path/to/c/project
+```
+
+| Option                     | Default | Description                                                                  |
+| -------------------------- | ------- | ---------------------------------------------------------------------------- |
+| `--min-confidence`         | all     | Report only findings of this confidence or higher: `low`, `medium` or `high` |
+| `--format`                 | `json`  | Output format: `json` or `sarif` (SARIF 2.1.0)                               |
+| `--include-system-headers` | `false` | Report findings inside system headers                                        |
+| `--memory-api-config`      | :       | JSON declaring in-house allocation and copy wrappers                         |
+| `--memory-api-profiles`    | :       | Library allocation styles: `auto`, `none` or a comma list of profile names   |
+
+Every finding carries a stable `fingerprint` (also in SARIF `partialFingerprints`), the
+`function` it occurs in and the `purl` of the allocation site's component. Findings outside the
+analysed directory are dropped.
 
 #### 7. The `export` subcommand
 
@@ -174,13 +228,13 @@ Note: `neo4jcsv` only supports `--scope whole` (it writes one CSV per label type
 #### 8. The `algorithms` subcommand
 
 ```bash
-# Strongly connected components — detect recursive call cycles
+# Strongly connected components: detect recursive call cycles
 atom algorithms --type scc --out scc.json app.atom
 
-# Topological sort — callee-before-caller processing order
+# Topological sort: callee-before-caller processing order
 atom algorithms --type toposort --out topo.json app.atom
 
-# PageRank centrality — most-called methods
+# PageRank centrality: most-called methods
 atom algorithms --type centrality --out rank.json app.atom
 
 # Immediate dominators for each method's CFG

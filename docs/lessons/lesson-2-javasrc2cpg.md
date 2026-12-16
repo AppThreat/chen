@@ -100,7 +100,12 @@ Java graphs get the same boundary vocabulary the other frontends have:
     parameter annotations), JAX-RS/Jakarta (import-gated `@GET`/`@Path`/`@QueryParam`/...),
     Micronaut, servlet overrides (recognised by the servlet parameter TYPES, which keeps a user
     `service()` method untagged), and router DSLs (`router.get("/x").handler(this::h)` - route
-    literals and handler resolution through METHOD_REF).
+    literals and handler resolution through METHOD_REF). Route composition follows class
+    inheritance: a handler inherited from a base class is tagged on the subclass bean that serves
+    it, so a base-class `@GetMapping` also tags the override on every controller that extends it.
+  - Quarkus: declarative reactive routes (`io.quarkus.vertx.web.Route`/`RouteBase`/`RouteFilter`
+    with `@Param`/`@Header`/`@Body` parameters), Mutiny gRPC, and Jakarta/Quarkus Data
+    repositories read as database boundaries.
   - gRPC: methods with a `StreamObserver` parameter are tagged `grpc-service`; the observer
     parameter is framework-output, `onNext`/`onError`/`onCompleted` calls are outputs.
   - Databases: JDBC/JPA/JdbcTemplate call names and `@Query`/`@Select`/... annotation values
@@ -120,9 +125,16 @@ Java graphs get the same boundary vocabulary the other frontends have:
 - **`dataflowengineoss/semantics/JavaFrameworkSemantics.scala`** is the flow-semantics home:
   OWASP Encoder/Spring/commons escapers clear taint (fully qualified, therefore language-safe in
   the global defaults), deserialisation carriers pass input taint into the returned object, and
-  the request readers (`getParameter`, `getHeader`, ...) map receiver to return. The request
+  the request readers (`getParameter`, `getHeader`, ...) map receiver to return. Jackson 3
+  `readValue` carriers and the Vert.x 5 body readers join the carrier set. The request
   readers are BARE names and are therefore language-gated through `DefaultSemantics
 .flowsForLanguage`, exactly like the PHP sanitizer list.
+
+Parsing is failure-tolerant at the file level: a fatal JavaParser error, a `StackOverflowError`
+or a `LinkageError` during parsing records that one file as unparsed instead of stopping the run,
+so atom's `--parse-report` names the gap and the rest of the project is still analysed. The
+`CODE` text of newer constructs (records, switch patterns, string templates) is pinned exactly,
+so slice records and filters match the source text.
 
 The fixtures that pin all of this live in `ModernJavaSyntaxTests`, `ModernJavaDataflowTests` and
 `JavaFrameworkTagsTest` under `javasrc2cpg/src/test/.../querying/`, and end-to-end (frontend,
@@ -151,15 +163,15 @@ The `JAVASRC_JDK_PATH` environment variable is an alternative way to specify `jd
 
 ## Pass Pipeline (`JavaSrc2Cpg.createCpg`)
 
-1. **MetaDataPass** — writes the `MetaData` node (language = `JAVASRC`).
-2. **AstCreationPass** — runs JavaParser over every `.java` file; builds `METHOD`, `TYPE_DECL`,
+1. **MetaDataPass**: writes the `MetaData` node (language = `JAVASRC`).
+2. **AstCreationPass**: runs JavaParser over every `.java` file; builds `METHOD`, `TYPE_DECL`,
    `CALL`, `LOCAL`, `LITERAL`, and control-flow nodes. Clears JavaParser's internal caches after
    completion to free heap.
-3. **ConfigFileCreationPass** — creates `CONFIG_FILE` nodes for `pom.xml`, `build.gradle`,
+3. **ConfigFileCreationPass**: creates `CONFIG_FILE` nodes for `pom.xml`, `build.gradle`,
    `application.properties`, YAML configs, etc.
-4. **TypeNodePass** — materialises `TYPE` nodes from the type registry collected during AST
+4. **TypeNodePass**: materialises `TYPE` nodes from the type registry collected during AST
    creation (`astCreationPass.global.usedTypes`).
-5. **TypeInferencePass** — resolves unresolved types using `SimpleCombinedTypeSolver`; fills in
+5. **TypeInferencePass**: resolves unresolved types using `SimpleCombinedTypeSolver`; fills in
    `TYPE_FULL_NAME` edges. Skipped when `skipTypeInfPass = true`.
 
 `createCpgWithOverlays` additionally runs: **Base**, **ControlFlow**, **TypeRelations**,
@@ -167,8 +179,8 @@ The `JAVASRC_JDK_PATH` environment variable is an alternative way to specify `jd
 
 When invoked via `atom`, two more passes run after the overlays:
 
-- **JavaTypeRecoveryPass** — cross-file type propagation.
-- **JavaTypeHintCallLinker** — resolves call edges where only a type hint is available.
+- **JavaTypeRecoveryPass**: cross-file type propagation.
+- **JavaTypeHintCallLinker**: resolves call edges where only a type hint is available.
 
 ## CLI Flags (`javasrc2cpg` standalone)
 

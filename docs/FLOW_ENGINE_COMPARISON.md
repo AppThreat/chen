@@ -105,9 +105,13 @@ churn and map rebuilds dominate, and the solve can drive the JVM into GC thrash 
 That pressure is the entire reason Flux exists.
 
 The pass driving this is `ReachingDefPass`, a `ForkJoinParallelCpgPass[Method]`. Per method it
-calls `ReachingDefProblem.create`, checks `shouldBailOut` (skip if the method exceeds
-`maxNumberOfDefinitions`, default 2000 in atom, 4000 in the library), solves, then hands
-`Solution.in` to `DdgGenerator.addReachingDefEdges`.
+checks two structural guards before building the problem: a method whose CFG has more than
+`maxNumberOfCfgNodes` nodes (default 50000) is skipped up front, because machine-generated code can
+have few definitions and still make the fixpoint pathologically slow; then `shouldBailOut` skips a
+method that exceeds `maxNumberOfDefinitions` (default 2000 in atom, 4000 in the library). Methods
+that pass both guards are solved, and `Solution.in` is handed to
+`DdgGenerator.addReachingDefEdges`, whose scratch structures come from a `DdgSharedCache` shared by
+all parts of the pass.
 
 ## 4. The Flux engine: `FluxSolver`
 
@@ -196,7 +200,9 @@ during `enhanceCpg`:
 ```scala
 new OssDataFlow(new OssDataFlowOptions(
   maxNumberOfDefinitions = x.maxNumDef,    // --max-num-def, default 2000
-  useFluxEngine          = x.useFluxEngine
+  extraFlows             = dependencySemantics(atom),  // flows derived from `flow-summary` tags
+  useFluxEngine          = x.useFluxEngine,
+  maxNumberOfCfgNodes    = 50000               // structural bail-out, no CLI flag
 )).run(new LayerCreatorContext(atom))
 ```
 
@@ -220,6 +226,14 @@ them to a virtual-thread-per-task executor, and expands backward over incoming `
 edges. `TaskSolver` performs the intra-procedural DFS; when it reaches a parameter or an unmodeled
 internal call it emits a _partial_ result that becomes a cross-procedure follow-up task, giving the
 k-limited interprocedural search (`maxCallDepth`, default 3).
+
+Two implementation details matter to anyone embedding the engine in a long-running service:
+
+- **`MethodRefIndex`** (`TaskCreator.scala`): a per-graph index over `METHOD_REF` nodes that task
+  creation consults when it decides which call targets to model. It is built outside the engine's
+  lock and only published under it, so indexing one graph does not serialize the others.
+- **Statistics** are `java.util.concurrent.atomic.LongAdder` per key, counted from every worker
+  without a shared lock (`PATH_CACHE_HITS`, `PATH_CACHE_MISSES`).
 
 Sanitisers and validators are **not** part of the solver. They are path filters applied to the
 results, keyed on tags that `ChennaiTagsPass` writes:
@@ -356,6 +370,3 @@ Flux's dense-array, primitive-id approach is a natural fit for overflowdb2's sto
 | atom CLI wiring             | `atom/Atom.scala`, `atom/package.scala`, `atom/slicing/ReachableSlicing.scala`                                     |
 | odb2 adjacency / fragments  | `overflowdb/AdjacentNodes.java`, `overflowdb/storage/GraphFragmentCodec.java`                                      |
 | odb2 algorithms             | `overflowdb/algorithm/{DominatorTree,StronglyConnectedComponents,TopologicalSort,ContextSensitivePathFinder}.java` |
-
-</content>
-</invoke>

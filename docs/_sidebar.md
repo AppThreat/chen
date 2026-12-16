@@ -30,4 +30,5 @@
   - [Lesson 17: Program Slicing](lessons/lesson-17-slicing.md)
   - [Lesson 18: On-Disk Atom Format](lessons/lesson-18-storage-format.md)
   - [Lesson 19: Export & Algorithms](lessons/lesson-19-export-and-algorithms.md)
+  - [Lesson 20: Security Tagger Vocabulary](lessons/lesson-20-security-tagger-vocabulary.md)
 - [Enterprise Support](SUPPORT.md)

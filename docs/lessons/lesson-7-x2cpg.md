@@ -29,9 +29,9 @@ All GitHub references below point at
 
 These are the units of CPG construction. A pass is created once and applied with `createAndApply()`, which builds a diff and commits it to the graph.
 
-- `CpgPass` — single-threaded. Override `def run(dstGraph: DiffGraphBuilder): Unit`. Almost every tagger uses this.
-- `ForkJoinParallelCpgPass[P]` — data-parallel. Override `def generateParts(): Array[P]` to enumerate work items and `def runOnPart(builder: DiffGraphBuilder, part: P): Unit` to process each in parallel; an optional `maxChunkSize` tunes batching.
-- `ConcurrentWriterCpgPass[P]` — like the fork-join variant but serializes writes through a single concurrent writer, useful when parts contend on shared nodes.
+- `CpgPass`: single-threaded. Override `def run(dstGraph: DiffGraphBuilder): Unit`. Almost every tagger uses this.
+- `ForkJoinParallelCpgPass[P]`: data-parallel. Override `def generateParts(): Array[P]` to enumerate work items and `def runOnPart(builder: DiffGraphBuilder, part: P): Unit` to process each in parallel; an optional `maxChunkSize` tunes batching.
+- `ConcurrentWriterCpgPass[P]`: like the fork-join variant but serializes writes through a single concurrent writer, useful when parts contend on shared nodes.
 
 In all cases `DiffGraphBuilder` is an alias for `overflowdb.BatchedUpdate.DiffGraphBuilder`.
 
@@ -49,13 +49,13 @@ It exposes a large vocabulary of node-subtree builders so that frontends only tr
 
 - `globalNamespaceBlock(): NewNamespaceBlock`
 - `methodAst(method, parameters, body, methodReturn, modifiers)` and the annotation-aware `methodAstWithAnnotations(...)`
-- `methodStubAst(method, parameters, methodReturn, modifiers)` — for external/declaration-only methods
+- `methodStubAst(method, parameters, methodReturn, modifiers)`: for external/declaration-only methods
 - `callAst(callNode, arguments, base, receiver)`
 - `blockAst(blockNode, statements)`
 - `controlStructureAst(controlStructureNode, condition, children, placeConditionLast)`, plus `whileAst`, `doWhileAst`, `forAst`, `tryCatchAst`
 - `returnAst(returnNode, arguments)`
-- `setArgumentIndices(arguments)` — assigns `ARGUMENT_INDEX` so dataflow/semantics align
-- `withArgumentIndex` / `withArgumentName` — attach argument metadata to an `ExpressionNew`
+- `setArgumentIndices(arguments)`: assigns `ARGUMENT_INDEX` so dataflow/semantics align
+- `withArgumentIndex` / `withArgumentName`: attach argument metadata to an `ExpressionNew`
 - `staticInitMethodAst(...)`, `annotationAst(...)`, `nextClosureName()` (backed by an `IntervalKeyPool`)
 
 #### 3. Scope management
@@ -95,9 +95,9 @@ case class XTypeRecoveryState(
 
 The pass hierarchy:
 
-- `abstract class XTypeRecoveryPass[CompilationUnitType <: AstNode](cpg, config) extends CpgPass(cpg)` — orchestrates the iterations, calling `generateRecoveryPass(state)` each round.
-- `abstract class XTypeRecovery[CompilationUnitType <: AstNode](cpg, state) extends CpgPass(cpg)` — one iteration; `compilationUnit: Iterator[CompilationUnitType]` enumerates units and `generateRecoveryForCompilationUnitTask(unit, builder)` forks the per-unit task.
-- `abstract class RecoverForXCompilationUnit[CompilationUnitType <: AstNode](cpg, cu, builder, state) extends RecursiveTask[Boolean]` — the per-unit fork-join task. It owns a `symbolTable: SymbolTable[LocalKey]` and `compute(): Boolean`, with a rich visitor surface: `visitAssignments`, `visitIdentifierAssignedToCall`, `visitIdentifierAssignedToLiteral`, `visitImport`, `setTypeInformation()`, `persistType(...)`, `methodReturnValues(...)`, and many more.
+- `abstract class XTypeRecoveryPass[CompilationUnitType <: AstNode](cpg, config) extends CpgPass(cpg)`: orchestrates the iterations, calling `generateRecoveryPass(state)` each round.
+- `abstract class XTypeRecovery[CompilationUnitType <: AstNode](cpg, state) extends CpgPass(cpg)`: one iteration; `compilationUnit: Iterator[CompilationUnitType]` enumerates units and `generateRecoveryForCompilationUnitTask(unit, builder)` forks the per-unit task.
+- `abstract class RecoverForXCompilationUnit[CompilationUnitType <: AstNode](cpg, cu, builder, state) extends RecursiveTask[Boolean]`: the per-unit fork-join task. It owns a `symbolTable: SymbolTable[LocalKey]` and `compute(): Boolean`, with a rich visitor surface: `visitAssignments`, `visitIdentifierAssignedToCall`, `visitIdentifierAssignedToLiteral`, `visitImport`, `setTypeInformation()`, `persistType(...)`, `methodReturnValues(...)`, and many more.
 
 When a real type cannot be inferred, the recovery emits **dummy type tokens** so downstream passes still have something to chain on:
 
@@ -123,11 +123,11 @@ trait TypeRecoveryParserConfig[R <: X2CpgConfig[R]]:
 
 Every tagger extends `CpgPass`. They run after the CPG is built and annotate it with semantic `TAGGED_BY` edges (see Lesson 11 for the tag API):
 
-- `CdxPass` — reads an SBOM/CycloneDX `bom.json` and tags nodes with PURL/package provenance per language.
-- `PiiTagsPass` — value- and name-based PII/PCI/HIPAA/GDPR classification of literals, parameters, members and identifiers.
-- `TrackersTagsPass` — detects analytics/advertising SDK namespaces.
-- `ChennaiTagsPass` — framework route/input/output and sanitiser tagging, driven by `chennai.json`.
-- `EasyTagsPass`, `AndroidServicesTagsPass` — language-pattern and Android service ingress/egress tagging.
+- `CdxPass`: reads an SBOM/CycloneDX `bom.json` and tags nodes with PURL/package provenance per language.
+- `PiiTagsPass`: value- and name-based PII/PCI/HIPAA/GDPR classification of literals, parameters, members and identifiers.
+- `TrackersTagsPass`: detects analytics/advertising SDK namespaces.
+- `ChennaiTagsPass`: framework route/input/output and sanitiser tagging, driven by `chennai.json`; Spring route composition follows class inheritance, so a handler inherited from a base class is tagged on the subclass that serves it.
+- `EasyTagsPass`: the cross-language crypto tagger (`crypto`, `crypto-generate`, `crypto-algorithm`; Lesson 20); `AndroidServicesTagsPass` tags Android service ingress/egress.
 
 ### Real Commands and Code Examples
 

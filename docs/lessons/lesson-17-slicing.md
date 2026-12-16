@@ -2,13 +2,13 @@
 
 ## Learning Objective
 
-Understand the three program-slicing modes the `atom` CLI exposes — **usages**, **data-flow**,
-and **reachables** — how each is configured, what shape of JSON they emit, and how downstream
+Understand the three program-slicing modes the `atom` CLI exposes: **usages**, **data-flow**,
+and **reachables**: how each is configured, what shape of JSON they emit, and how downstream
 SAST/AI tooling consumes them.
 
 ## Pre-requisites
 
-- A generated atom file (see Lessons 1–6)
+- A generated atom file (see Lessons 1 to 6)
 - The `atom` CLI on `PATH`
 - Familiarity with reaching definitions / DDG (Lesson 13) and reachability (Lesson 14)
 
@@ -138,7 +138,7 @@ new DataFlowSlicing().calculateDataFlowSlice(cpg, config).foreach { slice =>
 - **Reachables depend on tagging.** Run the tagger passes (or let `atom` do it) before
   `reachables`; otherwise there are no `framework-input` / `framework-output` tags to anchor on.
 - `useSummaries = true` swaps full interprocedural exploration for precomputed
-  `MethodFlowSummary` lookups (Lesson 15) — much faster on large graphs, at some precision cost.
+  `MethodFlowSummary` lookups (Lesson 15): much faster on large graphs, at some precision cost.
 - `sliceNodesLimit` (default 200) protects against pathological fan-out; raise it only when a
   legitimate flow is being truncated.
 - All slices serialise to JSON via circe (`toJson` compact, `toJsonPretty` 2-space). The compact

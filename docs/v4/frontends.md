@@ -15,19 +15,19 @@ explain each frontend in depth.
 
 Most changes add to the graph. These change something that was there before:
 
-| Frontend | Change |
-|---|---|
-| c2cpg | `includeImageLocations` defaults to `true`, because macro invocations need it. |
-| c2cpg | A translation unit's `<global>` method is named after the unit, not after the first header it includes. |
-| c2cpg | `alignof`, `typeid`, `typeof` and `sizeof...` have their own operator names (`<operator>.alignOf`, `<operator>.typeId`, ...) instead of all being `<operator>.sizeOf`. |
-| c2cpg | C++ constructors are named with a `void` return type (`Point.Point:void(int,int)`) and carry the `CONSTRUCTOR` modifier. |
-| c2cpg | `--no-include-auto-discovery` now switches discovery off; before, it had no effect. |
-| jssrc2cpg | `TYPE_FULL_NAME` holds one type name rather than the checker's display text: `Promise<User>` becomes `Promise`, arrays and tuples `__ecma.Array`, object literal types `object`, function and intersection types `ANY`. |
-| php2atom | Column numbers are offsets from the start of the line; they were offsets from the start of the file. |
-| pysrc2cpg | `import X` in a nested file resolves to the top-level `X`, not `pkg.X`; a package `X/` is preferred over `X.py`. |
-| javasrc2cpg | A call's position is its member-name token, not the start of the call chain. The `enableTypeRecovery` option, which atom sets, now runs the type recovery passes. |
-| ruby2atom | `db/migrate` is no longer ignored by default; the default ignores are `spec`, `test`, `tests` and `vendor`. |
-| all | AST caches written by chen 3.4 are not reused, because the cache keys and revisions changed. The first run rebuilds them. |
+| Frontend    | Change                                                                                                                                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| c2cpg       | `includeImageLocations` defaults to `true`, because macro invocations need it.                                                                                                                                          |
+| c2cpg       | A translation unit's `<global>` method is named after the unit, not after the first header it includes.                                                                                                                 |
+| c2cpg       | `alignof`, `typeid`, `typeof` and `sizeof...` have their own operator names (`<operator>.alignOf`, `<operator>.typeId`, ...) instead of all being `<operator>.sizeOf`.                                                  |
+| c2cpg       | C++ constructors are named with a `void` return type (`Point.Point:void(int,int)`) and carry the `CONSTRUCTOR` modifier.                                                                                                |
+| c2cpg       | `--no-include-auto-discovery` now switches discovery off; before, it had no effect.                                                                                                                                     |
+| jssrc2cpg   | `TYPE_FULL_NAME` holds one type name rather than the checker's display text: `Promise<User>` becomes `Promise`, arrays and tuples `__ecma.Array`, object literal types `object`, function and intersection types `ANY`. |
+| php2atom    | Column numbers are offsets from the start of the line; they were offsets from the start of the file.                                                                                                                    |
+| pysrc2cpg   | `import X` in a nested file resolves to the top-level `X`, not `pkg.X`; a package `X/` is preferred over `X.py`.                                                                                                        |
+| javasrc2cpg | A call's position is its member-name token, not the start of the call chain. The `enableTypeRecovery` option, which atom sets, now runs the type recovery passes.                                                       |
+| ruby2atom   | `db/migrate` is no longer ignored by default; the default ignores are `spec`, `test`, `tests` and `vendor`.                                                                                                             |
+| all         | AST caches written by chen 3.4 are not reused, because the cache keys and revisions changed. The first run rebuilds them.                                                                                               |
 
 ## Shared changes (x2cpg)
 
@@ -104,22 +104,22 @@ translation unit was set up for parsing. When the frontends collect this, the do
 `units` section: a `total`, counts by frontend and by where the macros came from, and one record
 per unit a frontend parsed. The fields:
 
-| Field | What it holds |
-|---|---|
-| `frontend` | The frontend that parsed the unit: `c` (CDT) or `edg`. A unit the EDG frontend exports after the shared settings code recorded it for the C frontend carries one record, naming `edg`. |
-| `file` | The unit, relative to the input root, with `/` as the separator on every platform. |
-| `driver` | The compiler the unit's compile command names, as the command spells it; empty for a unit no compilation database names. |
-| `entry` | The compiler table entry the command matched (see [The compiler table](#the-compiler-table)); `unknown` when the table knows no such driver; empty when no database names the unit. |
-| `macroSource` | Where the unit's predefined macros came from: `probed` (the compiler the build named answered), `table` (a table stands in: a family's fallback where the compiler cannot be asked, or the built-in stand-in when no database named a compiler and include auto-discovery is off), `host` (the machine's own compiler, which a run with include auto-discovery enabled asks for when no database names one) or `unknown` (an unrecognized driver, whose settings are the host family's stand-in). |
-| `language` | The language the unit is parsed as: `c` or `c++`. |
-| `standard` | The standard the command's `-std` names, as written; empty when none does. |
-| `macroFingerprint` | The first half of the SHA-256 of the sorted `NAME=value` lines of the macros the frontend was given: two units whose macros differ in any value carry different fingerprints, and the report carries the fingerprint, not the macros. |
-| `includeDirectories` | The include search path, in the order the frontend searches it. |
-| `forcedIncludes` | The files the build forces into the unit before its first line (`-include`, `-imacros`). |
-| `ownedHeaders` | The project headers written with this unit. |
-| `databaseCommands` | Every command the database carries for the file, in database order, when the database names the file more than once; each is `{directory, arguments}`. Absent otherwise. |
-| `usedDatabaseCommand` | The position in `databaseCommands` of the command the settings came from. |
-| `edgaCommandLine` | For a unit the EDG frontend exported: the exact command line that ran, including the temporary file it wrote the document to. |
+| Field                 | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend`            | The frontend that parsed the unit: `c` (CDT) or `edg`. A unit the EDG frontend exports after the shared settings code recorded it for the C frontend carries one record, naming `edg`.                                                                                                                                                                                                                                                                                                            |
+| `file`                | The unit, relative to the input root, with `/` as the separator on every platform.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `driver`              | The compiler the unit's compile command names, as the command spells it; empty for a unit no compilation database names.                                                                                                                                                                                                                                                                                                                                                                          |
+| `entry`               | The compiler table entry the command matched (see [The compiler table](#the-compiler-table)); `unknown` when the table knows no such driver; empty when no database names the unit.                                                                                                                                                                                                                                                                                                               |
+| `macroSource`         | Where the unit's predefined macros came from: `probed` (the compiler the build named answered), `table` (a table stands in: a family's fallback where the compiler cannot be asked, or the built-in stand-in when no database named a compiler and include auto-discovery is off), `host` (the machine's own compiler, which a run with include auto-discovery enabled asks for when no database names one) or `unknown` (an unrecognized driver, whose settings are the host family's stand-in). |
+| `language`            | The language the unit is parsed as: `c` or `c++`.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `standard`            | The standard the command's `-std` names, as written; empty when none does.                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `macroFingerprint`    | The first half of the SHA-256 of the sorted `NAME=value` lines of the macros the frontend was given: two units whose macros differ in any value carry different fingerprints, and the report carries the fingerprint, not the macros.                                                                                                                                                                                                                                                             |
+| `includeDirectories`  | The include search path, in the order the frontend searches it.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `forcedIncludes`      | The files the build forces into the unit before its first line (`-include`, `-imacros`).                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ownedHeaders`        | The project headers written with this unit.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `databaseCommands`    | Every command the database carries for the file, in database order, when the database names the file more than once; each is `{directory, arguments}`. Absent otherwise.                                                                                                                                                                                                                                                                                                                          |
+| `usedDatabaseCommand` | The position in `databaseCommands` of the command the settings came from.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `edgaCommandLine`     | For a unit the EDG frontend exported: the exact command line that ran, including the temporary file it wrote the document to.                                                                                                                                                                                                                                                                                                                                                                     |
 
 Two records are worth naming. A unit whose driver no table entry matches is recorded with `entry`
 `unknown` and `macroSource` `unknown`: its settings are the host compiler's stand-in, and the
@@ -241,15 +241,15 @@ from a compiler the settings run.
 
 Each entry names seven things:
 
-| Field | What it holds |
-|---|---|
-| `matches` | The drivers the entry covers, as above. |
-| `family` | How the command line is read (`-I` and `-D` for the GCC shape, `/I` and `/D` for MSVC) and which fallback macro tables and dialect belong to it. |
-| `alwaysCpp` | Whether every file compiles as C++ whatever its extension (`icpx`, `em++`, `zig c++`). `cppByExtension` names a driver's extension rule instead (nvcc's `.cu` units). |
-| `probe` | How to ask a runnable compiler for its macros and system include directories: `<driver> <prefixArgs> <options> -x <lang> -dM -E -v -`, with `<lang>` replaced by `c` or `c++`. A two-word driver carries its subcommand as `prefixArgs` (`zig cc`). An entry with no `probe` takes this default shape. Only a GCC or Clang family is ever run; the other families' entries spell the shape for reference and their tables stand in. |
-| `hostOption` | The option that names the host compiler whose macros a unit is preprocessed with (nvcc's `-ccbin`): the settings read its value to pick the host family, clang in the spelling or GCC otherwise, whose table merges under nvcc's own. |
-| `fallbackTable` | The name stem of the predefined-macro tables that stand in when the compiler cannot be run (`clangcl-windows`, `gcc-arm-none-eabi`). |
-| `edgDialect` | The dialect the EDG front end emulates: `host` reads it from the compiler's own macros (GCC, Clang, MSVC), `gnu`, `clang` or `microsoft` derives the emulation options from the macros an entry whose macros are not asked carries, and `none` runs the front end in its default dialect (TinyCC, IAR, the TI compilers). |
+| Field           | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `matches`       | The drivers the entry covers, as above.                                                                                                                                                                                                                                                                                                                                                                                             |
+| `family`        | How the command line is read (`-I` and `-D` for the GCC shape, `/I` and `/D` for MSVC) and which fallback macro tables and dialect belong to it.                                                                                                                                                                                                                                                                                    |
+| `alwaysCpp`     | Whether every file compiles as C++ whatever its extension (`icpx`, `em++`, `zig c++`). `cppByExtension` names a driver's extension rule instead (nvcc's `.cu` units).                                                                                                                                                                                                                                                               |
+| `probe`         | How to ask a runnable compiler for its macros and system include directories: `<driver> <prefixArgs> <options> -x <lang> -dM -E -v -`, with `<lang>` replaced by `c` or `c++`. A two-word driver carries its subcommand as `prefixArgs` (`zig cc`). An entry with no `probe` takes this default shape. Only a GCC or Clang family is ever run; the other families' entries spell the shape for reference and their tables stand in. |
+| `hostOption`    | The option that names the host compiler whose macros a unit is preprocessed with (nvcc's `-ccbin`): the settings read its value to pick the host family, clang in the spelling or GCC otherwise, whose table merges under nvcc's own.                                                                                                                                                                                               |
+| `fallbackTable` | The name stem of the predefined-macro tables that stand in when the compiler cannot be run (`clangcl-windows`, `gcc-arm-none-eabi`).                                                                                                                                                                                                                                                                                                |
+| `edgDialect`    | The dialect the EDG front end emulates: `host` reads it from the compiler's own macros (GCC, Clang, MSVC), `gnu`, `clang` or `microsoft` derives the emulation options from the macros an entry whose macros are not asked carries, and `none` runs the front end in its default dialect (TinyCC, IAR, the TI compilers).                                                                                                           |
 
 A worked example, adding a vendor clang a project uses under the name `acme-clang`: the driver
 embeds clang and predefines `__ACME__` over clang's set, so the family is `Clang`. First a table
@@ -456,12 +456,12 @@ The parser is still `rbastgen` from atom-parsetools, found through `rbastgen.pat
 
 ## External tools at a glance
 
-| Frontend | Needs | Found through |
-|---|---|---|
-| c2cpg | nothing; a GCC or Clang driver improves macro accuracy | `PATH`, or the compilation database |
-| edg2atom | edga 0.4.1 | `edga.path`, `EDGA_PATH`, `PATH` |
-| jssrc2cpg | `astgen` from atom-parsetools 1.x or 2.x | `PATH` |
-| php2atom | PHP and nikic/php-parser (bundled `php-parse`), or `phpastgen` | `--php-parser-bin`, `PHP_PARSER_BIN`, `PHP_ASTGEN_BIN` |
-| ruby2atom | `rbastgen` from atom-parsetools | `rbastgen.path`, `RBASTGEN_PATH`, `PATH` |
-| jimple2cpg | a JDK for JDK classes; the Android SDK for APKs | `--jdk-path`, `JAVA_HOME` and others; `ANDROID_HOME` |
-| javasrc2cpg, pysrc2cpg | nothing beyond the JVM | |
+| Frontend               | Needs                                                          | Found through                                          |
+| ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------ |
+| c2cpg                  | nothing; a GCC or Clang driver improves macro accuracy         | `PATH`, or the compilation database                    |
+| edg2atom               | edga 0.4.1                                                     | `edga.path`, `EDGA_PATH`, `PATH`                       |
+| jssrc2cpg              | `astgen` from atom-parsetools 1.x or 2.x                       | `PATH`                                                 |
+| php2atom               | PHP and nikic/php-parser (bundled `php-parse`), or `phpastgen` | `--php-parser-bin`, `PHP_PARSER_BIN`, `PHP_ASTGEN_BIN` |
+| ruby2atom              | `rbastgen` from atom-parsetools                                | `rbastgen.path`, `RBASTGEN_PATH`, `PATH`               |
+| jimple2cpg             | a JDK for JDK classes; the Android SDK for APKs                | `--jdk-path`, `JAVA_HOME` and others; `ANDROID_HOME`   |
+| javasrc2cpg, pysrc2cpg | nothing beyond the JVM                                         |                                                        |

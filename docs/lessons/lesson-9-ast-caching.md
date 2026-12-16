@@ -14,8 +14,8 @@ Configure AST caching, CPG caching, summary caching, and fragment caching to opt
 
 Building a CPG for a large project involves expensive phases: invoking external AST generators (astgen/rbastgen), parsing, lowering to CPG nodes, and computing dataflow summaries. When the same project is analyzed repeatedly, or only a few files change, recomputing everything is wasteful. Chen centralizes these decisions in one object:
 
-[CacheControl](https://github.com/AppThreat/chen/tree/main/platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/CacheControl.scala)
-— `object CacheControl` in package `io.appthreat.x2cpg.passes.frontend`.
+[CacheControl](https://github.com/AppThreat/chen/tree/main/platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/CacheControl.scala):
+`object CacheControl` in package `io.appthreat.x2cpg.passes.frontend`.
 
 #### Cache kinds
 
@@ -31,8 +31,8 @@ object CacheControl:
 
 **Defaults differ per kind** and are intentionally conservative:
 
-- `Ast` and `Astgen` are **ON** by default — reparsing/regenerating is the most common waste.
-- `Cpg` and `Summary` are **OFF** by default — they are opt-in because they trade disk/memory for speed and are less universally safe.
+- `Ast` and `Astgen` are **ON** by default: reparsing/regenerating is the most common waste.
+- `Cpg` and `Summary` are **OFF** by default: they are opt-in because they trade disk/memory for speed and are less universally safe.
 
 #### API surface
 
@@ -51,16 +51,16 @@ def enableFragments(): Unit
 def disableFragments(): Unit
 ```
 
-> Note: there is no `isActive`, no `clear()`, and no `Profile` concept — those appeared in earlier drafts and are not part of the real API. Use `isEnabled`, `enable`, and `disable`.
+> Note: there is no `isActive`, no `clear()`, and no `Profile` concept: those appeared in earlier drafts and are not part of the real API. Use `isEnabled`, `enable`, and `disable`.
 
 #### System properties
 
 `isEnabled(kind)` resolves in this precedence: explicit `enable`/`disable` override (the `TrieMap`) → `allDisabled` → system properties → per-kind default. The recognized properties are:
 
-- `chen.cache.disabled` — master kill switch (maps to `disableAll`)
-- `chen.cache.disabled.<kind>` — disable a specific kind, e.g. `chen.cache.disabled.summary`
-- `chen.cache.enabled.<kind>` — enable a specific kind, e.g. `chen.cache.enabled.cpg`
-- `chen.cache.fragments` — toggle fragment caching (`useFragments`)
+- `chen.cache.disabled`: master kill switch (maps to `disableAll`)
+- `chen.cache.disabled.<kind>`: disable a specific kind, e.g. `chen.cache.disabled.summary`
+- `chen.cache.enabled.<kind>`: enable a specific kind, e.g. `chen.cache.enabled.cpg`
+- `chen.cache.fragments`: toggle fragment caching (`useFragments`)
 
 So you can steer caching without code, for example:
 
@@ -118,4 +118,4 @@ Fragment caching (`useFragments`) is what lets `StitchPass` (Lesson 8) and `Frag
 
 ### Summary
 
-`CacheControl` is a small, explicit switchboard: four string-keyed cache kinds (`ast`/`astgen` ON, `cpg`/`summary` opt-in), a separate fragments toggle, and system-property overrides. Use `enable`, `disable`, `isEnabled`, `enableFragments`, and `disableAll` — not the older `isActive`/`clear`/profile API.
+`CacheControl` is a small, explicit switchboard: four string-keyed cache kinds (`ast`/`astgen` ON, `cpg`/`summary` opt-in), a separate fragments toggle, and system-property overrides. Use `enable`, `disable`, `isEnabled`, `enableFragments`, and `disableAll`: not the older `isActive`/`clear`/profile API.

@@ -3,7 +3,7 @@
 ## Learning Objective
 
 Understand how `jimple2cpg` uses the Soot framework and its Jimple three-address IR to build a CPG
-from compiled JVM artefacts — JARs, class files, Android APKs, DEX files, and Scala TASTy JARs —
+from compiled JVM artefacts: JARs, class files, Android APKs, DEX files, and Scala TASTy JARs,
 and how the `atom` CLI selects this frontend for all JVM binary inputs.
 
 ## Pre-requisites
@@ -69,20 +69,20 @@ locations. With no JDK, the graph is still built and the JDK types stay phantom.
 `-Dchen.jimple.jdk-classes` (or `CHEN_JIMPLE_JDK_CLASSES`) overrides the choice: `auto` (default),
 `image` (always an installed JDK, also on the JVM), `platform` (Soot's `jrt:/`) or `none`.
 
-No `TypeRecoveryParserConfig` mixin — bytecode types are fully resolved by Soot.
+No `TypeRecoveryParserConfig` mixin: bytecode types are fully resolved by Soot.
 
 ## Pass Pipeline (`Jimple2Cpg.createCpg`)
 
-1. **MetaDataPass** — writes the `MetaData` node (language = `JAVA`).
-2. **SootAstCreationPass** (APK/DEX inputs) — configures Soot's APK loading options
+1. **MetaDataPass**: writes the `MetaData` node (language = `JAVA`).
+2. **SootAstCreationPass** (APK/DEX inputs): configures Soot's APK loading options
    (`set_src_prec_apk`, `set_force_android_jar`, DEX search-in-archives), then converts
    Dalvik bytecode to Jimple and creates CPG nodes.
    **OR**
-   **AstCreationPass** (JAR/JIMPLE/class inputs) — unpacks JARs into a temp dir
+   **AstCreationPass** (JAR/JIMPLE/class inputs): unpacks JARs into a temp dir
    (`extractClassesInPackageLayout`), then runs Soot's Jimple IR over class files.
-3. **ConfigFileCreationPass** — creates `CONFIG_FILE` nodes for `MANIFEST.MF`,
+3. **ConfigFileCreationPass**: creates `CONFIG_FILE` nodes for `MANIFEST.MF`,
    `AndroidManifest.xml`, property files, etc.
-4. **TypeNodePass** — materialises `TYPE` nodes from Soot's type registry.
+4. **TypeNodePass**: materialises `TYPE` nodes from Soot's type registry.
 
 `createCpgWithOverlays` additionally runs: **Base**, **ControlFlow**, **TypeRelations**,
 **CallGraph**.
@@ -185,10 +185,10 @@ import io.shiftleft.semanticcpg.language.*
 
 val cpg = Cpg.withStorage("/tmp/myapp.atom")
 
-// Reflection entry points — potential dynamic class loading
+// Reflection entry points: potential dynamic class loading
 cpg.call.name("forName|loadClass").l
 
-// Serialization — classes implementing java.io.Serializable
+// Serialization: classes implementing java.io.Serializable
 cpg.typeDecl.filter(_.implementedInterfaces.exists(_.fullName.contains("Serializable"))).name.l
 
 // Native methods declared in JAR
