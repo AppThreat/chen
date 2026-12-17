@@ -58,16 +58,16 @@ With it you can:
 
 ## Languages
 
-| Language | Frontend | Versions and notes | Needs |
-|---|---|---|---|
-| C and C++ | [c2cpg](https://github.com/AppThreat/chen/tree/main/platform/frontends/c2cpg) (Eclipse CDT) | C up to C23 and C++ up to C++23, C++20 modules, headers and preprocessed `.i` files; compilation databases | nothing; a GCC or Clang driver improves macro accuracy |
-| C and C++ | [edg2atom](https://github.com/AppThreat/chen/tree/main/platform/frontends/edg2atom) (EDG) | the same languages through the EDG front end, with overloads, templates and conversions resolved | [edga](https://github.com/AppThreat/edga) 0.4.0 |
-| Java | javasrc2cpg | Java 8 to 26 syntax; Lombok; sources read in the build's declared encoding | |
-| JVM bytecode and Android | jimple2cpg | JARs, class files, APKs and split bundles (`.apkm`, `.apks`, `.xapk`) | a JDK; the Android SDK for APKs |
-| JavaScript and TypeScript | jssrc2cpg | JavaScript, TypeScript and Flow, Vue, Svelte and Astro components | `astgen` from [atom-parsetools](https://github.com/AppThreat/atom-parsetools) 1.x or 2.x |
-| Python | pysrc2cpg | Python 3 up to 3.15 | |
-| PHP | php2atom | PHP 7.0 to 8.5, limited 5.x | PHP and nikic/php-parser |
-| Ruby | ruby2atom | Ruby 1.8 to 4.0 syntax | `rbastgen` from atom-parsetools |
+| Language                  | Frontend                                                                                    | Versions and notes                                                                                         | Needs                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| C and C++                 | [c2cpg](https://github.com/AppThreat/chen/tree/main/platform/frontends/c2cpg) (Eclipse CDT) | C up to C23 and C++ up to C++23, C++20 modules, headers and preprocessed `.i` files; compilation databases | nothing; a GCC or Clang driver improves macro accuracy                                   |
+| C and C++                 | [edg2atom](https://github.com/AppThreat/chen/tree/main/platform/frontends/edg2atom) (EDG)   | the same languages through the EDG front end, with overloads, templates and conversions resolved           | [edga](https://github.com/AppThreat/edga) 0.4.1                                          |
+| Java                      | javasrc2cpg                                                                                 | Java 8 to 26 syntax; Lombok; sources read in the build's declared encoding                                 |                                                                                          |
+| JVM bytecode and Android  | jimple2cpg                                                                                  | JARs, class files, APKs and split bundles (`.apkm`, `.apks`, `.xapk`)                                      | a JDK; the Android SDK for APKs                                                          |
+| JavaScript and TypeScript | jssrc2cpg                                                                                   | JavaScript, TypeScript and Flow, Vue, Svelte and Astro components                                          | `astgen` from [atom-parsetools](https://github.com/AppThreat/atom-parsetools) 1.x or 2.x |
+| Python                    | pysrc2cpg                                                                                   | Python 3 up to 3.15                                                                                        |                                                                                          |
+| PHP                       | php2atom                                                                                    | PHP 7.0 to 8.5, limited 5.x                                                                                | PHP and nikic/php-parser                                                                 |
+| Ruby                      | ruby2atom                                                                                   | Ruby 1.8 to 4.0 syntax                                                                                     | `rbastgen` from atom-parsetools                                                          |
 
 [Frontends in chen 4.0](v4/frontends.md) describes each frontend's options, environment
 variables and the tools it looks for.
@@ -84,8 +84,8 @@ resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthrea
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
 libraryDependencies ++= Seq(
-  "io.appthreat" %% "javasrc2cpg"       % "4.0.0",
-  "io.appthreat" %% "dataflowengineoss" % "4.0.0"
+  "io.appthreat" %% "javasrc2cpg"       % "4.0.10",
+  "io.appthreat" %% "dataflowengineoss" % "4.0.10"
 )
 ```
 

@@ -50,25 +50,25 @@ Builders: `withVenvDir`, `withIgnoreVenvDir`, `withIgnorePaths`, `withIgnoreDirN
 
 `Py2Cpg.buildCpg()` runs:
 
-1. **CodeToCpg** — the main pass. Reads each file's content, parses it with `PyParser`
+1. **CodeToCpg**: the main pass. Reads each file's content, parses it with `PyParser`
    (line-break corrected), and emits the structural graph.
-2. **ConfigFileCreationPass** — creates `CONFIG_FILE` nodes (`setup.py`, `pyproject.toml`,
+2. **ConfigFileCreationPass**: creates `CONFIG_FILE` nodes (`setup.py`, `pyproject.toml`,
    `requirements.txt`, …).
-3. **DependenciesFromRequirementsTxtPass** — parses `requirements.txt` and records `DEPENDENCY`
+3. **DependenciesFromRequirementsTxtPass**: parses `requirements.txt` and records `DEPENDENCY`
    nodes.
 
 `createCpgWithOverlays` then runs **Base**, **ControlFlow**, **TypeRelations**, **CallGraph**.
 
 ### Post-processing passes (run by `atom`)
 
-1. **PythonImportsPass** (`ImportsPass`) — maps imports and namespaces.
-2. **PyImportResolverPass** (`ImportResolverPass`) — resolves imports to their definitions.
-3. **DynamicTypeHintFullNamePass** — translates `typing` hints (`Union`, `Optional`, …) into CPG
+1. **PythonImportsPass** (`ImportsPass`): maps imports and namespaces.
+2. **PyImportResolverPass** (`ImportResolverPass`): resolves imports to their definitions.
+3. **DynamicTypeHintFullNamePass**: translates `typing` hints (`Union`, `Optional`, …) into CPG
    types.
-4. **PythonInheritanceNamePass** — resolves base classes / class hierarchies.
-5. **PythonTypeRecoveryPass** — iterative interprocedural type recovery (extends `XTypeRecovery`).
-6. **PythonTypeHintCallLinker** — re-links call sites once types are recovered.
-7. **AstLinkerPass** — finalises AST parent/child edges for late-created nodes.
+4. **PythonInheritanceNamePass**: resolves base classes / class hierarchies.
+5. **PythonTypeRecoveryPass**: iterative interprocedural type recovery (extends `XTypeRecovery`).
+6. **PythonTypeHintCallLinker**: re-links call sites once types are recovered.
+7. **AstLinkerPass**: finalises AST parent/child edges for late-created nodes.
 
 ## Real Commands and Code Examples
 

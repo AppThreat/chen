@@ -28,17 +28,17 @@ chen as a library need Scala 3.10 and a few changes described in the API documen
   and proxy-trust tags in five languages, Python template sandboxes and AI model loading, Unicode
   integrity checks (Trojan Source and look-alike identifiers), and a memory-safety overlay for C
   and C++.
-- **Reliability under memory pressure.** cpg2 and overflowdb2 3.1.2 evict to disk under every
+- **Reliability under memory pressure.** cpg2 and overflowdb2 3.1.2 and later evict to disk under every
   garbage collector and fix the concurrency bugs that crashed or hung large runs.
 
 ## The documents
 
-| Document | For |
-|---|---|
-| [Frontends](frontends.md) | What changed in each language frontend, the options and environment variables, and the external tools each needs. |
-| [API and migration](api.md) | Library users: build changes, data-flow and semantics changes, new APIs and tags, and how to upgrade. |
-| [cpg2](cpg2.md) | The Code Property Graph library: no schema changes, Unicode-preserving source reading, build changes. |
-| [overflowdb2](overflowdb2.md) | The graph database: storage compatibility, eviction under every collector, concurrency fixes and API changes. |
+| Document                      | For                                                                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [Frontends](frontends.md)     | What changed in each language frontend, the options and environment variables, and the external tools each needs. |
+| [API and migration](api.md)   | Library users: build changes, data-flow and semantics changes, new APIs and tags, and how to upgrade.             |
+| [cpg2](cpg2.md)               | The Code Property Graph library: no schema changes, Unicode-preserving source reading, build changes.             |
+| [overflowdb2](overflowdb2.md) | The graph database: storage compatibility, eviction under every collector, concurrency fixes and API changes.     |
 
 ## Upgrading from 3.4
 

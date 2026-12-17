@@ -2,8 +2,8 @@
 
 [cpg2](https://github.com/AppThreat/cpg2) is AppThreat's Code Property Graph library: the schema,
 the generated node and edge classes, the pass framework (`CpgPass`, `ForkJoinParallelCpgPass` and
-the rest) and the protobuf bindings. chen 3.4.0 used cpg2 3.0.5. chen 4.0.0 uses cpg2 3.1.2,
-which in turn uses [overflowdb2 3.1.2](overflowdb2.md).
+the rest) and the protobuf bindings. chen 3.4.0 used cpg2 3.0.5. chen 4.0.10 uses cpg2 3.1.3,
+which in turn uses [overflowdb2 3.1.3](overflowdb2.md).
 
 ## The schema did not change
 
@@ -58,7 +58,7 @@ Packages only, so a build needs the resolver and a token that can read packages:
 resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthreat/_"
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
-libraryDependencies += "io.appthreat" %% "cpg2" % "3.1.2"
+libraryDependencies += "io.appthreat" %% "cpg2" % "3.1.3"
 ```
 
 Code that reads these artifacts must be compiled with Scala 3.10.0 or later, and cpg2 needs JDK

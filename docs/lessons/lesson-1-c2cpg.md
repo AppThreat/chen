@@ -68,32 +68,32 @@ final case class Config(
 ) extends X2CpgConfig[Config]
 ```
 
-`Config` extends `X2CpgConfig[Config]` (no `TypeRecoveryParserConfig` mixin — C has no type
+`Config` extends `X2CpgConfig[Config]` (no `TypeRecoveryParserConfig` mixin: C has no type
 recovery pass). Every field has a corresponding `withX` builder method that calls
 `withInheritedFields(this)` to propagate the shared `inputPath`/`outputPath`/`ignoredFiles` fields.
 
 ## Pass Pipeline (`C2Cpg.createCpg`)
 
-1. **MetaDataPass** — writes the `MetaData` node (language = `NEWC`, root path).
-2. **IncludeAutoDiscovery** — if `includePathsAutoDiscovery = true`, guesses the project's own
+1. **MetaDataPass**: writes the `MetaData` node (language = `NEWC`, root path).
+2. **IncludeAutoDiscovery**: if `includePathsAutoDiscovery = true`, guesses the project's own
    include directories and merges them into `Config.includePaths` before parsing. The same flag
    makes the parser ask the host's `gcc` (or `clang`) for its predefined macros and system include
    path (see [How each file is parsed](#how-each-file-is-parsed)).
-3. **Macro census** — with `autoDefines`, scans the tree for build-option macros and defines them.
-4. **AstCreationPass** — drives Eclipse CDT over every source and header file; writes `METHOD`,
+3. **Macro census**: with `autoDefines`, scans the tree for build-option macros and defines them.
+4. **AstCreationPass**: drives Eclipse CDT over every source and header file; writes `METHOD`,
    `TYPE_DECL`, `CALL`, `LOCAL`, `LITERAL`, `CONTROL_STRUCTURE`, etc. Supports parallel file
    processing. When `enableAstCache` is on and the project is fully cached,
-   **FragmentSplicePass** runs instead — it grafts pre-serialised AST fragments directly into the
+   **FragmentSplicePass** runs instead: it grafts pre-serialised AST fragments directly into the
    graph, bypassing the CDT parser entirely.
-5. **ConfigFileCreationPass** — creates `CONFIG_FILE` nodes for `.cmake`, `.make`, `Makefile`,
+5. **ConfigFileCreationPass**: creates `CONFIG_FILE` nodes for `.cmake`, `.make`, `Makefile`,
    `CMakeLists.txt`, etc. (skipped when `onlyAstCache = true`).
-6. **TypeNodePass** — materialises `TYPE` nodes from the set of types collected during AST
+6. **TypeNodePass**: materialises `TYPE` nodes from the set of types collected during AST
    creation (skipped when `onlyAstCache = true`).
-7. **TypeDeclNodePass** — creates `TYPE_DECL` stubs for types seen but not declared in the parsed
+7. **TypeDeclNodePass**: creates `TYPE_DECL` stubs for types seen but not declared in the parsed
    files (skipped when `onlyAstCache = true`).
-8. **ConstantTagPass** — tags reads of header `const`/`constexpr` integers the frontend could not
+8. **ConstantTagPass**: tags reads of header `const`/`constexpr` integers the frontend could not
    evaluate in place with their value (`const-value`).
-9. **ReferenceKindPass** — tags every local, parameter and global with how it is referenced
+9. **ReferenceKindPass**: tags every local, parameter and global with how it is referenced
    (`ref`): `address-taken` (the operand of `&`, an array passed to a call, an argument bound to a
    non-const reference), `modified` (written after its declaration, also through a member or an
    element of an array), or `read-only`. A guard on an address-taken variable is not trusted
@@ -104,29 +104,29 @@ recovery pass). Every field has a corresponding `withX` builder method that call
 
 ## CLI Flags (`c2cpg` standalone)
 
-| Flag                                    | Config field                |
-| --------------------------------------- | --------------------------- |
-| `--include <path>`                      | `includePaths`              |
-| `--include-files <file>`                | `includeFiles`              |
-| `--macro-files <file>`                  | `macroFiles`                |
-| `--define <KEY=VALUE>`                  | `defines`                   |
-| `--cpp-standard <std>`                  | `cppStandard`               |
-| `--include-comments`                    | `includeComments`           |
-| `--log-problems`                        | `logProblems`               |
-| `--log-preprocessor`                    | `logPreprocessor`           |
-| `--print-ifdef-only`                    | `printIfDefsOnly`           |
-| `--with-include-auto-discovery`         | `includePathsAutoDiscovery` |
-| `--no-include-auto-discovery` (hidden)  | `includePathsAutoDiscovery` |
-| `--with-function-bodies`                | `includeFunctionBodies`     |
-| `--with-image-locations`                | `includeImageLocations`     |
-| `--with-project-index`                  | `useProjectIndex`           |
-| `--no-ast-cache`                        | `enableAstCache`            |
-| `--cache-dir <dir>`                     | `cacheDir`                  |
-| `--only-ast-cache`                      | `onlyAstCache`              |
-| `--auto-defines`                        | `autoDefines`               |
-| `--macro-census <file>`                 | `macroCensusReport`         |
-| `--compile-commands <file\|dir>`        | `compileCommands`           |
-| `--compile-commands-only`               | `compileCommandsOnly`       |
+| Flag                                   | Config field                |
+| -------------------------------------- | --------------------------- |
+| `--include <path>`                     | `includePaths`              |
+| `--include-files <file>`               | `includeFiles`              |
+| `--macro-files <file>`                 | `macroFiles`                |
+| `--define <KEY=VALUE>`                 | `defines`                   |
+| `--cpp-standard <std>`                 | `cppStandard`               |
+| `--include-comments`                   | `includeComments`           |
+| `--log-problems`                       | `logProblems`               |
+| `--log-preprocessor`                   | `logPreprocessor`           |
+| `--print-ifdef-only`                   | `printIfDefsOnly`           |
+| `--with-include-auto-discovery`        | `includePathsAutoDiscovery` |
+| `--no-include-auto-discovery` (hidden) | `includePathsAutoDiscovery` |
+| `--with-function-bodies`               | `includeFunctionBodies`     |
+| `--with-image-locations`               | `includeImageLocations`     |
+| `--with-project-index`                 | `useProjectIndex`           |
+| `--no-ast-cache`                       | `enableAstCache`            |
+| `--cache-dir <dir>`                    | `cacheDir`                  |
+| `--only-ast-cache`                     | `onlyAstCache`              |
+| `--auto-defines`                       | `autoDefines`               |
+| `--macro-census <file>`                | `macroCensusReport`         |
+| `--compile-commands <file\|dir>`       | `compileCommands`           |
+| `--compile-commands-only`              | `compileCommandsOnly`       |
 
 ## atom CLI (`-l cpp` / `-l c`)
 
@@ -182,14 +182,14 @@ MSVC's keywords (`__declspec`, `__cdecl`, …) are spelled out only for MSVC or 
 **C++20 modules.** Module interface units are parsed by their extensions, and the module syntax of
 every C++ unit is rewritten line by line before parsing (line numbers do not change):
 
-| Source | Read as |
-|---|---|
-| `import <vector>;`, `import "a.h";` | `#include <vector>`, `#include "a.h"` |
+| Source                                                 | Read as                                                                                      |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `import <vector>;`, `import "a.h";`                    | `#include <vector>`, `#include "a.h"`                                                        |
 | `import hello;`, `import :part;`, `export import ...;` | `#include` of the interface unit that declares the module or partition, found in the project |
-| `module hello;` (an implementation unit) | `#include` of the primary interface |
-| `export module hello;` | `#pragma once` |
-| `module;`, `module :private;`, `import std;` | nothing |
-| `export { ... }`, `export int f();` | the declarations, without `export` |
+| `module hello;` (an implementation unit)               | `#include` of the primary interface                                                          |
+| `export module hello;`                                 | `#pragma once`                                                                               |
+| `module;`, `module :private;`, `import std;`           | nothing                                                                                      |
+| `export { ... }`, `export int f();`                    | the declarations, without `export`                                                           |
 
 So calls into an imported module resolve and link to the module's units. Outside a module unit,
 `import name;` is a module import only when the project declares `name`.
@@ -375,16 +375,16 @@ C++ calls functions the source never writes as calls. CDT resolves each of them,
 `CALL` whose `methodFullName` is the METHOD the graph holds, so the call graph and data flow reach
 the body:
 
-| Source | CALL |
-|---|---|
-| `a + b` on a class with `operator+` | `operator +` → `Vec2.operator +:Vec2(Vec2 &)`, `a` as argument 0 (member operator) or `a`, `b` as arguments 1, 2 (free operator), tagged `operator-call=<operator>.addition` |
-| `p->m()` on a smart pointer | the `operator ->` call on `p` is the receiver of `m`; the method call dispatches to the overrides |
-| `Point a(1, 2)`, `Point a{1, 2}`, `Point a;`, `Point(1, 2)` | `Point` → `Point.Point:void(int,int)` (the default constructor for `Point a;`) |
-| `new T(args)` | `<operator>.new`: argument 1 is the type, argument 2 the constructor call holding `args`; tagged `alloc-form=scalar`, `array` (`new T[n]`, the extents follow the type) or `placement` (the placement arguments go to a project's `operator new`) |
-| `delete p`, `delete[] p` | `<operator>.delete`: argument 1 is the pointer, argument 2 the destructor call; tagged `alloc-form=scalar` or `array` |
-| leaving a scope | one destructor call per object with a destructor, the last constructed first: where control falls out of a block, a catch handler or a statement's declarations, and before each `return`, `break`, `continue` and `goto` that leaves it early |
-| `clampAdd<short>(x, 7)` | `clampAdd:ANY(ANY,ANY)`, the generic definition, tagged `template-instance=short int(short int,short int)`; an explicit specialization keeps its own name |
-| `f(x)` where `f` holds a lambda | `anonymous_lambda_0` → the lambda's METHOD, `f` as the receiver |
+| Source                                                      | CALL                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `a + b` on a class with `operator+`                         | `operator +` → `Vec2.operator +:Vec2(Vec2 &)`, `a` as argument 0 (member operator) or `a`, `b` as arguments 1, 2 (free operator), tagged `operator-call=<operator>.addition`                                                                      |
+| `p->m()` on a smart pointer                                 | the `operator ->` call on `p` is the receiver of `m`; the method call dispatches to the overrides                                                                                                                                                 |
+| `Point a(1, 2)`, `Point a{1, 2}`, `Point a;`, `Point(1, 2)` | `Point` → `Point.Point:void(int,int)` (the default constructor for `Point a;`)                                                                                                                                                                    |
+| `new T(args)`                                               | `<operator>.new`: argument 1 is the type, argument 2 the constructor call holding `args`; tagged `alloc-form=scalar`, `array` (`new T[n]`, the extents follow the type) or `placement` (the placement arguments go to a project's `operator new`) |
+| `delete p`, `delete[] p`                                    | `<operator>.delete`: argument 1 is the pointer, argument 2 the destructor call; tagged `alloc-form=scalar` or `array`                                                                                                                             |
+| leaving a scope                                             | one destructor call per object with a destructor, the last constructed first: where control falls out of a block, a catch handler or a statement's declarations, and before each `return`, `break`, `continue` and `goto` that leaves it early    |
+| `clampAdd<short>(x, 7)`                                     | `clampAdd:ANY(ANY,ANY)`, the generic definition, tagged `template-instance=short int(short int,short int)`; an explicit specialization keeps its own name                                                                                         |
+| `f(x)` where `f` holds a lambda                             | `anonymous_lambda_0` → the lambda's METHOD, `f` as the receiver                                                                                                                                                                                   |
 
 A declared object whose constructor the graph holds (`Point a(1, 2)`, `Point a{1, 2}`, `Point a;`,
 `Point a = 5;`, `Point a = {1, 2};`) is an assignment of the constructor call to the variable, so
@@ -430,7 +430,7 @@ includes, by the resolved include paths.
 - `parseInactiveCode = true` can reveal code that is compiled only under specific build
   configurations (e.g. debug-only assertions, platform guards). Use it when auditing for latent
   vulnerabilities in conditional branches.
-- Macro invocations appear as calls with dispatch type `INLINED` (see [Macros](#macros)) — query
+- Macro invocations appear as calls with dispatch type `INLINED` (see [Macros](#macros)): query
   `cpg.call.dispatchType("INLINED")` to enumerate them.
 - `logProblems = true` surfaces CDT parse errors to stdout, which is useful when include paths are
   incomplete and many symbols are unresolved.

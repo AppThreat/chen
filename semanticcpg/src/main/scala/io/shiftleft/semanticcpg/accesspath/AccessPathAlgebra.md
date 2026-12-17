@@ -1,4 +1,4 @@
-## 
+##
 
 The handling of access paths was designed and implemented by Bernhard Brehm (bbrehm@shiftleft.io).
 
@@ -26,8 +26,8 @@ Now, we want to handle four complications.
 
 3. the getelementptr ("GEP") construct. Consider C code like p->a: This is mostly equivalent to both (*p).a and *&(p->a); the subtle difference is that &p->a does not load from memory, it instead derives a pointer from p (C's addressof is not a function/operator, it is a syntactic construct). This is a very natural operation in LLVM (given a pointer to a struct, derive a pointer to a specific member; i.e. a LEA instruction). Now, we have two valid paths to the member p->a: We can first load the entire struct from main memory into register / stack, and then extract the element a, or we can derive a pointer &(p->a) to the struct element from p, and then load it. Both of these paths lead to the exact same element, but they look different. To be more precise, we have a conflict between `p: [GEP a] *` and `p: * [Extract a]`. Typical C code will prefer the `p: * [Extract a]` notation (closer to the source, i.e. C syntax!) while typical LLVM code will prefer `p: [GEP a] *` (closer to the source, i.e. llvm-IR; also, compilers prefer to emit this). Suppose that we have AddressOf working; then, we can obtain correct behavior by either:
 
-    2.1 Logical viewpoint: `[Extract a] => a`, `[GEP a] => * a &`. Consider the example: We then get the two paths `p: * a` and `p: * a & *`, and these are equal (as long as `& *` cancels).
-    3.2 Memory viewpoint: `[Extract a] => & a *`, `[GEP a] => a`. Consider the example: We then get the two paths `p: * & a *` and `p: a *`, and these are equal (as long as `* &` cancels).
+   2.1 Logical viewpoint: `[Extract a] => a`, `[GEP a] => * a &`. Consider the example: We then get the two paths `p: * a` and `p: * a & *`, and these are equal (as long as `& *` cancels).
+   3.2 Memory viewpoint: `[Extract a] => & a *`, `[GEP a] => a`. Consider the example: We then get the two paths `p: * & a *` and `p: a *`, and these are equal (as long as `* &` cancels).
 
 A large consideration is whether we want to consider this as an invertible operation on paths. We currently tend to consider it as non-invertible: I.e. we can derive a field-pointer from a parent struct-pointer, but we cannot go back (it is of course theoretically possible to go back, but we don't want to support that).
 
@@ -35,19 +35,19 @@ A large consideration is whether we want to consider this as an invertible opera
 
 ## One-sided invertible AddressOf
 
-We chose to handle complications 1-3 in the following way. We chose to make both `& *` and `* &` collapse, and hence use the logical viewpoint `[Extract a] => a`, `[GEP a] => * a &`. We propose that GEP, Extract and Shift become new built-in accessPath modifying functions, and AddressOf and Shift become new tokens for access paths. This way, we can change the backend representation in the future, without needing front-ends to change their emissions. 
+We chose to handle complications 1-3 in the following way. We chose to make both `& *` and `* &` collapse, and hence use the logical viewpoint `[Extract a] => a`, `[GEP a] => * a &`. We propose that GEP, Extract and Shift become new built-in accessPath modifying functions, and AddressOf and Shift become new tokens for access paths. This way, we can change the backend representation in the future, without needing front-ends to change their emissions.
 
 The elements `<LiteralInteger>` and `<?>` and `&` are considered invertible, but `*` is considered non-invertible (even though, in reality, `*` is invertible and `<?>` is non-invertible). We will maintain the invariant that exclusions cannot contain the tokens `<?>` or `?`, and exclusions cannot have trailing invertible elements.
 
 When we track a context path CP and encounter call with argument access path AP, from the same base, then we need to matchAndDiff. The general approach is the following:
 
- 1. Normalize the paths: We collapse internal elements (`& *` -> nil, `<0>`->nil, `<i> <j>`->`<i+j>`, `<i> <?>`->`<?>`, `<?> <i>`->`<?>`), and split off all trailing invertible elements, into CP = CP_HEAD CP_INV and AP = AP_HEAD AP_INV (we can possibly just maintain this split all the time).
+1.  Normalize the paths: We collapse internal elements (`& *` -> nil, `<0>`->nil, `<i> <j>`->`<i+j>`, `<i> <?>`->`<?>`, `<?> <i>`->`<?>`), and split off all trailing invertible elements, into CP = CP_HEAD CP_INV and AP = AP_HEAD AP_INV (we can possibly just maintain this split all the time).
 
- 2. Suppose AP_HEAD is a prefix or equal to CP_HEAD. That is, CP = AP_HEAD OVERHEAD CP_INV For example, we track base: `* <5> *`, and we encounter foo(`base: * <2>`). In this case, we don't split and track into the function. For this, we mentally rewrite our current path into CP = AP_HEAD AP_INV AP_INV^(-1) OVERHEAD CP_INV, and hence track into the call with translated path AP_INV^(-1) OVERHEAD CP_INV, which would be arg: `<-2> <5> *` = `arg: <3> *`. Now suppose that the call doesn't change anything: Then, we would prepend AP on returning, such that we come out tracking base: `* <2> <3> * = base: * <5> *`, just as it should be.
+2.  Suppose AP_HEAD is a prefix or equal to CP_HEAD. That is, CP = AP_HEAD OVERHEAD CP_INV For example, we track base: `* <5> *`, and we encounter foo(`base: * <2>`). In this case, we don't split and track into the function. For this, we mentally rewrite our current path into CP = AP_HEAD AP_INV AP_INV^(-1) OVERHEAD CP_INV, and hence track into the call with translated path AP_INV^(-1) OVERHEAD CP_INV, which would be arg: `<-2> <5> *` = `arg: <3> *`. Now suppose that the call doesn't change anything: Then, we would prepend AP on returning, such that we come out tracking base: `* <2> <3> * = base: * <5> *`, just as it should be.
 
- 3.  Suppose AP_HEAD is an extension of CP_HEAD. That is, AP = CP_HEAD EXT AP_INV. For example, we track `base: * <2>` and encounter `foo(base: * <5> * <1>)`. Then we mentally rewrite AP = CP_HEAD CP_INV CP_INV^(-1) EXT AP_INV, which would be `AP = (*) (<2>) (<-2>) (<5> *) (<1>)`. We now need to split: I.e. we need to check for the exclusion CP_INV^(-1) EXT, and track both into and around the call. The step-over flow gets an extended exclusion list, and the step-into call will track arg: , i.e. an empty path. If the extemsion is already excluded, i.e. if there exists an exclusion starting with CP_INV^(-1) EXT, then we don't track into, and simply go on. Otherwise, the ongoing flow gets the new exclusion added to its list, possibly removing (shadowing) some existing exclusions: If there existed an exclusion of the form CP_INV^(-1) EXT TRAIL, then it can be deleted because it is implied by the new exclusion. Further, we need to track into the function. For this, the tracked path is empty, with truncated exclusion list: We keep exclusions of the form CP_INV^(-1) EXT TRAIL, and truncate them to TRAIL. Note that this scheme preserves the fact that exclusions always terminate in a non-invertible symbol. In our example, suppose that `<3> *` was excluded, i.e. we originally tracked `base: * <2> \ <3> *`. We now encounter `foo(base: * <2> <-2> <5> *)`: This is excluded, and we don't need to track it. 
-    
- Suppose on the other hand that we started with `base: * <2> \ <3> * *`. Then, we track into, with path `arg: \ *`, and continue tracking with exclusion `base: * <2> \ <3> *` (which shadows the old exclusion). If the call did not change anything, then we will come out with `arg: \ *` again, which translates back to `base: * <5> * \ *`. Naively this might look nonsensical-- we track a pointer, but we don't care about the pointee. However, it makes sense in view of arrays: For example, `base: * <5> * <1> *` is a perfectly valid access path that we still care about! This is due to the unfortunate fact that C and llvm don't properly distinguish between pointers to single objects and pointers to packed arrays.
+3.  Suppose AP_HEAD is an extension of CP_HEAD. That is, AP = CP_HEAD EXT AP_INV. For example, we track `base: * <2>` and encounter `foo(base: * <5> * <1>)`. Then we mentally rewrite AP = CP_HEAD CP_INV CP_INV^(-1) EXT AP_INV, which would be `AP = (*) (<2>) (<-2>) (<5> *) (<1>)`. We now need to split: I.e. we need to check for the exclusion CP_INV^(-1) EXT, and track both into and around the call. The step-over flow gets an extended exclusion list, and the step-into call will track arg: , i.e. an empty path. If the extemsion is already excluded, i.e. if there exists an exclusion starting with CP_INV^(-1) EXT, then we don't track into, and simply go on. Otherwise, the ongoing flow gets the new exclusion added to its list, possibly removing (shadowing) some existing exclusions: If there existed an exclusion of the form CP_INV^(-1) EXT TRAIL, then it can be deleted because it is implied by the new exclusion. Further, we need to track into the function. For this, the tracked path is empty, with truncated exclusion list: We keep exclusions of the form CP_INV^(-1) EXT TRAIL, and truncate them to TRAIL. Note that this scheme preserves the fact that exclusions always terminate in a non-invertible symbol. In our example, suppose that `<3> *` was excluded, i.e. we originally tracked `base: * <2> \ <3> *`. We now encounter `foo(base: * <2> <-2> <5> *)`: This is excluded, and we don't need to track it.
+
+Suppose on the other hand that we started with `base: * <2> \ <3> * *`. Then, we track into, with path `arg: \ *`, and continue tracking with exclusion `base: * <2> \ <3> *` (which shadows the old exclusion). If the call did not change anything, then we will come out with `arg: \ *` again, which translates back to `base: * <5> * \ *`. Naively this might look nonsensical-- we track a pointer, but we don't care about the pointee. However, it makes sense in view of arrays: For example, `base: * <5> * <1> *` is a perfectly valid access path that we still care about! This is due to the unfortunate fact that C and llvm don't properly distinguish between pointers to single objects and pointers to packed arrays.
 
 By using this approach, we don't change any existing code paths, i.e. CPGs that don't use Shift or AddressOf are unchanged. However, it is incubent on frontends to properly translate code such that it does not rely on the non-existing cancellation `* &`. I.e. `&arr[5]` needs to be translated into `arr: <5>` by the frontend. This is not an undue burden: The addressof really must appear in the same expression, since it is a syntactic construct, not a function. `tmp = arr[5]; &tmp` is semantically different, and the addressof does not undo the dereference!
 
@@ -56,6 +56,7 @@ A further issue is that this approach is very unforgiving for policies. Say that
 ## Further examples
 
 Consider
+
 ```
 void foo(T1 arg1, T2 arg2){
     arg1[1] = *arg2;    //return from policy with arg2: <0> *
@@ -71,7 +72,7 @@ foo(p+2, q);    //return twice: [q: *] and [p: <2> <3> \ <-3> *, <-2> *]
                 //CP p: <2> <-2> <5> \ <-3> *
 foo(p[2], q);   //would enter with arg1: <3> * which is excluded
                 //AP p <5> <-5> <2> *
-                //CP p <5> \ <3> *  
+                //CP p <5> \ <3> *
 p[2] = 0; // track: p: <5> \ <-3> *
 sink(p+5); // track p: <5>
 ```

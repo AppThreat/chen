@@ -12,7 +12,7 @@ import resolution recover the dynamic bindings that the raw AST cannot express.
 - SBT 1.10+
 - Node.js 20+
 - `@appthreat/atom-parsetools` installed globally (`npm install -g @appthreat/atom-parsetools`)
-  — provides the `astgen` binary. The frontend also ships platform binaries it can fall back to.
+  : provides the `astgen` binary. The frontend also ships platform binaries it can fall back to.
 - Local clone of [chen](https://github.com/AppThreat/chen): `sbt compile`
 
 ## Conceptual Background
@@ -53,13 +53,13 @@ The `TypeRecoveryParserConfig` mix-in adds `disableDummyTypes` and `typePropagat
 
 Inside `createCpg`, after `astgen` runs:
 
-1. **AstCreationPass** — ingests every JSON AST file; builds the structural graph.
-2. **TypeNodePass** — materialises `TYPE` nodes from `astCreationPass.allUsedTypes()`.
-3. **JsMetaDataPass** — writes the `MetaData` node and a SHA-256 hash of the parsed files.
-4. **BuiltinTypesPass** — seeds builtin JS/TS types (`Object`, `Array`, `String`, …).
-5. **ConfigPass** — creates `CONFIG_FILE` nodes (`package.json`, `tsconfig.json`, …).
-6. **PrivateKeyFilePass** — flags files that look like embedded private keys.
-7. **ImportsPass** — creates `IMPORT` nodes from the AST import statements.
+1. **AstCreationPass**: ingests every JSON AST file; builds the structural graph.
+2. **TypeNodePass**: materialises `TYPE` nodes from `astCreationPass.allUsedTypes()`.
+3. **JsMetaDataPass**: writes the `MetaData` node and a SHA-256 hash of the parsed files.
+4. **BuiltinTypesPass**: seeds builtin JS/TS types (`Object`, `Array`, `String`, …).
+5. **ConfigPass**: creates `CONFIG_FILE` nodes (`package.json`, `tsconfig.json`, …).
+6. **PrivateKeyFilePass**: flags files that look like embedded private keys.
+7. **ImportsPass**: creates `IMPORT` nodes from the AST import statements.
 
 `createCpgWithOverlays` then runs the default overlays: **Base**, **ControlFlow**,
 **TypeRelations**, **CallGraph** (see `X2Cpg.scala`).
@@ -68,12 +68,12 @@ Inside `createCpg`, after `astgen` runs:
 
 `JsSrc2Cpg.postProcessingPasses` (run by `createCpgWithAllOverlays`, and by the `atom` CLI) adds:
 
-1. **JavaScriptInheritanceNamePass** — resolves `extends` parent/child relationships.
-2. **ConstClosurePass** — links `const`-assigned closures to their definitions.
-3. **ImportResolverPass** — resolves CommonJS `require()` and ES6 `import` to their targets.
-4. **JavaScriptTypeRecoveryPass** — iterative interprocedural type propagation (extends the
+1. **JavaScriptInheritanceNamePass**: resolves `extends` parent/child relationships.
+2. **ConstClosurePass**: links `const`-assigned closures to their definitions.
+3. **ImportResolverPass**: resolves CommonJS `require()` and ES6 `import` to their targets.
+4. **JavaScriptTypeRecoveryPass**: iterative interprocedural type propagation (extends the
    shared `XTypeRecovery` framework; iteration count from `typePropagationIterations`).
-5. **JavaScriptTypeHintCallLinker** — links call sites to methods once a type hint is known.
+5. **JavaScriptTypeHintCallLinker**: links call sites to methods once a type hint is known.
 
 > Note: the standalone frontend and `atom` both run these. When `atom` drives the build it also
 > applies `TypeHintPass` (the atom-level call linker that uses `:` as the method-name separator).
@@ -158,13 +158,13 @@ turns the template into `TEMPLATE_DOM` nodes with no framework-specific code.
 
 Svelte's control flow is mapped onto the JSX equivalents, which is what makes it traversable:
 
-| Svelte                               | Emitted as                                                 |
-| ------------------------------------ | ---------------------------------------------------------- |
-| `{#if c}A{:else}B{/if}`              | `ConditionalExpression` with `JSXFragment` branches        |
-| `{#each xs as x, i}`                 | `xs.map((x, i) => <>…</>)` — a real `map` call and closure |
-| `{#await p}…{:then v}`               | `p.then(v => <>…</>, e => <>…</>)`                         |
-| `{#snippet f(a)}` / `{@render f(x)}` | assignment of an arrow function / a call                   |
-| `on:click={h}`, `bind:value={q}`     | `JSXAttribute` with a `JSXNamespacedName`                  |
+| Svelte                               | Emitted as                                                |
+| ------------------------------------ | --------------------------------------------------------- |
+| `{#if c}A{:else}B{/if}`              | `ConditionalExpression` with `JSXFragment` branches       |
+| `{#each xs as x, i}`                 | `xs.map((x, i) => <>…</>)`: a real `map` call and closure |
+| `{#await p}…{:then v}`               | `p.then(v => <>…</>, e => <>…</>)`                        |
+| `{#snippet f(a)}` / `{@render f(x)}` | assignment of an arrow function / a call                  |
+| `on:click={h}`, `bind:value={q}`     | `JSXAttribute` with a `JSXNamespacedName`                 |
 
 Query the template like any other DOM:
 
@@ -212,8 +212,8 @@ instance script, so markup renders after it even when the `<script>` tag sits be
 
 ## SvelteKit routes
 
-SvelteKit has no route-registration call for the Express-style patterns to match — a `load`
-exported from `+page.server.ts` _is_ the handler — so `ChennaiTagsPass` keys off the file name
+SvelteKit has no route-registration call for the Express-style patterns to match: a `load`
+exported from `+page.server.ts` _is_ the handler: so `ChennaiTagsPass` keys off the file name
 instead:
 
 | File                                                         | Entrypoints tagged `framework-route`                                          |
@@ -222,7 +222,7 @@ instead:
 | `+server.*`                                                  | `GET POST PUT PATCH DELETE OPTIONS HEAD fallback`                             |
 | `hooks.server.*`, `hooks.*`, `hooks.client.*`                | `handle handleError handleFetch handleValidationError init reroute transport` |
 
-The request is what the event's members hold — `{ params, url, request, cookies }` — and those
+The request is what the event's members hold: `{ params, url, request, cookies }`: and those
 member reads are tagged `framework-input` (`{ url }` lowers to `url = param1_0.url`, so the read
 `param1_0.url` is the source). `locals`, `parent()`, `fetch`, `platform` and the other helpers are
 not the request: what a server hook writes to `event.locals.user` reaches the `locals.user` reads of
@@ -233,8 +233,8 @@ functions in the same file are left alone; `handleFetch` sees the app's own requ
 
 The request path crosses a file boundary with no edge in the graph: the server's `load` return
 becomes the component's `data` prop by SvelteKit convention, not by a call or an import. A route
-component (`+page.svelte`, `+layout.svelte`) reads it member by member — `data.article.title`,
-`form.preview` — and each read is tagged with the source behind that member of what `load` (or the
+component (`+page.svelte`, `+layout.svelte`) reads it member by member: `data.article.title`,
+`form.preview`: and each read is tagged with the source behind that member of what `load` (or the
 form action, or an enclosing layout's `load`) returned, so a sanitised member stays clean beside a
 tainted one. A component no element in the code renders keeps `$props()` as its input boundary;
 one an element renders gets each prop from what its parents pass.
@@ -245,8 +245,8 @@ one an element renders gets each prop from what its parents pass.
 Notice.svelte    L13 {@html content}                  [framework-output]
 ```
 
-Note that a flow whose source and sink land on the _same line_ — a read straight into
-`{@html data.body}` — is suppressed by `ReachableSlicing` as zero-information, since `toSlice`
+Note that a flow whose source and sink land on the _same line_: a read straight into
+`{@html data.body}`: is suppressed by `ReachableSlicing` as zero-information, since `toSlice`
 renders at most one node per `file#line`. Svelte 4's `export let` props are read by name (the parent
 assigns the binding, so there is no producing call); `$props()` is the Svelte 5 form. The URL is
 also read from `page` (`$app/state`) or the legacy `$page` store, which are tagged too.
@@ -261,16 +261,16 @@ injected as. None of them needs an SBOM; where a framework auto-imports its API 
 SvelteKit's `$app`), the project's `package.json` dependencies and file conventions are the
 evidence instead.
 
-| Recognizer | Sources | Sinks |
-| --- | --- | --- |
-| `DomRecognizer` (always) | `location.*`, `document.URL`/`referrer`/`cookie`, `window.name`, `message`/`hashchange` events (not when the handler compares `event.origin` by equality); as `service-ingress`, Web Storage and `fetch`/XHR/axios/ky/ofetch responses | `innerHTML`/`outerHTML`/`srcdoc` writes, `insertAdjacentHTML`, `document.write`, URL attributes, `eval`/`Function`/string timers, `location` writes, `window.open`, `postMessage(_, '*')`, `document.cookie`, requests |
-| `AngularRecognizer` | `ActivatedRoute`/`Snapshot` reads and observable callbacks, resolvers/guards, `Router.url`, `Location.path()`, `@Input()`, `input()`/`model()`, `@HostListener('window:message')` and `host: { '(window:message)': ... }`, form `valueChanges`, HttpClient responses through service methods | `bypassSecurityTrust*`, `Renderer2.setProperty/setAttribute`, HttpClient and `httpResource` request URLs, `Router.navigateByUrl` |
-| `ReactRecognizer` | component props, router hooks, loaders/actions, Next.js route handlers, pages, `cookies()`/`headers()`, `'use server'` functions, React 19 form actions, Qwik `routeLoader$`/`routeAction$`/`server$` | `redirect()`, `NextResponse.redirect/rewrite`, `navigate()`/`router.push()`/`<Navigate to>` with an unanchored target |
-| `VueRecognizer` | `useRoute()`, `this.$route`, props (also the Options API), guards, directive bindings, Nuxt request composables, `useFetch`/`useAsyncData` | `navigateTo(_, { external })`, `useHead` scripts, `h()` with `innerHTML`, router navigation |
-| `NitroRecognizer` | `defineEventHandler` events, h3 readers, task payloads | `sendRedirect`, `send`, markup returned by a handler, `proxyRequest`, server `$fetch`, `useStorage` keys |
-| `SvelteRecognizer` | `load`/endpoint/hook parameters, `$props()`, `export let`, `page`/`$page`, `use:` action values | `redirect()`, `goto()` |
-| `NodeRecognizer` | server HTTP client responses | `child_process` (also through `promisify`), `fs`, `vm`, computed `require`, SQL strings (pg, mysql2, sqlite3, `@appthreat/sqlite3`, better-sqlite3, `node:sqlite`, knex, prisma, db0, ...) |
-| `LitRecognizer`, `JQueryRecognizer`, `EmberRecognizer`, `AstroRecognizer` | `@property()`, ajax responses, `model(params)`, the `Astro` global, endpoint/middleware/action context | `unsafeHTML`, `.innerHTML=${}`, `$(html)`, `.html()`, `$.globalEval`, `htmlSafe`, `redirect()` |
+| Recognizer                                                                | Sources                                                                                                                                                                                                                                                                                      | Sinks                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DomRecognizer` (always)                                                  | `location.*`, `document.URL`/`referrer`/`cookie`, `window.name`, `message`/`hashchange` events (not when the handler compares `event.origin` by equality); as `service-ingress`, Web Storage and `fetch`/XHR/axios/ky/ofetch responses                                                       | `innerHTML`/`outerHTML`/`srcdoc` writes, `insertAdjacentHTML`, `document.write`, URL attributes, `eval`/`Function`/string timers, `location` writes, `window.open`, `postMessage(_, '*')`, `document.cookie`, requests |
+| `AngularRecognizer`                                                       | `ActivatedRoute`/`Snapshot` reads and observable callbacks, resolvers/guards, `Router.url`, `Location.path()`, `@Input()`, `input()`/`model()`, `@HostListener('window:message')` and `host: { '(window:message)': ... }`, form `valueChanges`, HttpClient responses through service methods | `bypassSecurityTrust*`, `Renderer2.setProperty/setAttribute`, HttpClient and `httpResource` request URLs, `Router.navigateByUrl`                                                                                       |
+| `ReactRecognizer`                                                         | component props, router hooks, loaders/actions, Next.js route handlers, pages, `cookies()`/`headers()`, `'use server'` functions, React 19 form actions, Qwik `routeLoader$`/`routeAction$`/`server$`                                                                                        | `redirect()`, `NextResponse.redirect/rewrite`, `navigate()`/`router.push()`/`<Navigate to>` with an unanchored target                                                                                                  |
+| `VueRecognizer`                                                           | `useRoute()`, `this.$route`, props (also the Options API), guards, directive bindings, Nuxt request composables, `useFetch`/`useAsyncData`                                                                                                                                                   | `navigateTo(_, { external })`, `useHead` scripts, `h()` with `innerHTML`, router navigation                                                                                                                            |
+| `NitroRecognizer`                                                         | `defineEventHandler` events, h3 readers, task payloads                                                                                                                                                                                                                                       | `sendRedirect`, `send`, markup returned by a handler, `proxyRequest`, server `$fetch`, `useStorage` keys                                                                                                               |
+| `SvelteRecognizer`                                                        | `load`/endpoint/hook parameters, `$props()`, `export let`, `page`/`$page`, `use:` action values                                                                                                                                                                                              | `redirect()`, `goto()`                                                                                                                                                                                                 |
+| `NodeRecognizer`                                                          | server HTTP client responses                                                                                                                                                                                                                                                                 | `child_process` (also through `promisify`), `fs`, `vm`, computed `require`, SQL strings (pg, mysql2, sqlite3, `@appthreat/sqlite3`, better-sqlite3, `node:sqlite`, knex, prisma, db0, ...)                             |
+| `LitRecognizer`, `JQueryRecognizer`, `EmberRecognizer`, `AstroRecognizer` | `@property()`, ajax responses, `model(params)`, the `Astro` global, endpoint/middleware/action context                                                                                                                                                                                       | `unsafeHTML`, `.innerHTML=${}`, `$(html)`, `.html()`, `$.globalEval`, `htmlSafe`, `redirect()`                                                                                                                         |
 
 **Vocabulary.** Sources are `framework-input` (attacker data) or `service-ingress` (remote data).
 Sinks are `framework-output`, `code-execution`, `http-client` (`ssrf` on the server), `sql`,
@@ -282,7 +282,7 @@ boolean or a number about its arguments (`allow.has(x)`, `url.startsWith('/')`) 
 
 **What is not a sink.** A value that the code anchors cannot be redirected: a request to
 `/search?q=${q}` or a navigation to `'/search?q=' + q` keeps its origin, and a template `href`
-starting with `/` can never become `javascript:`. A variable in the *path* of a fixed URL
+starting with `/` can never become `javascript:`. A variable in the _path_ of a fixed URL
 (`/api/items/${id}`) is client-side path traversal and is a sink; a variable base
 (`${this.apiUrl}/items`) makes only the base one, and a URL that is configuration - a service's
 own field (`this.http.put(this.host, body)`), a SCREAMING_CASE constant, `environment.*` - none.
@@ -294,7 +294,29 @@ value goes to the parent component.
 **API chaining.** Data the application received or stored itself - a response, a WebSocket
 message, Web Storage, all `service-ingress` - that reaches nothing but the URL of another request
 is how an API is walked (an id from one response in the path of the next), and atom's reachables
-drops such flows for JavaScript. The same data reaching markup or code is still reported.
+drops such flows for JavaScript. The same data reaching markup or code is still reported. The
+suppression is judged on effective tags, so it also covers Angular's `HttpClient`:
+`await firstValueFrom(this.http.get(url))` ends on a producer wrapper whose `this` argument is
+untagged, and the request inside the wrapper is what the judgement reads; a tapped or awaited
+chain is dropped, a route parameter that decides the URL is still reported.
+
+**Angular template pairing.** A component class is paired with its template even when the
+selector is compound (`tr[app-row]`, `.app-marked`) or the template is only named through
+`templateUrl`; the pairing falls back through the selector match and the decorator's metadata,
+so template-side reads (`route` spelled in a template, an `@Input` bound from the parent) reach
+the class's bridges.
+
+**Bound expressions and param-filled fields.** `bridgeInputs` follows a value to where it was
+bound: a parent method or getter, a relay through a grandparent component, a route read the
+template spells. `MemberTaintBridge` also covers parameter properties (`constructor(private
+route: ActivatedRoute)`), and matches a caller to the class that declares it, so `this.route`
+is a source in the whole class, not only where the constructor ran.
+
+**Sequential rxjs provenance.** A derivation through the replacing operators (`map`,
+`switchMap`, `switchMapTo`) is followed: the projection function's return is derived from its
+parameter, so `route.queryParamMap.pipe(map(q => q.get('next')))` keeps the route parameter as
+the source of what the projected value reaches. Provenance stops where an operator replaces the
+value with something unrelated, which is the point of the operator.
 
 **Service calls.** The frontend cannot type `this.products` in `this.products.feed(url)`; where the
 member was injected as one of the project's own classes, the Angular recognizer resolves the call
@@ -310,7 +332,10 @@ derivation that returns a sanitiser's result a sanitiser itself.
 **Package attribution.** Each sink tagged by the recognizers or by the earlier tag passes is also
 tagged with the purl of the npm package its callee is bound to - an import, a member of a module
 binding, a handle made from one (`pool = new pg.Pool()`), or for Angular the type a member was
-injected as. Where none of those names a package, the callee's resolved name does when it starts
+injected as. The injected form covers a chained call on the injected handle too: in
+`inject(Router).parseUrl(x)` the call is attributed through the receiver type, so
+`@angular/core` (the package that provides `inject`) never names it. `@angular/common` request
+verbs are `http-client` sinks through the dependency boundary. Where none of those names a package, the callee's resolved name does when it starts
 with a module the project imports (`express:Response:send`), and a member read made a sink
 (`resource.create.send`) is attributed through its base. The purl is the one the project's cdxgen
 SBOM (`bom.json`, which reachables requires) gives the package, written exactly as there; chen
@@ -320,6 +345,16 @@ the module's name (`node:fs`) and what it is about (`file-io`; `http`, `web`, `n
 `database`, `sql` for `sqlite`). Sources are not attributed: a purl tag is a sink tag for
 reachables. A request sink - the part of a URL - carries the purl of the request it is passed to
 (`q` in `axios.get(q)`).
+
+**Imports and modules.** A query-suffixed specifier (`import x from "pkg?raw"`) resolves to the
+module the query selects, not to a file with a question mark in its name, on both the import
+edges and the dynamic-import paths. The TypeScript 7.1 import phases keep the `import` call
+name with a phased code (`import.source(...)`, `import.defer(...)`), and an import type may
+carry `with:` attributes (`import("m", { with: { type: "json" } })`) without losing its
+specifier. A CommonJS default export is named after its package: `const express =
+require("express")` resolves the callable and its members to `express:default` with module
+`express`, so sinks and attribution read like the ESM form, and `@types/*` declarations refine
+the names when installed.
 
 **Def-use edges.** Two JavaScript-only refinements in the reaching-definition edges matter as
 much as any tag: a read of a read (`route.query.next`, `e.data.html`, `path.split('#')[1]`) is
@@ -361,7 +396,7 @@ template as JSX (see atom-parsetools' `docs/ASTGEN.md`), so `Astro.url`/`Astro.p
 ## Notes for Security Analysts
 
 - Without `ImportResolverPass`, calls into third-party modules keep a `methodFullName` of
-  `<unknownFullName>` and cannot be matched by framework taggers — always run the
+  `<unknownFullName>` and cannot be matched by framework taggers: always run the
   post-processing passes (the `atom` CLI does this automatically).
 - `tsTypes=true` invokes the TypeScript compiler during astgen; it produces far richer type
   information but is slower. Disable it with `--no-tsTypes` for very large pure-JS code bases.
@@ -393,8 +428,8 @@ parameter. Each value of the props object is named after its prop (`argumentName
 unnamed. Single-file components (`.vue`, `.svelte`, `.astro`) are files, not functions, and are not
 resolved: their prop reads take what the elements pass under that prop's name.
 
-**Props are sources only where nothing in the code feeds them.** A component no element renders —
-a page, a component handed to a router or a library — gets its props from outside, so its props
+**Props are sources only where nothing in the code feeds them.** A component no element renders
+(a page, a component handed to a router or a library) gets its props from outside, so its props
 are a source. One that elements render gets them from its parents; one a framework feeds from data
 functions gets them from those (React Router `loaderData`/`actionData`, SvelteKit `data`/`form`, a
 Vue router `props` function), member by member. Angular inputs follow the same rule through the

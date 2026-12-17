@@ -16,7 +16,7 @@ the version compatibility rules.
 
 An atom file is an [overflowdb2](https://github.com/AppThreat/overflowdb2) graph database
 serialised to a single file. Despite the `.atom` extension it is functionally identical to the
-historical `.bin` format — both are H2 **MVStore** files. The storage layer lives in
+historical `.bin` format: both are H2 **MVStore** files. The storage layer lives in
 `overflowdb2/core/src/main/java/overflowdb/storage`:
 
 | File                      | Role                                                          |
@@ -32,8 +32,8 @@ historical `.bin` format — both are H2 **MVStore** files. The storage layer li
 
 `OdbStorage` keeps several MVStore maps. The two key ideas:
 
-1. **Node map** — `long nodeId → byte[]` holding the MessagePack-serialised node.
-2. **String glossary** — `stringToInt` / `intToString` maps that intern every label, property
+1. **Node map**: `long nodeId → byte[]` holding the MessagePack-serialised node.
+2. **String glossary**: `stringToInt` / `intToString` maps that intern every label, property
    key, and edge label to a small integer. Serialised nodes store these integer IDs, not strings,
    which dramatically shrinks the file. In-heap caches sit in front of the glossary maps because a
    direct MVStore lookup per access would dominate serialization time on large graphs; schema-derived
@@ -73,13 +73,13 @@ round trip.
 
 `OdbStorage` writes metadata entries including:
 
-- `STORAGE_FORMAT_VERSION` — currently **3** (`STORAGE_FORMAT_VERSION = 3`).
-- `STRING_TO_INT_MAX_ID` — glossary high-water mark.
-- `LIBRARY_VERSIONS_ENTRY_*` — library versions captured at persist time.
+- `STORAGE_FORMAT_VERSION`: currently **3** (`STORAGE_FORMAT_VERSION = 3`).
+- `STRING_TO_INT_MAX_ID`: glossary high-water mark.
+- `LIBRARY_VERSIONS_ENTRY_*`: library versions captured at persist time.
 
 On open, if the file's `STORAGE_FORMAT_VERSION` does not match exactly, opening fails with a
 `BackwardsCompatibilityError`. **Atom files are not forward/backward compatible across format
-versions** — regenerate the atom after a major chen/overflowdb2 upgrade.
+versions**: regenerate the atom after a major chen/overflowdb2 upgrade.
 
 ## Loading an atom file (the real API)
 
@@ -124,7 +124,7 @@ rather than spilling to disk during analysis.
   `GraphFragmentCodec`, encoding a single file's mini-graph so it can be warm-restored and stitched
   later (Lesson 8).
 - Because the glossary interns strings, two atoms of the same project can differ byte-for-byte even
-  when semantically identical — node-iteration order and glossary assignment vary. Diff at the
+  when semantically identical: node-iteration order and glossary assignment vary. Diff at the
   graph level (node/edge counts, query results), not the byte level.
 - Always `cpg.close()` (or use the frontend's managed lifecycle). An unflushed MVStore can leave a
   partially written, unopenable file.

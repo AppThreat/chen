@@ -2,8 +2,8 @@
 
 ### Learning Objective
 
-Understand how `MethodFlowSummary` objects are computed — callee-before-caller over call-graph
-SCCs — and how they let the reachability engine prune provably-empty cross-call work without
+Understand how `MethodFlowSummary` objects are computed: callee-before-caller over call-graph
+SCCs: and how they let the reachability engine prune provably-empty cross-call work without
 changing analysis results.
 
 ### Pre-requisites
@@ -16,7 +16,7 @@ changing analysis results.
 
 The backward query engine (`Engine`) is interprocedural: when it reaches a call-site argument it
 spawns a new `TaskSolver` for the matching callee. On large codebases with deep call graphs this
-produces many redundant tasks — for example, the same library utility method may be visited once
+produces many redundant tasks: for example, the same library utility method may be visited once
 per distinct call site, each time recomputing the same facts.
 
 **Method flow summaries** solve this by precomputing, _independently of any query_, which formal
@@ -71,11 +71,11 @@ case class MethodFlowSummary(
           paramToParamOut.values.exists(_.contains(outIndex))
 ```
 
-`SummaryLookup` is a type alias `String => Option[MethodFlowSummary]` — the closure passed to
+`SummaryLookup` is a type alias `String => Option[MethodFlowSummary]`: the closure passed to
 callee-aware summary computation so computed summaries can be plugged in for callee calls
 discovered during the BFS over `REACHING_DEF` edges.
 
-#### 2. FlowSummaryComputer — loading or computing
+#### 2. FlowSummaryComputer: loading or computing
 
 Source: `dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/summaries/FlowSummaryComputer.scala`
 
@@ -141,7 +141,7 @@ Key design points:
 - `stronglyConnectedComponents` (from `CpgAlgorithms`) partitions the call graph into SCCs.
 - `calleeFirstOrder` applies Kahn's algorithm on the acyclic condensation of the SCC DAG, then
   reverses the order so callee SCCs come before caller SCCs.
-- A method with a declared `FlowSemantic` always uses `fromSemantic` — the declared mapping is
+- A method with a declared `FlowSemantic` always uses `fromSemantic`: the declared mapping is
   authoritative and skips body analysis.
 
 #### 3. How fromSemantic derives a summary
@@ -169,7 +169,7 @@ def fromSemantic(method: Method, semantic: FlowSemantic): MethodFlowSummary =
     returnFromInternal = false, Set.empty)
 ```
 
-Any parameter _not_ listed in a mapping is implicitly sanitized — this is the critical property
+Any parameter _not_ listed in a mapping is implicitly sanitized: this is the critical property
 that makes declared semantics function as taint sanitizers in addition to pass-through declarations.
 
 #### 4. Using summaries in the query engine
@@ -203,7 +203,7 @@ val flows   = sinks.reachableByFlows(sources).l
 println(s"Flows found: ${flows.size}")
 ```
 
-#### 5. atom CLI — summaries are on by default
+#### 5. atom CLI: summaries are on by default
 
 Method flow summaries are part of the default Flux bundle in atom. There is no separate flag: they
 are built and used for reachables slicing whenever the Flux engine is active (the default), and are
@@ -218,7 +218,7 @@ atom -l javasrc --with-data-deps \
 
 In `Atom.scala`, the default (Flux) path triggers:
 
-1. `CacheControl.enable(CacheControl.Summary)` — activates the per-atom summary JSON cache stored
+1. `CacheControl.enable(CacheControl.Summary)`: activates the per-atom summary JSON cache stored
    next to the `.atom` file.
 2. During enhancement, `FlowSummaryComputer.computeAll` runs and `FlowSummaryTagsPass` writes a
    `flow-summary` tag onto each `METHOD` node, so the facts serialize with the atom.
@@ -254,4 +254,4 @@ For a mutually recursive pair `A ↔ B`:
 3. If the intra-procedural `REACHING_DEF` edges of `A` send param 1 to the return, `A`'s summary
    gains `paramToReturn = {1}`.
 4. Second iteration: `summaryOf(B)` now sees `A`'s updated summary and may gain entries.
-5. Loop continues until no summary changes — typically 2–3 iterations for simple mutual recursion.
+5. Loop continues until no summary changes: typically 2 to 3 iterations for simple mutual recursion.

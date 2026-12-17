@@ -29,7 +29,7 @@ destination parameters or the return value. When the engine crosses a call site:
 - If no semantic exists for an external callee, the call is treated as opaque (no propagation).
 
 `PassThroughMapping` is a shorthand: every non-receiver parameter (index ≥ 1) flows both to itself
-(output parameter) and to the return value — useful for wrappers that forward taint unchanged.
+(output parameter) and to the return value: useful for wrappers that forward taint unchanged.
 
 **Language-scoped and framework semantics.** `DefaultSemantics()` carries only summaries whose
 names cannot collide across languages (operators, fully-qualified JDK/Java calls). Summaries
@@ -59,7 +59,7 @@ Source: `dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryen
 
 ```scala
 case class EngineContext(
-  semantics: Semantics = DefaultSemantics(),
+  semantics: Semantics = DefaultSemantics.memoised,
   config: EngineConfig = EngineConfig()
 )
 
@@ -69,11 +69,18 @@ case class EngineConfig(
   shareCacheBetweenTasks: Boolean = true,
   maxArgsToAllow: Int = 100,           // prune excessively wide call sites
   maxOutputArgsExpansion: Int = 100,
-  var useFluxEngine: Boolean = false,  // reserved; no cross-sink cache today
-  var useSummaries: Boolean = false,   // opt-in: prune via MethodFlowSummary
+  var useSummaries: Boolean = false,   // opt-in (atom wires it to its Flux engine flag):
+                                       // prune cross-call tasks a MethodFlowSummary
+                                       // proves cannot carry taint
   summaries: Map[String, MethodFlowSummary] = Map.empty
 )
 ```
+
+The engine selects the reaching-definitions solver before queries run, at the
+`OssDataFlowOptions.useFluxEngine` level (Lesson 13); `EngineConfig` has no engine switch. The
+default `Semantics` is the shared, memoised `DefaultSemantics.memoised`: constructing fresh
+`DefaultSemantics()` per query re-parses the same tables, and mutating the memoised instance is
+forbidden (Lesson 15 and `v4/api.md` cover the rules).
 
 `maxCallDepth` is the primary tuning knob for reachability queries: higher values find deeper
 interprocedural flows at the cost of exponential path explosion. The default 3 is conservative
@@ -128,7 +135,7 @@ Source: `dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/Default
 
 `DefaultSemantics()` returns a pre-populated `Semantics` covering:
 
-- All CPG operator nodes (addition, fieldAccess, cast, indexAccess, …) — so arithmetic over tainted
+- All CPG operator nodes (addition, fieldAccess, cast, indexAccess, …): so arithmetic over tainted
   data propagates correctly.
 - Common C stdlib functions (`strlen`, `memcpy`, …).
 - Common Java SDK methods (`String.split` via `PassThroughMapping`, etc.).
@@ -154,11 +161,11 @@ import io.appthreat.dataflowengineoss.DefaultSemantics
 import io.shiftleft.semanticcpg.language.*
 
 val cpg = Cpg.withStorage("/tmp/atomdemo/app.atom")
-implicit val semantics = DefaultSemantics()
+implicit val semantics = DefaultSemantics.memoised
 implicit val context   = EngineContext(semantics, EngineConfig(maxCallDepth = 4))
 
 val sources = cpg.call.name("getParameter").argument.l          // HTTP input
-val sinks   = cpg.call.name("executeQuery").argument.index(1).l // SQL sink
+val sinks   = cpg.call.name("executeQuery").argument(1).l       // SQL sink
 
 // reachableByFlows returns Iterator[Path]; each Path is a sequence of PathElement
 val flows = sinks.reachableByFlows(sources).l
@@ -189,7 +196,7 @@ class PassesExt(traversal: Iterator[Path]):
       traversal.filterNot(_.elements.exists(predicate))
 ```
 
-These are post-query DSL filters — they do not re-run the engine, they simply partition the result
+These are post-query DSL filters: they do not re-run the engine, they simply partition the result
 set. Equivalent traversal-function forms `passes` and `passesNot` also exist for complex predicates
 expressed as node traversals.
 

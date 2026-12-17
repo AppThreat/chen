@@ -12,19 +12,19 @@ invoked, and how `ExternalCommand` drives the subprocess.
 - SBT 1.10+
 - Node.js 20+ (for the JavaScript/TypeScript `astgen`)
 - A Ruby runtime (for `rbastgen` / `ruby_ast_gen`)
-- `@appthreat/atom-parsetools` installed globally — provides `astgen` and `rbastgen`
+- `@appthreat/atom-parsetools` installed globally: provides `astgen` and `rbastgen`
 
 ## Conceptual Background
 
 The grammars of JavaScript, TypeScript, and Ruby change frequently and are awkward to re-implement
 in Scala. Rather than maintaining hand-written parsers, chen delegates parsing to native tools
-written in the target ecosystems — the **ASTGen runners**:
+written in the target ecosystems: the **ASTGen runners**:
 
 | Language         | Binary            | Runner class                                       |
 | ---------------- | ----------------- | -------------------------------------------------- |
 | JS/TS/Vue/Svelte | `astgen`          | `jssrc2cpg/.../utils/AstGenRunner`                 |
 | Ruby             | `rbastgen`        | `ruby2atom/.../parser/RubyAstGenRunner`            |
-| Python           | _(none)_          | native `PyParser` in `pysrc2cpg` — no subprocess   |
+| Python           | _(none)_          | native `PyParser` in `pysrc2cpg`: no subprocess    |
 | PHP              | `php-parser` phar | invoked from `php2atom` via the local `php` binary |
 
 The shared base, `AstGenRunnerBase`, lives in
@@ -32,9 +32,9 @@ The shared base, `AstGenRunnerBase`, lives in
 
 The pipeline is:
 
-1. **Runner invocation** — the Scala frontend executes the native generator as a subprocess.
-2. **Parse and export** — the runner writes one JSON AST file per source file into an output dir.
-3. **Graph ingestion** — `AstCreationPass` reads the JSON and builds the CPG.
+1. **Runner invocation**: the Scala frontend executes the native generator as a subprocess.
+2. **Parse and export**: the runner writes one JSON AST file per source file into an output dir.
+3. **Graph ingestion**: `AstCreationPass` reads the JSON and builds the CPG.
 
 ### Binary selection
 
@@ -132,7 +132,7 @@ astCreationPass.createAndApply()                                 // ingests JSON
 - **Python is the exception.** `pysrc2cpg` parses in-process with `PyParser`; there is no Python
   subprocess and no `CHEN_ASTGEN_OUT`-style reuse.
 - A version mismatch between the bundled binary and the value in `application.conf` makes the
-  runner fall back to the packaged binary — useful to know when debugging "wrong AST" issues
+  runner fall back to the packaged binary: useful to know when debugging "wrong AST" issues
   after a global `astgen` upgrade.
 - `ExternalCommand.run` wraps the command in the platform shell (`sh -c` / `cmd /c`), so shell
   metacharacters in paths must be quoted.
@@ -146,4 +146,4 @@ astCreationPass.createAndApply()                                 // ingests JSON
 - **Single-file components run through the same JS invocation.** `.vue` and `.svelte` files are
   discovered by the main `astgen -t ts|flow` run; the extra `-t vue` pass exists only for
   `.vue`-specific type handling. Svelte components come back as ordinary Babel JSX, so no chen-side
-  node types are involved — see [Lesson 4](lesson-4-jssrc2cpg.md) for the mapping table.
+  node types are involved: see [Lesson 4](lesson-4-jssrc2cpg.md) for the mapping table.

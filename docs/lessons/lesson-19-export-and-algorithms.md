@@ -49,7 +49,7 @@ private val supportedAlgorithms =
 | Algorithm    | What it computes                                                     |
 | ------------ | -------------------------------------------------------------------- |
 | `scc`        | Strongly connected components of the call graph (recursion clusters) |
-| `toposort`   | Topological sort with SCC grouping — callee-before-caller ordering   |
+| `toposort`   | Topological sort with SCC grouping: callee-before-caller ordering    |
 | `dominators` | Per-method dominator tree over CFG edges (immediate dominators)      |
 | `paths`      | Call paths between a `--source` method and a `--target` method       |
 | `centrality` | PageRank + in-degree centrality over the callee call graph           |
@@ -139,7 +139,7 @@ cpg.close()
 ## Notes
 
 - `toposort` ordering is exactly the callee-before-caller order the flow-summary computer relies
-  on (Lesson 15) — useful for sanity-checking interprocedural analysis order.
+  on (Lesson 15): useful for sanity-checking interprocedural analysis order.
 - `dominators` operates over **CFG** edges within each method, not the call graph; it answers
   intra-procedural "which statement must execute before this one" questions.
 - The `gnn` exporter emits node feature vectors and edge lists as JSON, ready to feed into

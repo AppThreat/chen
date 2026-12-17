@@ -3,8 +3,8 @@
 [overflowdb2](https://github.com/AppThreat/overflowdb2) is the graph database underneath every
 chen graph. It keeps nodes on the heap while there is room and evicts them to an on-disk store
 (an H2 MVStore) when the heap fills up, which is what lets chen build and query graphs larger
-than the heap. chen 3.4.0 used overflowdb2 3.0.5 (through cpg2 3.0.5). chen 4.0.0 uses
-overflowdb2 3.1.2.
+than the heap. chen 3.4.0 used overflowdb2 3.0.5 (through cpg2 3.0.5). chen 4.0.10 uses
+overflowdb2 3.1.3, through cpg2 3.1.3.
 
 The work between those versions was about running reliably under memory pressure and with many
 threads: atom runs that used to crash, hang or lose nodes on small heaps now finish with the same
@@ -76,13 +76,13 @@ heaps:
 
 These matter only to code that uses overflowdb directly rather than through chen's traversals:
 
-| Change | Since |
-|---|---|
+| Change                                                                                                                                                                         | Since |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
 | An initial traversal such as `cpg.method` iterates a snapshot taken on first use. Nodes added during the iteration are not visited, and concurrent changes no longer break it. | 3.1.2 |
-| `NodesList.nodesByLabel` returns a read-only `LabelNodes` snapshot instead of an `ArrayList<Node>`. | 3.1.2 |
-| `NodesWriter.writeAndClearBatched` returns `Failures` instead of `void`. | 3.1.2 |
-| `HeapUsageMonitor.install(ReferenceManager, int)` returns the monitor, which must be closed. | 3.0.6 |
-| `GraphFragmentCodec.encode` takes a `PropertyReader`; the three-argument form remains for `DetachedNodeGeneric`. | 3.1.1 |
+| `NodesList.nodesByLabel` returns a read-only `LabelNodes` snapshot instead of an `ArrayList<Node>`.                                                                            | 3.1.2 |
+| `NodesWriter.writeAndClearBatched` returns `Failures` instead of `void`.                                                                                                       | 3.1.2 |
+| `HeapUsageMonitor.install(ReferenceManager, int)` returns the monitor, which must be closed.                                                                                   | 3.0.6 |
+| `GraphFragmentCodec.encode` takes a `PropertyReader`; the three-argument form remains for `DetachedNodeGeneric`.                                                               | 3.1.1 |
 | `PropertyKey -> value` builds a `Property` again under Scala 3.10, through extension methods in the `overflowdb` package object; import `overflowdb.*` or use `key.of(value)`. | 3.1.0 |
 
 ## Build and toolchain

@@ -10,9 +10,9 @@ into a CPG: how PHP relies on an external `php-parser` and a local PHP runtime, 
 
 - JDK 23+ (OpenJDK or GraalVM)
 - SBT 1.10+
-- **PHP 7.1+** (8.3+ recommended), available on `PATH`, with the zip/xml extensions — required by
+- **PHP 7.1+** (8.3+ recommended), available on `PATH`, with the zip/xml extensions: required by
   `php2atom`.
-- **Ruby** 3.4.x or 4.0.x plus `@appthreat/atom-parsetools`, which provides `rbastgen` — required
+- **Ruby** 3.4.x or 4.0.x plus `@appthreat/atom-parsetools`, which provides `rbastgen`: required
   by `ruby2atom`. A generator that cannot parse still exits 0, so an unusable `rbastgen` yields an
   _empty_ graph rather than an error: check `rbastgen --version` first if Ruby results come back
   empty.
@@ -53,13 +53,13 @@ The frontend first checks `php --version` and that `PhpParser` initialises; if e
 returns a `Failure` and writes no atom. Otherwise:
 
 1. **MetaDataPass** (language = `PHP`)
-2. **AstCreationPass** — ingests the JSON AST from `php-parser`.
-3. **ConfigFileCreationPass** — `composer.json`, `.ini`, etc.
-4. **AstParentInfoPass** — records AST parent metadata used by later linking.
-5. **AnyTypePass** — assigns `ANY` to as-yet-unresolved types.
-6. **TypeNodePass.withTypesFromCpg** — materialises `TYPE` nodes.
-7. **LocalCreationPass.allLocalCreationPasses** — creates `LOCAL` nodes per scope.
-8. **ClosureRefPass** — links closures to captured variables.
+2. **AstCreationPass**: ingests the JSON AST from `php-parser`.
+3. **ConfigFileCreationPass**: `composer.json`, `.ini`, etc.
+4. **AstParentInfoPass**: records AST parent metadata used by later linking.
+5. **AnyTypePass**: assigns `ANY` to as-yet-unresolved types.
+6. **TypeNodePass.withTypesFromCpg**: materialises `TYPE` nodes.
+7. **LocalCreationPass.allLocalCreationPasses**: creates `LOCAL` nodes per scope.
+8. **ClosureRefPass**: links closures to captured variables.
 
 Post-processing: **PhpSetKnownTypesPass** seeds builtin PHP types (`array`, `string`, `int`, …).
 
@@ -88,7 +88,7 @@ means repointing the wrapper (`RUBY_ASTGEN_BIN=/path/to/ruby_ast_gen/exe/ruby_as
 replacing `rbastgen`.
 
 When the executable itself has to change, `RubyAstGenRunner` resolves it in this order, so no
-`PATH` juggling is needed — which matters because ruby2atom usually runs inside another process
+`PATH` juggling is needed: which matters because ruby2atom usually runs inside another process
 (atom loads it as a library and it inherits that process's environment):
 
 1. the `rbastgen.path` system property (`-Drbastgen.path=/path/to/rbastgen`);
@@ -101,19 +101,19 @@ switching generators invalidates cached ASTs instead of silently reusing them.
 ### Pass Pipeline (`Ruby2Atom.createCpg`)
 
 1. **MetaDataPass** (language = `RUBYSRC`)
-2. **ConfigFileCreationPass** — `Gemfile`, `*.gemspec`, etc.
-3. `RubyAstGenRunner(config).execute(tmpDir)` — runs `rbastgen` to produce JSON ASTs.
-4. **Parse phase** — every file is read in parallel (`RubyJsonParser` → `RubyJsonToNodeCreator`)
+2. **ConfigFileCreationPass**: `Gemfile`, `*.gemspec`, etc.
+3. `RubyAstGenRunner(config).execute(tmpDir)`: runs `rbastgen` to produce JSON ASTs.
+4. **Parse phase**: every file is read in parallel (`RubyJsonParser` → `RubyJsonToNodeCreator`)
    into an intermediate AST. Node types this frontend does not know are counted per type and
    reported once per run rather than logged per node.
-5. **`RubyProgramSummaryBuilder.build`** — a program-wide inventory (classes, modules, methods,
+5. **`RubyProgramSummaryBuilder.build`**: a program-wide inventory (classes, modules, methods,
    fields, `Data.define`/`Struct.new`) keyed by require-style path, built before any AST creation
    so that `require` handling and scope resolution can consult it.
-6. **AstCreationPass** — builds the graph from the intermediate ASTs, each `AstCreator` receiving
+6. **AstCreationPass**: builds the graph from the intermediate ASTs, each `AstCreator` receiving
    that summary.
-7. **ImportsPass** and **ImplicitRequirePass** — materialise explicit imports and, for
+7. **ImportsPass** and **ImplicitRequirePass**: materialise explicit imports and, for
    zeitwerk-style autoloading, the requires a file relies on but does not write.
-8. **TypeNodePass.withTypesFromCpg** — materialises `TYPE` nodes (last, so it sees the nodes the
+8. **TypeNodePass.withTypesFromCpg**: materialises `TYPE` nodes (last, so it sees the nodes the
    import passes added).
 
 `createCpgWithOverlays` then runs the default overlays. The ruby2atom `postProcessingPasses`

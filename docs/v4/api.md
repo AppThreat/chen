@@ -12,7 +12,7 @@ chen itself has no command line. Slicing, export and the CLI are in
 ## Upgrading in brief
 
 1. Build with Scala 3.10.0 or later, and keep JDK 23 or newer.
-2. Depend on `io.appthreat` artifacts version 4.0.0 from GitHub Packages, as before.
+2. Depend on `io.appthreat` artifacts version 4.0.10 from GitHub Packages, as before.
 3. If you build `Semantics` yourself for C or C++ graphs, add the C flows
    (see [semantics](#the-default-semantics-are-language-neutral)).
 4. Do not mutate `DefaultSemantics.memoised`.
@@ -24,12 +24,12 @@ chen itself has no command line. Slicing, export and the CLI are in
 
 ## Build and dependencies
 
-| | chen 3.4.0 | chen 4.0.0 |
-|---|---|---|
-| Scala | 3.8.4 | 3.10.0 |
-| sbt | 1.x | 2.0.10 |
-| JDK | 23 or newer | 23 or newer (CI builds with 25 and tests 23, 25 and 26) |
-| cpg2 / overflowdb2 | 3.0.5 | 3.1.2 |
+|                    | chen 3.4.0  | chen 4.0.0                                              |
+| ------------------ | ----------- | ------------------------------------------------------- |
+| Scala              | 3.8.4       | 3.10.0                                                  |
+| sbt                | 1.x         | 2.0.10                                                  |
+| JDK                | 23 or newer | 23 or newer (CI builds with 25 and tests 23, 25 and 26) |
+| cpg2 / overflowdb2 | 3.0.5       | 3.1.3                                                   |
 
 The organisation is still `io.appthreat`, and the published artifacts are `semanticcpg`,
 `dataflowengineoss`, `x2cpg`, `platform` and one per frontend: `c2cpg`, `javasrc2cpg`,
@@ -41,7 +41,7 @@ and a token:
 resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthreat/_"
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
-libraryDependencies += "io.appthreat" %% "dataflowengineoss" % "4.0.0"
+libraryDependencies += "io.appthreat" %% "dataflowengineoss" % "4.0.10"
 ```
 
 Scala 3 artifacts compiled with 3.10 can only be read by a compiler of 3.10 or later. Scala 3.10
@@ -147,17 +147,17 @@ calls. `MethodParameterTraversal.argument` now considers only `Call` call sites.
 
 ## Shared frontend library (x2cpg)
 
-| Change | Notes |
-|---|---|
-| `X2CpgConfig.externalPaths`, `withExternalPaths(regex)`, `--external-paths` | Marks vendored code external in every source frontend. `ExternalPathsPass.applyTo(cpg, pattern)` and `ExternalPathMatcher` can be used directly. |
-| `Ast` has `taggedByEdges` and `withTaggedByEdge(src, dst)` | Frontends attach tags while building the AST. The new parameter has a default, so source code compiles, but positional pattern matches on `Ast(...)` and binary compatibility break. |
-| `FunctionPointerCallLinker` | Part of `CallGraph.passes`; adds `CALL` edges for C function pointers. |
-| `InternalLinkage`, `RubyCallLinker` | Internal linkage for C statics and C++ unnamed namespaces; callee names for Ruby project methods. |
-| `SourceDecoding`, `UnicodeSkeleton`, `SourceIntegrityPass` | Source decoding by byte-order mark, and the Unicode integrity tags. |
-| `Scope.snapshot` and `restore` | Save and restore a frontend's scope stack. |
-| `AstFragment.CacheRevision`, `AstFragment.NewNodeProperties` | Fragment cache key revision and the property reader for overflowdb2's fragment codec. |
-| `ExternalCommand.runWithResult(..., timeoutMillis, extraEnv)` | Timeouts that kill the process tree, and extra environment for the child. |
-| `DdgGenerator(semantics, sharedCache)` | New constructor parameter with a default. |
+| Change                                                                      | Notes                                                                                                                                                                                |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `X2CpgConfig.externalPaths`, `withExternalPaths(regex)`, `--external-paths` | Marks vendored code external in every source frontend. `ExternalPathsPass.applyTo(cpg, pattern)` and `ExternalPathMatcher` can be used directly.                                     |
+| `Ast` has `taggedByEdges` and `withTaggedByEdge(src, dst)`                  | Frontends attach tags while building the AST. The new parameter has a default, so source code compiles, but positional pattern matches on `Ast(...)` and binary compatibility break. |
+| `FunctionPointerCallLinker`                                                 | Part of `CallGraph.passes`; adds `CALL` edges for C function pointers.                                                                                                               |
+| `InternalLinkage`, `RubyCallLinker`                                         | Internal linkage for C statics and C++ unnamed namespaces; callee names for Ruby project methods.                                                                                    |
+| `SourceDecoding`, `UnicodeSkeleton`, `SourceIntegrityPass`                  | Source decoding by byte-order mark, and the Unicode integrity tags.                                                                                                                  |
+| `Scope.snapshot` and `restore`                                              | Save and restore a frontend's scope stack.                                                                                                                                           |
+| `AstFragment.CacheRevision`, `AstFragment.NewNodeProperties`                | Fragment cache key revision and the property reader for overflowdb2's fragment codec.                                                                                                |
+| `ExternalCommand.runWithResult(..., timeoutMillis, extraEnv)`               | Timeouts that kill the process tree, and extra environment for the child.                                                                                                            |
+| `DdgGenerator(semantics, sharedCache)`                                      | New constructor parameter with a default.                                                                                                                                            |
 
 ### The memory-safety overlay for C and C++
 
@@ -345,15 +345,15 @@ headers that select it, and entries in the inventory's shape; every entry must c
 the header and line or the documentation page that states its behaviour, and an entry without the
 citation is dropped with a note. The built-in resource declares seven profiles:
 
-| Profile | Selected by a translation unit including | Entries declare |
-|---|---|---|
-| glib | `glib.h`, `gmem.h`, `glib-object.h`, `gio/gio.h`, `gtk/gtk.h` | `g_new0` (heap, the element count is argument 2), `g_free` (heap; `g_free` is `free` on every platform glib supports), `g_steal_pointer` (steal), `g_autoptr_cleanup_generic_gfree` (the cleanup `g_autofree` attaches) |
-| linux | `linux/slab.h`, `linux/kref.h`, `linux/gfp.h`, `linux/vmalloc.h`, `linux/device.h` | `kmalloc`, `kzalloc`, `kcalloc`, `kmalloc_array` (the `slab` family, released by `kfree`), `vmalloc` (the `vmalloc` family, released by `vfree`), `kvmalloc`, `kvzalloc` (the `kvmalloc` family), `kvfree` (releases all three families), `devm_kzalloc`, `devm_kcalloc` (region allocations owned by argument 1, the device), `kref_put` (releases the object of argument 1, calling the callback of argument 2 at zero) |
-| postgresql | `postgres.h`, `utils/palloc.h`, `utils/memutils.h` | `palloc`, `palloc0` (the `pgmem` family, allocated from the `CurrentMemoryContext` global), `pfree`, `MemoryContextReset` (reset), `MemoryContextDelete` (destroy), `AllocSetContextCreate` (create) |
-| apr | `apr_pools.h`, `httpd.h` | `apr_palloc` (the `aprpool` family, region argument 1), `apr_pool_create` (create through the out-pointer argument 1), `apr_pool_clear` (reset), `apr_pool_destroy` (destroy) |
-| nginx | `ngx_core.h`, `ngx_palloc.h` | `ngx_alloc`, `ngx_free` (plain heap wrappers), `ngx_palloc` (the `ngxpool` family, region argument 1), `ngx_create_pool` (create), `ngx_destroy_pool` (destroy) |
-| cpython | `Python.h`, `object.h`, `pymem.h` | `PyMem_Malloc`, `PyMem_Free` (the `pymem` family), `Py_DECREF` (release of argument 1), `Py_INCREF` (acquire of argument 1) |
-| php | `php.h`, `zend.h`, `zend_API.h`, `zend_alloc.h`, `zend_string.h` | `emalloc`, `efree` (the `zendmm` request heap), `zend_string_release` (release of argument 1) |
+| Profile    | Selected by a translation unit including                                           | Entries declare                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| glib       | `glib.h`, `gmem.h`, `glib-object.h`, `gio/gio.h`, `gtk/gtk.h`                      | `g_new0` (heap, the element count is argument 2), `g_free` (heap; `g_free` is `free` on every platform glib supports), `g_steal_pointer` (steal), `g_autoptr_cleanup_generic_gfree` (the cleanup `g_autofree` attaches)                                                                                                                                                                                                   |
+| linux      | `linux/slab.h`, `linux/kref.h`, `linux/gfp.h`, `linux/vmalloc.h`, `linux/device.h` | `kmalloc`, `kzalloc`, `kcalloc`, `kmalloc_array` (the `slab` family, released by `kfree`), `vmalloc` (the `vmalloc` family, released by `vfree`), `kvmalloc`, `kvzalloc` (the `kvmalloc` family), `kvfree` (releases all three families), `devm_kzalloc`, `devm_kcalloc` (region allocations owned by argument 1, the device), `kref_put` (releases the object of argument 1, calling the callback of argument 2 at zero) |
+| postgresql | `postgres.h`, `utils/palloc.h`, `utils/memutils.h`                                 | `palloc`, `palloc0` (the `pgmem` family, allocated from the `CurrentMemoryContext` global), `pfree`, `MemoryContextReset` (reset), `MemoryContextDelete` (destroy), `AllocSetContextCreate` (create)                                                                                                                                                                                                                      |
+| apr        | `apr_pools.h`, `httpd.h`                                                           | `apr_palloc` (the `aprpool` family, region argument 1), `apr_pool_create` (create through the out-pointer argument 1), `apr_pool_clear` (reset), `apr_pool_destroy` (destroy)                                                                                                                                                                                                                                             |
+| nginx      | `ngx_core.h`, `ngx_palloc.h`                                                       | `ngx_alloc`, `ngx_free` (plain heap wrappers), `ngx_palloc` (the `ngxpool` family, region argument 1), `ngx_create_pool` (create), `ngx_destroy_pool` (destroy)                                                                                                                                                                                                                                                           |
+| cpython    | `Python.h`, `object.h`, `pymem.h`                                                  | `PyMem_Malloc`, `PyMem_Free` (the `pymem` family), `Py_DECREF` (release of argument 1), `Py_INCREF` (acquire of argument 1)                                                                                                                                                                                                                                                                                               |
+| php        | `php.h`, `zend.h`, `zend_API.h`, `zend_alloc.h`, `zend_string.h`                   | `emalloc`, `efree` (the `zendmm` request heap), `zend_string_release` (release of argument 1)                                                                                                                                                                                                                                                                                                                             |
 
 The builtin descriptors are inventoried the same way: `open`, `openat`, `creat`, `socket`,
 `accept`, `accept4`, `dup` and `dup2` allocate the `fd` family, released by `close` and
@@ -645,21 +645,21 @@ the leak the wrapper actually released at `low`.
 chen 4.0 adds no node or edge types; new facts are tags. The ones a consumer is most likely to
 query:
 
-| Tags | Written for | Meaning |
-|---|---|---|
-| `external-path` | methods in vendored paths | Marked external by `--external-paths` (type declarations get `IS_EXTERNAL` only). |
-| `frontend` = `edg` or `cdt` | C/C++ `FILE` nodes | Which parser built the file. |
-| `include-resolved-path`, `include-system` | C/C++ `IMPORT` | The header an include resolved to, and whether it is a system header. |
-| `callee-declared-in`, `ref-declared-in`, `type-declared-in`, `constructs-type` | C/C++ calls, references, types | The header that declares what is used. |
-| `macro-invocation`, `macro-parent`, `macro-origin`, `macro-argument-copy`, `nested-macro`, `macro-use` | C/C++ | Macro provenance. |
-| `const-value`, `ptr-arith`, `ref`, `fn-attr`, `storage-class`, `object-size`, `pointee-size`, `flexible-member`, `capture`, `type-storage`, `alloc-form` | C/C++ | Facts for memory-safety analysis. |
-| `implicit-conversion`, `virtual-call`, `default-argument`, `vla-size`, `compiler-generated`, `lifetime-end`, `asm-operand`, `asm-name`, `operator-call`, `template-instance` | C/C++, mostly from EDG | What the compiler resolved. |
-| `unicode-confusable`, `unicode-bidi-control`, `unicode-hidden-code` | all | Unicode integrity findings. |
-| `parameter-kind`, `lazy-import`, `sandbox-render`, `ai-model-artifact` | Python | Parameter kinds, PEP 810 lazy imports, template sandboxes, AI model loading. |
-| `proxy-derived`, `trusted-proxy-config`, `trusted-proxy-headers`, `forwarded-header-read` | calls, five languages | Values derived from forwarded headers and the proxy trust settings. |
-| `framework-data`, `predicate` and npm package URLs on sinks | JavaScript | Framework recognizers and package attribution. |
-| `callsites-*` | JavaScript, Python, Java, PHP | Facts atom's callsites slice reads. |
-| `memory-safety`, `ms-finding`, `ms-confidence` and `mem-*` | C/C++ | Written by the memory-safety overlay when it runs. |
+| Tags                                                                                                                                                                         | Written for                    | Meaning                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------- |
+| `external-path`                                                                                                                                                              | methods in vendored paths      | Marked external by `--external-paths` (type declarations get `IS_EXTERNAL` only). |
+| `frontend` = `edg` or `cdt`                                                                                                                                                  | C/C++ `FILE` nodes             | Which parser built the file.                                                      |
+| `include-resolved-path`, `include-system`                                                                                                                                    | C/C++ `IMPORT`                 | The header an include resolved to, and whether it is a system header.             |
+| `callee-declared-in`, `ref-declared-in`, `type-declared-in`, `constructs-type`                                                                                               | C/C++ calls, references, types | The header that declares what is used.                                            |
+| `macro-invocation`, `macro-parent`, `macro-origin`, `macro-argument-copy`, `nested-macro`, `macro-use`                                                                       | C/C++                          | Macro provenance.                                                                 |
+| `const-value`, `ptr-arith`, `ref`, `fn-attr`, `storage-class`, `object-size`, `pointee-size`, `flexible-member`, `capture`, `type-storage`, `alloc-form`                     | C/C++                          | Facts for memory-safety analysis.                                                 |
+| `implicit-conversion`, `virtual-call`, `default-argument`, `vla-size`, `compiler-generated`, `lifetime-end`, `asm-operand`, `asm-name`, `operator-call`, `template-instance` | C/C++, mostly from EDG         | What the compiler resolved.                                                       |
+| `unicode-confusable`, `unicode-bidi-control`, `unicode-hidden-code`                                                                                                          | all                            | Unicode integrity findings.                                                       |
+| `parameter-kind`, `lazy-import`, `sandbox-render`, `ai-model-artifact`                                                                                                       | Python                         | Parameter kinds, PEP 810 lazy imports, template sandboxes, AI model loading.      |
+| `proxy-derived`, `trusted-proxy-config`, `trusted-proxy-headers`, `forwarded-header-read`                                                                                    | calls, five languages          | Values derived from forwarded headers and the proxy trust settings.               |
+| `framework-data`, `predicate` and npm package URLs on sinks                                                                                                                  | JavaScript                     | Framework recognizers and package attribution.                                    |
+| `callsites-*`                                                                                                                                                                | JavaScript, Python, Java, PHP  | Facts atom's callsites slice reads.                                               |
+| `memory-safety`, `ms-finding`, `ms-confidence` and `mem-*`                                                                                                                   | C/C++                          | Written by the memory-safety overlay when it runs.                                |
 
 The tag names are constants in `io.appthreat.x2cpg.Defines`, `io.appthreat.c2cpg.astcreation.Defines`
 and the tagger objects in `io.appthreat.x2cpg.passes.taggers`.

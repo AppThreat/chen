@@ -130,7 +130,7 @@ val controllers =
   atom.method.annotatedWith(".*Controller.*").enclosingTypeName.toSet
 ```
 
-The `given Conversion[Iterator[Method], CustomMethodTraversal]` mirrors exactly what `iterOnceToIdentifierTrav` does in the core DSL — it is the Scala 3 spelling of the same implicit wiring.
+The `given Conversion[Iterator[Method], CustomMethodTraversal]` mirrors exactly what `iterOnceToIdentifierTrav` does in the core DSL: it is the Scala 3 spelling of the same implicit wiring.
 
 #### 3. Where to register first-class steps
 

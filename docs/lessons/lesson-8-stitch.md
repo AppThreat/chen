@@ -27,16 +27,16 @@ The two `@volatile` counters are observable after `createAndApply()` returns and
 
 #### Two modes
 
-1. **Full stitch** — `dirtyUnits = None`. The pass scans the entire graph, synthesizes stubs for every unresolved call target, realizes all cross-fragment edges, and finally runs dynamic call resolution.
-2. **Incremental stitch** — `dirtyUnits = Some(files)`. Only call sites and references that belong to, or target symbols in, the changed files are re-linked. This is the warm path for editor/CI re-analysis.
+1. **Full stitch**: `dirtyUnits = None`. The pass scans the entire graph, synthesizes stubs for every unresolved call target, realizes all cross-fragment edges, and finally runs dynamic call resolution.
+2. **Incremental stitch**: `dirtyUnits = Some(files)`. Only call sites and references that belong to, or target symbols in, the changed files are re-linked. This is the warm path for editor/CI re-analysis.
 
 #### Phases
 
 `StitchPass.createAndApply()` builds a `SymbolIndex` once and runs the following sub-passes in order (all defined inside `object StitchPass`):
 
-1. **`StubSynthesisPass` (extends `CpgPass`)** — creates external `METHOD` stubs for call targets that no fragment defines. It tracks `var synthesizedStubs: Int` and records `synthesizedFullNames: mutable.LinkedHashSet[String]`, registering each new stub back into the `SymbolIndex` so the next phase can resolve against it. Candidate calls are selected by `callsToConsider(cpg, dirtyUnits)`, which narrows to dirty-unit calls in incremental mode.
-2. **`EdgeRealizationPass` (extends `CpgPass with LinkingUtil`)** — realizes the actual edges. It dispatches to `linkTypeAndRefEdgesFull(...)` for a full stitch or `linkTypeAndRefEdgesDirty(...)` for the incremental case, and increments `var realizedEdges: Int`.
-3. **`DynamicCallLinker`** — only in full-stitch mode, resolves dynamic dispatch targets across the now-linked graph.
+1. **`StubSynthesisPass` (extends `CpgPass`)**: creates external `METHOD` stubs for call targets that no fragment defines. It tracks `var synthesizedStubs: Int` and records `synthesizedFullNames: mutable.LinkedHashSet[String]`, registering each new stub back into the `SymbolIndex` so the next phase can resolve against it. Candidate calls are selected by `callsToConsider(cpg, dirtyUnits)`, which narrows to dirty-unit calls in incremental mode.
+2. **`EdgeRealizationPass` (extends `CpgPass with LinkingUtil`)**: realizes the actual edges. It dispatches to `linkTypeAndRefEdgesFull(...)` for a full stitch or `linkTypeAndRefEdgesDirty(...)` for the incremental case, and increments `var realizedEdges: Int`.
+3. **`DynamicCallLinker`**: only in full-stitch mode, resolves dynamic dispatch targets across the now-linked graph.
 
 Internally the pass keys stubs by a `StubKey(name, signature, fullName, dispatchType)` and resolves a node's owning unit with `unitOf(node)`.
 
@@ -45,8 +45,8 @@ Internally the pass keys stubs by a `StubKey(name, signature, fullName, dispatch
 `SymbolIndex.scala` is built via the factory `SymbolIndex(cpg)`. It maintains fast lookups so stitching never falls back to whole-graph traversals:
 
 - method / typeDecl / type lookups keyed by `fullName`
-- `unitExports: Map[String, Set[String]]` — filename → the FQNs that file exports, the foundation for incremental re-stitch (you can compute the closure of affected units from the changed files' exports)
-- `addMethod(...)` — register a freshly synthesized stub
+- `unitExports: Map[String, Set[String]]`: filename → the FQNs that file exports, the foundation for incremental re-stitch (you can compute the closure of affected units from the changed files' exports)
+- `addMethod(...)`: register a freshly synthesized stub
 - internal keying via `SymbolicKey(kind, fqName, arity)`
 
 Alongside it, `FragmentSplicePass.scala` and `FragmentBoundary.scala` (`ChenSymbolicKeys`, `SymbolIndexBoundaryResolver`, `NoBoundaryResolver`) support warm-restoring previously cached fragments into a live graph.
@@ -96,4 +96,4 @@ In incremental mode the pass uses `SymbolIndex.unitExports` to determine which o
 
 ### Summary
 
-`StitchPass` turns per-file mini-graphs into a whole-program CPG in three phases — stub synthesis, edge realization, and (for full stitch) dynamic call linking — all backed by a `SymbolIndex` for O(1) cross-fragment lookups. Passing `dirtyUnits` switches it from a global rebuild to a targeted, fast incremental re-link.
+`StitchPass` turns per-file mini-graphs into a whole-program CPG in three phases: stub synthesis, edge realization, and (for full stitch) dynamic call linking: all backed by a `SymbolIndex` for O(1) cross-fragment lookups. Passing `dirtyUnits` switches it from a global rebuild to a targeted, fast incremental re-link.
