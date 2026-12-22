@@ -86,8 +86,8 @@ resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthrea
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
 libraryDependencies ++= Seq(
-  "io.appthreat" %% "javasrc2cpg"       % "4.0.10",
-  "io.appthreat" %% "dataflowengineoss" % "4.0.10"
+  "io.appthreat" %% "javasrc2cpg"       % "4.0.11",
+  "io.appthreat" %% "dataflowengineoss" % "4.0.11"
 )
 ```
 
