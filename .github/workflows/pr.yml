@@ -64,8 +64,18 @@ jobs:
     needs: reuse
     # reuse is skipped outside the queue, and a failed lookup must not block the tests
     if: ${{ !cancelled() }}
-    # a reused check needs no Windows or macOS machine: its name comes from the matrix values
-    runs-on: ${{ needs.reuse.outputs.tested == 'true' && 'ubuntu-latest' || matrix.os }}
+    # A reused check needs no Windows or macOS machine: its name comes from the matrix values.
+    # GitHub-hosted Apple silicon runners are scarce, and a job that waits too long for one is
+    # cancelled, so macOS runs on appthreat-mac, the self-hosted runner registered for this
+    # repository. A pull request from a fork stays on a GitHub-hosted runner, because its code must
+    # not run on a machine that is kept between jobs.
+    runs-on: >-
+      ${{ needs.reuse.outputs.tested == 'true' && 'ubuntu-latest'
+      || (matrix.os == 'macos-26'
+      && (github.event_name == 'merge_group'
+      || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "appthreat-mac"]'))
+      || matrix.os }}
     env:
       REUSED: ${{ needs.reuse.outputs.tested == 'true' }}
     strategy:
@@ -112,12 +122,12 @@ jobs:
       # macOS installs from brew directly rather than through setup-php, which builds macOS PHP
       # from a Homebrew tap and fails the whole job when that tap is broken.
       #
-      # `php@8.5` is Homebrew's alias for the current `php` formula and is not keg-only, so it
-      # needs no PATH export. Name the version rather than using bare `php`: when 8.6 becomes
-      # current, this fails on a missing formula instead of silently testing an unintended PHP.
+      # Name the version rather than using bare `php`, which is 8.6 by now. `php@8.5` is keg-only,
+      # so it has to be put on the PATH, ahead of the `php` that composer depends on.
       - name: "Install PHP (macOS)"
         run: |
           brew install php@8.5 composer
+          echo "$(brew --prefix php@8.5)/bin" >> "$GITHUB_PATH"
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -149,9 +159,9 @@ jobs:
         if: env.REUSED != 'true'
         # .sbtopts asks for a 16 GB server heap, the whole of a Linux runner's memory, and the forked
         # test JVM takes up to a quarter more (the runner lost contact mid-test); a -J option given
-        # here comes after .sbtopts and wins
+        # here comes after .sbtopts and wins. The self-hosted Mac gets the same limit
         run: |
-          sbt ${{ runner.os == 'Linux' && '-J-Xmx8G' || '' }} --server "scalafmtCheck; clean; +testFull"
+          sbt ${{ (runner.os == 'Linux' || runner.environment == 'self-hosted') && '-J-Xmx8G' || '' }} --server "scalafmtCheck; clean; +testFull"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JAVA_TOOL_OPTIONS: "-Dfile.encoding=UTF-8"
