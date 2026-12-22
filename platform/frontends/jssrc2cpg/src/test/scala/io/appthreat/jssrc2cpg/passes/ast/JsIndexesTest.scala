@@ -150,8 +150,14 @@ class JsIndexesTest extends DataFlowCodeToCpgSuite:
       "lookup.methodsInFile",
       "lookup.typeDecls",
       "lookup.fieldAccesses",
-      "visit.instanceReads"
+      "visit.instanceReads",
+      "visit.callerArgs.allocations",
+      "compute.callerArgs.constructor",
+      "visit.callerArgs.arrowFields",
+      "compute.stateScope",
+      "visit.stateScope"
     ).map(k => k -> JsStats.get(k)).toMap
+  end runCounted
 
   /** One minified bundle: `n` functions all named `e` (each holding a parameter in a closure, so
     * the bridges ask who calls it), `n` calls of them by member, and `n` guard-shaped calls of
@@ -173,6 +179,40 @@ class JsIndexesTest extends DataFlowCodeToCpgSuite:
         |export function use$i(p) { const g = () => document.write(p); return g; }
         |export function make$i() { const c = new C$i(); return c.f$i; }
         |""".stripMargin -> s"src/m$i.ts"
+      })
+
+  /** `n` classes whose constructor stores its three parameters, and `n` functions that each
+    * construct five objects of a package's class.
+    */
+  private def constructors(n: Int): Map[String, Long] =
+      runCounted((0 until n).flatMap { i =>
+        val news = Seq.fill(5)("new FormControl('')").mkString(", ")
+        Seq(
+          s"export class S$i { constructor(a, b, c) { this.a = a; this.b = b; this.c = c; } }" ->
+              s"src/s$i.js",
+          s"import { FormControl } from 'forms';\nexport function f$i() { return [$news]; }" ->
+              s"src/f$i.js"
+        )
+      })
+
+  /** `n` classes with five fields, each filled by a method or by an arrow-function field. */
+  private def setters(n: Int, arrow: Boolean): Map[String, Long] =
+      runCounted((0 until n).map { i =>
+        val members = (0 until 5).map { f =>
+          val assign = if arrow then " = (value) =>" else "(value)"
+          s"set$f$assign { this.field$f = value; }"
+        }
+        s"export class State$i {\n${members.mkString("\n")}\n}" -> s"src/st$i.js"
+      })
+
+  /** `components` React components with `hooks` state hooks each. */
+  private def stateHooks(components: Int, hooks: Int): Map[String, Long] =
+      runCounted((0 until components).map { i =>
+        val body = (0 until hooks).map(h =>
+            s"const [s$h, set$h] = useState(props.a$h);\nconst on$h = () => set$h(s$h + 1);"
+        )
+        s"import { useState } from 'react';\nexport function C$i(props) {\n" +
+            s"${body.mkString("\n")}\nreturn s0;\n}" -> s"src/c$i.js"
       })
 
   private lazy val smallBundle  = bundle(8)
@@ -215,6 +255,40 @@ class JsIndexesTest extends DataFlowCodeToCpgSuite:
           smallModules("lookup.typeDecls") should be > 0L
           largeModules("visit.instanceReads").toDouble should be <=
               smallModules("visit.instanceReads") * Ratio
+      }
+
+      "look for a constructor's callers once, however many parameters it has" in {
+          val small = constructors(8)
+          val large = constructors(16)
+          small("compute.callerArgs.constructor") shouldBe 8L
+          large("compute.callerArgs.constructor") shouldBe 16L
+          small("visit.callerArgs.allocations") should be > 0L
+          large("visit.callerArgs.allocations").toDouble should be <=
+              small("visit.callerArgs.allocations") * Ratio
+      }
+
+      "read each field write once to find arrow-function fields, whatever the parameters" in {
+          Seq(false, true).foreach { arrow =>
+            val small = setters(8, arrow)
+            val large = setters(16, arrow)
+            withClue(s"arrow fields: $arrow: ") {
+                small("visit.callerArgs.arrowFields") should be > 0L
+                large("visit.callerArgs.arrowFields").toDouble should be <=
+                    small("visit.callerArgs.arrowFields") * Ratio
+            }
+          }
+      }
+
+      "read a component once for all its state setters" in {
+          val small      = stateHooks(2, 4)
+          val moreHooks  = stateHooks(2, 8)
+          val components = stateHooks(4, 4)
+          small("compute.stateScope") shouldBe 2L
+          moreHooks("compute.stateScope") shouldBe 2L
+          components("compute.stateScope") shouldBe 4L
+          small("visit.stateScope") should be > 0L
+          moreHooks("visit.stateScope").toDouble should be <= small("visit.stateScope") * Ratio
+          components("visit.stateScope").toDouble should be <= small("visit.stateScope") * Ratio
       }
   }
 end JsIndexesTest

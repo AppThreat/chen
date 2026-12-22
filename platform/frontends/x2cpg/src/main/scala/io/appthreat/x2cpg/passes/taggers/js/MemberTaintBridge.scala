@@ -340,14 +340,43 @@ object MemberTaintBridge:
     * another project module, is a different class.
     */
   private def seesClass(ctx: JsContext, file: String, td: TypeDecl): Boolean =
-    def stem(path: String) = path.replaceAll("\\.(?:[cm]?[jt]sx?|vue|svelte)$", "")
-    td.filename == file || ctx.modules.resolve(file, td.name).exists { i =>
-        i.packageName.isEmpty && {
-            val target = stem(JsModules.resolveRelative(file, i.module))
-            val decl   = stem(td.filename)
-            decl == target || decl == target + "/index"
-        }
+      td.filename == file || ctx.modules.resolve(file, td.name).exists(importsModuleOf(_, td))
+
+  private val SourceExtension = "\\.(?:[cm]?[jt]sx?|vue|svelte)$".r
+
+  /** True when the import names the project module that declares `td`. */
+  private def importsModuleOf(i: JsImport, td: TypeDecl): Boolean =
+    def stem(path: String) = SourceExtension.replaceFirstIn(path, "")
+    i.packageName.isEmpty && {
+        val target = stem(JsModules.resolveRelative(i.file, i.module))
+        val decl   = stem(td.filename)
+        decl == target || decl == target + "/index"
     }
+
+  /** What `name` refers to where `m` reads it, looked up from `m` outwards: the values assigned in
+    * the innermost function that binds it (none for a parameter), or else the file's import of that
+    * name, if there is one.
+    */
+  private def valuesOrImport(
+    ctx: JsContext,
+    m: Method,
+    name: String
+  ): Either[List[Expression], Option[JsImport]] =
+    val segments = m.fullName.split(':')
+    val values = (segments.length to 1 by -1).iterator
+        .flatMap(n => JsIndexes.methodByFullName(m.graph, segments.take(n).mkString(":")))
+        .map(s => (s, JsIndexes.assignedValues(s, name)))
+        .collectFirst {
+            case (s, vs) if vs.nonEmpty || s.parameter.nameExact(name).nonEmpty => vs
+        }
+    val imported = ctx.modules.resolve(m.filename, name)
+    // an import is itself lowered to an assignment of a `require`
+    def lowersImport(e: Expression) =
+        e.code.startsWith("require(") || e.code.startsWith("_tmp_")
+    values match
+      case Some(vs) if vs.isEmpty || imported.isEmpty || !vs.forall(lowersImport) => Left(vs)
+      case _                                                                      => Right(imported)
+  end valuesOrImport
 
   /** The class a `new C(...)` expression constructs - lowered to a block around the `new` call. */
   private def constructedClass(e: Expression): Option[String] =
@@ -358,22 +387,36 @@ object MemberTaintBridge:
     */
   private[js] val StateHooks = Set("useState", "createSignal")
 
+  /** The state setters a function destructures and the calls it and its closures make, shared by
+    * every state hook of the function.
+    */
+  private final class StateScope(component: Method):
+    /** The variable each `_tmp[1]` is assigned to. */
+    val setters: Map[String, String] =
+        component.ast.isCall.nameExact(Operators.assignment).l.flatMap { s =>
+            (s.argumentOption(1), s.argumentOption(2)) match
+              case (Some(id: Identifier), Some(ia: Call)) if ia.name == Operators.indexAccess =>
+                  Some(ia.code -> id.name)
+              case _ => None
+        }.reverse.toMap
+
+    val calls: Map[String, List[Call]] =
+      val all = (component :: nestedMethods(component)).flatMap(_.ast.isCall.l)
+      JsStats.computed("stateScope")
+      JsStats.visited("stateScope", all.size)
+      all.groupBy(_.name)
+
   /** The calls of the setter a state hook handed back (`_tmp = useState(x); setHtml = _tmp[1]`), in
     * the function that made it and the closures nested in it.
     */
-  private[js] def setterCalls(hook: Call): List[Call] =
+  private[js] def setterCalls(ctx: JsContext, hook: Call): List[Call] =
       hook.astParent match
         case a: Call if a.name == Operators.assignment =>
             a.argumentOption(1).collect { case t: Identifier => t.name }.toList.flatMap { tmp =>
-              val scope = hook.method :: nestedMethods(hook.method)
-              val setter = hook.method.ast.isCall.nameExact(Operators.assignment).l.flatMap { s =>
-                  (s.argumentOption(1), s.argumentOption(2)) match
-                    case (Some(id: Identifier), Some(ia: Call))
-                        if ia.name == Operators.indexAccess && ia.code == s"$tmp[1]" =>
-                        Some(id.name)
-                    case _ => None
-              }.headOption
-              setter.toList.flatMap(name => scope.flatMap(_.ast.isCall.nameExact(name).l))
+              val scope = ctx
+                  .memo("memberTaint.stateScopes")(mutable.HashMap.empty[Long, StateScope])
+                  .getOrElseUpdate(hook.method.id(), StateScope(hook.method))
+              scope.setters.get(s"$tmp[1]").toList.flatMap(scope.calls.getOrElse(_, Nil))
             }
         case _ => Nil
 
@@ -419,24 +462,73 @@ object MemberTaintBridge:
       ctx.memo("memberTaint.callerArgs")(mutable.HashMap.empty[Long, List[Expression]])
           .getOrElseUpdate(p.id(), computeCallerArgs(ctx, p))
 
+  /** The class a `new` call names, as written: `Job`, `jobs.Job`. */
+  private def constructorPath(c: Call): String =
+      c.code.stripPrefix("new ").takeWhile(ch =>
+          ch.isLetterOrDigit || ch == '_' || ch == '$' || ch == '.'
+      )
+
   /** Indexes the caller search shares across parameters, built once per run. */
   private final class CallerIndexes(ctx: JsContext):
     val projectTypes: List[TypeDecl] = ctx.cpg.typeDecl.internal.l
+
+    private val lineageIds = mutable.HashMap.empty[Long, Set[Long]]
+
+    /** Whether `ancestor` is `td` or one of its project ancestors. */
+    def inLineageOf(td: TypeDecl, ancestor: TypeDecl): Boolean =
+        lineageIds.getOrElseUpdate(td.id(), lineage(td).map(_.id()).toSet).contains(ancestor.id())
 
     /** Each project class's direct project subclasses. */
     val subclasses: Map[Long, List[TypeDecl]] =
         projectTypes.flatMap(x => lineage(x).drop(1).headOption.map(_.id() -> x))
             .groupMap(_._1)(_._2)
 
-    /** `new C(...)` calls by the simple name they construct (lowered to `<operator>.new`, named by
-      * its code).
+    /** `new C(...)` calls (lowered to `<operator>.new`, named by their code). */
+    private val newCalls: List[Call] = JsIndexes.callsNamed(ctx.cpg.graph, "<operator>.new")
+
+    /** The `new` calls by the simple name they construct. */
+    private val allocations: Map[String, List[Call]] =
+        newCalls.groupBy { c =>
+          val path = constructorPath(c)
+          path.split('.').lastOption.getOrElse(path)
+        }
+
+    /** The `new` calls that construct a class under another name, by the class's own name: through
+      * a variable holding it (`const J = Job`), or through a renamed import, which is kept to tell
+      * which module's class it is.
       */
-    val allocations: Map[String, List[Call]] =
-        JsIndexes.callsNamed(ctx.cpg.graph, "<operator>.new").groupBy { c =>
-          val head = c.code.stripPrefix("new ").takeWhile(ch =>
-              ch.isLetterOrDigit || ch == '_' || ch == '$' || ch == '.'
-          )
-          head.split('.').lastOption.getOrElse(head)
+    private lazy val aliasedAllocations: Map[String, List[(Call, Option[JsImport])]] =
+        newCalls.flatMap { c =>
+          JsStats.visited("callerArgs.allocations")
+          val name = constructorPath(c)
+          if name.isEmpty || name.contains('.') then Nil
+          else
+            valuesOrImport(ctx, c.method, name) match
+              case Left(values) =>
+                  values.map(_.code).distinct.filter(_ != name).map(_ -> (c, None))
+              case Right(imported) =>
+                  imported.filter(i => i.kind == ImportKind.Named && i.imported != name).toList
+                      .map(i => i.imported -> (c, Some(i)))
+        }.groupMap(_._1)(_._2)
+
+    /** Whether `new <path>(...)`, naming the class by its own name, constructs `cls`. An imported
+      * qualifier (`new jobs.Job()`) decides by the module it names.
+      */
+    private def constructs(c: Call, cls: TypeDecl): Boolean =
+      JsStats.visited("callerArgs.allocations")
+      val path = constructorPath(c)
+      val qualifier =
+          if !path.contains('.') then None
+          else valuesOrImport(ctx, c.method, path.takeWhile(_ != '.')).toOption.flatten
+      qualifier.fold(seesClass(ctx, c.method.filename, cls))(importsModuleOf(_, cls))
+
+    private def allocationsOf(cls: TypeDecl): List[Call] =
+        allocations.getOrElse(cls.name, Nil).filter(constructs(_, cls))
+
+    private def aliasedAllocationsOf(cls: TypeDecl): List[Call] =
+        aliasedAllocations.getOrElse(cls.name, Nil).collect {
+            case (c, None) if seesClass(ctx, c.method.filename, cls) => c
+            case (c, Some(i)) if importsModuleOf(i, cls)             => c
         }
 
     /** `this.<field> = v` assignments by field, with the class they are made in. */
@@ -449,9 +541,55 @@ object MemberTaintBridge:
               case _ => None
         }.groupMap(_._1)(_._2)
 
+    /** The fields an arrow function is stored in, by the id of its method. */
+    val arrowFields: Map[Long, List[(TypeDecl, String)]] =
+        ctx.memberWrites.flatMap { (td, field, value) =>
+          JsStats.visited("callerArgs.arrowFields")
+          value match
+            case e: Expression => callbackMethod(e).map(_.id() -> (td, field))
+            case _             => None
+        }.groupMap(_._1)(_._2)
+
+    private val superCalls = mutable.HashMap.empty[Long, Option[Call]]
+
     /** The `super(...)` call of a class's own constructor, if it declares one. */
-    def superCall(td: TypeDecl): Option[Call] =
-        classMethods(td).filter(_.name == "<init>").flatMap(_.call.nameExact("super").l).headOption
+    private def superCall(td: TypeDecl): Option[Call] =
+        superCalls.getOrElseUpdate(
+          td.id(),
+          classMethods(td).filter(_.name == "<init>").flatMap(_.call.nameExact("super").l)
+              .headOption
+        )
+
+    private val constructorCalls = mutable.HashMap.empty[Long, List[Call]]
+
+    /** The calls whose arguments reach the constructor `ctor` of class `td`. */
+    def callsReaching(ctor: Method, td: TypeDecl): List[Call] =
+        constructorCalls.getOrElseUpdate(
+          ctor.id(), {
+              JsStats.computed("callerArgs.constructor")
+              // the classes whose allocation runs this constructor with the caller's arguments:
+              // the class and the subclasses that declare no constructor of their own; a subclass
+              // that does hands this constructor what its `super(...)` call passes
+              val forwarding = mutable.ListBuffer(td)
+              val supers     = mutable.ListBuffer.empty[Call]
+              // classes can be written to inherit from each other
+              val visited  = mutable.HashSet(td.id())
+              var frontier = List(td)
+              while frontier.nonEmpty do
+                frontier = frontier.flatMap(t => subclasses.getOrElse(t.id(), Nil))
+                    .filter(sub => visited.add(sub.id()))
+                    .flatMap { sub =>
+                        superCall(sub) match
+                          case Some(call) =>
+                              supers += call; None
+                          case None =>
+                              forwarding += sub; Some(sub)
+                    }
+              val classes = forwarding.toList
+              (classes.flatMap(allocationsOf) ++ classes.flatMap(aliasedAllocationsOf) ++ supers)
+                  .distinctBy(_.id())
+          }
+        )
   end CallerIndexes
 
   private def computeCallerArgs(ctx: JsContext, p: MethodParameterIn): List[Expression] =
@@ -460,55 +598,20 @@ object MemberTaintBridge:
     val ownerTd = enclosingTypeDecl(m)
     val byIndex = (c: Call) =>
         c.argument.collectFirst { case a if a.argumentIndex == p.index => a }
-    def inLineageOf(td: TypeDecl, ancestor: TypeDecl): Boolean =
-        td.id() == ancestor.id() || lineage(td).exists(_.id() == ancestor.id())
     if m.name == "<init>" then
-      ownerTd.toList.flatMap { td =>
-        // the classes whose allocation runs this constructor with the caller's arguments: the
-        // class and the subclasses that declare no constructor of their own; a subclass that
-        // does hands this constructor what its `super(...)` call passes
-        val forwarding = mutable.ListBuffer(td)
-        val supers     = mutable.ListBuffer.empty[Call]
-        var frontier   = List(td)
-        while frontier.nonEmpty do
-          frontier = frontier.flatMap(t => idx.subclasses.getOrElse(t.id(), Nil)).flatMap { sub =>
-              idx.superCall(sub) match
-                case Some(call) =>
-                    supers += call; None
-                case None =>
-                    forwarding += sub; Some(sub)
-          }
-        // `const J = Job; new J(cmd)`
-        def aliasedTo(c: Call, head: String, cls: TypeDecl): Boolean =
-            c.method.ast.isCall.nameExact(Operators.assignment).exists { a =>
-                a.argumentOption(1).exists(_.code == head) &&
-                a.argumentOption(2).exists(_.code == cls.name)
-            }
-        val allocated = forwarding.toList.flatMap { cls =>
-            idx.allocations.getOrElse(cls.name, Nil).filter(c =>
-                seesClass(ctx, c.method.filename, cls)
-            )
-        } ++ idx.allocations.toList.flatMap { (head, calls) =>
-            calls.filter(c => forwarding.exists(cls => cls.name != head && aliasedTo(c, head, cls)))
-        }
-        (allocated ++ supers).distinctBy(_.id()).flatMap(byIndex)
-      }
+      ownerTd.toList.flatMap(td => idx.callsReaching(m, td).flatMap(byIndex))
     else
       val setterArgs = ownerTd.toList.flatMap { td =>
           idx.thisWrites.getOrElse(m.name, Nil)
-              .filter((x, _) => inLineageOf(x, td))
+              .filter((x, _) => idx.inLineageOf(x, td))
               .flatMap((_, a) => a.argumentOption(2))
       }
-      val arrowArgs = ctx.memberWrites.flatMap { (td, field, value) =>
-          value match
-            case e: Expression if callbackMethod(e).exists(_.id() == m.id()) =>
-                JsIndexes.callsNamed(ctx.cpg.graph, field)
-                    .filter(c => enclosingTypeDecl(c.method).exists(x => inLineageOf(x, td)))
-                    .flatMap(byIndex)
-            case _ => Nil
+      val arrowArgs = idx.arrowFields.getOrElse(m.id(), Nil).flatMap { (td, field) =>
+          JsIndexes.callsNamed(ctx.cpg.graph, field)
+              .filter(c => enclosingTypeDecl(c.method).exists(x => idx.inLineageOf(x, td)))
+              .flatMap(byIndex)
       }
       (setterArgs ++ arrowArgs).distinctBy(_.id())
-    end if
   end computeCallerArgs
 
   private def search(
@@ -611,14 +714,16 @@ object MemberTaintBridge:
             case c: Call if isAssignment(c.name) =>
                 c.argumentOption(2).foreach(push(_))
             // `const [html, setHtml] = useState("")`: the state is what the setter is called with
-            case c: Call if StateHooks.contains(c.name) && setterCalls(c).nonEmpty =>
+            case c: Call if StateHooks.contains(c.name) && setterCalls(ctx, c).nonEmpty =>
                 c.astChildren.foreach(push(_))
-                setterCalls(c).flatMap(_.argument.filter(_.argumentIndex == 1).l).foreach { v =>
-                  crossed += v.id()
-                  callbackMethod(v) match
-                    // `setHtml((prev) => prev + chunk)`: what the updater returns
-                    case Some(updater) => DataLinkBridge.returnedValues(updater).foreach(push(_))
-                    case None          => push(v)
+                setterCalls(ctx, c).flatMap(_.argument.filter(_.argumentIndex == 1).l).foreach {
+                    v =>
+                      crossed += v.id()
+                      callbackMethod(v) match
+                        // `setHtml((prev) => prev + chunk)`: what the updater returns
+                        case Some(updater) =>
+                            DataLinkBridge.returnedValues(updater).foreach(push(_))
+                        case None => push(v)
                 }
             // a derivation holds what its callback returns
             case c: Call if ReactiveBridge.isDerivationCall(c) =>

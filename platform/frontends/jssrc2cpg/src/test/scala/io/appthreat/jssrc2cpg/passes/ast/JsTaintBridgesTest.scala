@@ -852,5 +852,130 @@ class JsTaintBridgesTest extends DataFlowCodeToCpgSuite:
           ))
           cpg.tag.name("framework-input").call.codeExact("this.cmd").l should not be empty
       }
+
+      /** The reads of `this.cmd` tagged as a source when `job.js` declares `Job` and `queue.js`
+        * holds `queue`.
+        */
+      def jobReads(queue: String): List[String] =
+          tagged(code(
+            """
+          |import { exec } from 'node:child_process';
+          |export class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          """.stripMargin,
+            "job.js"
+          ).moreCode(queue, "queue.js")).tag.name("framework-input").call.codeExact("this.cmd").l
+              .map(_.code)
+
+      def handler(body: String): String =
+          s"export function handler(req, res) { $body; res.send('ok'); }"
+
+      "follow an alias only of the class the file sees" in {
+          def aliased(from: String) = jobReads(
+            s"import { Job } from '$from';\n" +
+                handler("const J = Job; new J(req.query.cmd)")
+          )
+          aliased("some-pkg") shouldBe empty
+          aliased("./job") should not be empty
+      }
+
+      "find an alias in the module or an enclosing function" in {
+          val imported = "import { Job } from './job';\n"
+          jobReads(imported + "const J = Job;\n" + handler("new J(req.query.cmd)")) should
+              not be empty
+          jobReads(
+            imported + handler("const J = Job; [1].forEach(() => new J(req.query.cmd))")
+          ) should not be empty
+      }
+
+      "not take an alias from another function, or one an inner name shadows" in {
+          val imported = "import { Job } from './job';\n"
+          jobReads(
+            imported + "function other() { const J = Job; return J; }\n" +
+                handler("new J(req.query.cmd)")
+          ) shouldBe empty
+          jobReads(
+            imported + "function outer() { function other() { const J = Job; } }\n" +
+                handler("new J(req.query.cmd)")
+          ) shouldBe empty
+          jobReads(
+            imported + "const J = Job;\n" + handler("const J = Date; new J(req.query.cmd)")
+          ) shouldBe empty
+          jobReads(
+            imported + "const J = Job;\nfunction make(J, v) { return new J(v); }\n" +
+                handler("make(Date, req.query.cmd)")
+          ) shouldBe empty
+      }
+
+      "follow a renamed import of the class" in {
+          def renamed(from: String) = jobReads(
+            s"import { Job as J } from '$from';\n" + handler("new J(req.query.cmd)")
+          )
+          renamed("./job") should not be empty
+          renamed("some-pkg") shouldBe empty
+          renamed("./other") shouldBe empty
+          jobReads(
+            handler("const { Job: J } = require('./job'); new J(req.query.cmd)")
+          ) should not be empty
+      }
+
+      "let an imported qualifier decide which class is constructed" in {
+          def qualified(importLine: String) =
+              jobReads(importLine + "\n" + handler("new jobs.Job(req.query.cmd)"))
+          qualified("import * as jobs from './job';") should not be empty
+          qualified("const jobs = require('./job');") should not be empty
+          qualified("import * as jobs from './other';") shouldBe empty
+          // a package's `Job` is not the file's own
+          def sameFile(importLine: String) = tagged(code(
+            s"""
+          |$importLine
+          |import { exec } from 'node:child_process';
+          |class Job {
+          |  constructor(cmd) { this.cmd = cmd; }
+          |  run() { exec(this.cmd); }
+          |}
+          |export function handler(req, res) { new lib.Job(req.query.cmd); res.send('ok'); }
+          """.stripMargin,
+            "same.js"
+          )).tag.name("framework-input").call.codeExact("this.cmd").l
+          sameFile("import * as lib from 'some-pkg';") shouldBe empty
+          // a qualifier that is no import leaves the name to the file
+          sameFile("const lib = registry();") should not be empty
+      }
+
+      "follow an import that carries a query" in {
+          jobReads(
+            "import { Job } from './job.js?v=1';\n" + handler("new Job(req.query.cmd)")
+          ) should not be empty
+      }
+
+      "end when classes inherit from each other" in {
+          val cpg = code(
+            """
+          |import { B } from './b';
+          |export class A extends B { constructor(cmd) { this.cmd = cmd; } }
+          """.stripMargin,
+            "a.js"
+          ).moreCode(
+            """
+          |import { A } from './a';
+          |export class B extends A {}
+          """.stripMargin,
+            "b.js"
+          )
+          cpg.typeDecl.nameExact("A", "B").inheritsFromTypeFullName.toSet.size shouldBe 2
+          @volatile var finished = false
+          val run = new Thread(() =>
+            tagged(cpg)
+            finished = true
+          )
+          // a daemon, so that a search that never ends fails this test and no more
+          run.setDaemon(true)
+          run.start()
+          run.join(60000)
+          finished shouldBe true
+      }
   }
 end JsTaintBridgesTest
