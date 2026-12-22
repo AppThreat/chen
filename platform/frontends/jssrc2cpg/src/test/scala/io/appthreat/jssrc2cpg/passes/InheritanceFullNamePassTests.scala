@@ -124,4 +124,36 @@ class InheritanceFullNamePassTests extends DataFlowCodeToCpgSuite:
           cpg.typeDecl.map(t => t.fullName -> t.inheritsFromTypeFullName.l).l.toMap shouldBe before
       }
   }
+
+  "a base class imported with a query" should {
+      lazy val cpg = code(
+        """
+        |import { Base } from "./base.js?v=2";
+        |export class Derived extends Base {}
+        |""".stripMargin,
+        "derived.js"
+      ).moreCode("export class Base {}", "base.js").moreCode("export class Base {}", "other.js")
+
+      "be the class of the file the import names, and no other of its name" in {
+          cpg.typeDecl.nameExact("Derived").inheritsFromTypeFullName.l shouldBe
+              List("base.js::program:Base")
+      }
+  }
+
+  "an import whose specifier no file system accepts" should {
+      // a NUL is rejected by the file system on every platform, as `?` and `*` are on Windows
+      lazy val cpg = code(
+        """
+        |import url from "./loNULgo.svg";
+        |import { Component } from "react";
+        |export class Logo extends Component { render() { return url; } }
+        |""".stripMargin.replace("NUL", "\u0000"),
+        "logo.js"
+      )
+
+      "leave the inherited types resolved" in {
+          cpg.typeDecl.nameExact("Logo").inheritsFromTypeFullName.l shouldBe
+              List("react.js::program:Component")
+      }
+  }
 end InheritanceFullNamePassTests

@@ -366,16 +366,24 @@ end JsModules
 
 object JsModules:
 
+  /** A specifier without the query or fragment a loader reads after the path: `./x.js?raw#a` is
+    * `./x.js`. A leading `#` introduces a subpath of the package's own `imports` field and stays.
+    */
+  def specifierPath(specifier: String): String =
+    val from = if specifier.startsWith("#") then 1 else 0
+    val end  = specifier.indexWhere(c => c == '?' || c == '#', from)
+    if end < 0 then specifier else specifier.take(end)
+
   /** A relative specifier made a project path: `../keys` from `/app/src/views/A.vue` is
-    * `/app/src/keys`. Two importers of one module get one path. A package specifier is returned as
-    * written.
+    * `/app/src/keys`. Two importers of one module get one path, whatever query they add. A package
+    * specifier is returned as written.
     */
   def resolveRelative(fromFile: String, module: String): String =
       if !module.startsWith(".") then module
       else
         val dir      = fromFile.substring(0, math.max(fromFile.lastIndexOf('/'), 0))
         val resolved = scala.collection.mutable.ArrayBuffer.empty[String]
-        (dir.split("/").toSeq ++ module.split("/").toSeq).filter(_.nonEmpty).foreach {
+        (dir.split("/").toSeq ++ specifierPath(module).split("/").toSeq).filter(_.nonEmpty).foreach {
             case "."  =>
             case ".." => if resolved.nonEmpty then resolved.dropRightInPlace(1)
             case part => resolved += part

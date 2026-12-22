@@ -192,4 +192,25 @@ class ImportResolverPassTests extends DataFlowCodeToCpgSuite:
           call.methodFullName should include("src/lib/util.js")
       }
   }
+
+  "a specifier with commas" should {
+      "leave the types of the project recovered" in {
+          val cpg = code(
+            """
+          |import url from './logo.png?w=400,800';
+          |export function logo() { return url; }
+          |""".stripMargin,
+            "src/logo.js"
+          ).moreCode(
+            """
+          |import { Foo } from 'pkg';
+          |const f = new Foo();
+          |f.bar();
+          |""".stripMargin,
+            "src/foo.js"
+          )
+
+          cpg.call.nameExact("bar").methodFullName.l shouldBe List("pkg:Foo:bar")
+      }
+  }
 end ImportResolverPassTests

@@ -201,11 +201,12 @@ final class JsPathAliases(cpg: Cpg):
   def resolve(fromFile: String, specifier: String): Option[String] =
     if specifier.startsWith(".") || specifier.startsWith("/") then return None
     val file = fromFile.replace('\\', '/')
+    val path = JsModules.specifierPath(specifier)
     // the nearest tsconfig/jsconfig with paths that covers the file
     val fromPaths = pathPatterns.filter((dir, _, _, _) => under(dir, file))
         .groupBy(_._1).toList.sortBy(-_._1.length).headOption.toList.flatMap(_._2)
         .flatMap((_, base, pattern, targets) =>
-            matchPattern(pattern, specifier).toList.flatMap(captured =>
+            matchPattern(pattern, path).toList.flatMap(captured =>
                 targets.map(t => join(base, substitute(t, captured)))
             )
         )
@@ -213,8 +214,8 @@ final class JsPathAliases(cpg: Cpg):
     val fromPackage = packages.filter((dir, _, _) => under(dir, file)).take(1).flatMap {
         (dir, name, patterns) =>
           val own = name.toList.flatMap { n =>
-              if specifier == n || specifier.startsWith(n + "/") then
-                val sub = "." + specifier.drop(n.length)
+              if path == n || path.startsWith(n + "/") then
+                val sub = "." + path.drop(n.length)
                 val viaExports = patterns.toList.flatMap((pattern, target) =>
                     matchPattern(pattern, sub).map(c => join(dir, substitute(target, c)))
                 )
@@ -223,10 +224,10 @@ final class JsPathAliases(cpg: Cpg):
               else Nil
           }
           val hashImports =
-              if !specifier.startsWith("#") then Nil
+              if !path.startsWith("#") then Nil
               else
                 patterns.toList.flatMap((pattern, target) =>
-                    matchPattern(pattern, specifier).map(c => join(dir, substitute(target, c)))
+                    matchPattern(pattern, path).map(c => join(dir, substitute(target, c)))
                 )
           own ++ hashImports
     }
@@ -234,11 +235,11 @@ final class JsPathAliases(cpg: Cpg):
     val root = packages.map(_._1).find(dir => under(dir, file)).getOrElse("")
     def at(prefixes: String*)(rest: String) = prefixes.toList.map(p => join(root, p + rest))
     val conventional =
-        if specifier.startsWith("~~/") || specifier.startsWith("@@/") then at("")(specifier.drop(3))
-        else if specifier.startsWith("@/") then at("src/", "", "app/")(specifier.drop(2))
-        else if specifier.startsWith("~/") then at("src/", "app/", "")(specifier.drop(2))
-        else if specifier == "$lib" || specifier.startsWith("$lib/") then
-          at("src/lib")(specifier.drop(4))
+        if path.startsWith("~~/") || path.startsWith("@@/") then at("")(path.drop(3))
+        else if path.startsWith("@/") then at("src/", "", "app/")(path.drop(2))
+        else if path.startsWith("~/") then at("src/", "app/", "")(path.drop(2))
+        else if path == "$lib" || path.startsWith("$lib/") then
+          at("src/lib")(path.drop(4))
         else Nil
     // a specifier that names the file with its extension keeps it
     (fromPaths ++ fromPackage ++ conventional).iterator

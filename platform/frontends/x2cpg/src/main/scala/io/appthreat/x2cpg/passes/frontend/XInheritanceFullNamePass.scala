@@ -7,9 +7,7 @@ import io.shiftleft.codepropertygraph.generated.{EdgeTypes, PropertyNames}
 import io.shiftleft.passes.ForkJoinParallelCpgPass
 import io.shiftleft.semanticcpg.language.*
 
-import java.io.File
-import java.nio.file.Paths
-import java.util.regex.{Matcher, Pattern}
+import java.util.regex.Pattern
 
 /** Using some basic heuristics, will try to resolve type full names from types found within the
   * CPG. Requires ImportPass as a pre-requisite.
@@ -46,11 +44,11 @@ abstract class XInheritanceFullNamePass(cpg: Cpg) extends ForkJoinParallelCpgPas
             case imp if relativePathPattern.matcher(imp).matches() =>
                 imp.split(pathSep).toList match
                   case head :: next =>
-                      (Paths.get(head).normalize().toString +: next).mkString(
+                      (ImportStringHandling.normalisePath(head) +: next).mkString(
                         pathSep.toString
                       )
                   case Nil =>
-                      Paths.get(imp).normalize().toString
+                      ImportStringHandling.normalisePath(imp)
             case imp => imp
         }.headOption
     case x: TypeDecl => Option(x.fullName)
@@ -129,16 +127,25 @@ abstract class XInheritanceFullNamePass(cpg: Cpg) extends ForkJoinParallelCpgPas
             tName,
             combinedPath
                 .stripSuffix(s"$pathSep$tName")
-                .replaceAll(
-                  s"${Pattern.quote(pathSep.toString)}",
-                  Matcher.quoteReplacement(File.separator)
-                ) +
+                // file names in the graph use `/` on every platform
+                .replace(pathSep, '/') +
                 Seq(s"$fileExt$fileModuleSep$moduleName", tName).mkString(pathSep.toString)
           )
       case None => (combinedPath, combinedPath)
 end XInheritanceFullNamePass
 
 object ImportStringHandling:
+  /** A relative import path without its `.`, `..` and empty segments, keeping the `..` segments
+    * that lead out of the start: `./a//b/` is `a/b`, `a/../b` is `b`, `../..` stays. A specifier is
+    * no file system path and may hold characters that one rejects, so only `/` is read.
+    */
+  def normalisePath(path: String): String =
+      path.split('/').foldLeft(List.empty[String]) {
+          case (kept, "" | ".")                       => kept
+          case (last :: before, "..") if last != ".." => before
+          case (kept, segment)                        => segment :: kept
+      }.reverse.mkString("/")
+
   def namesIntersect(a: String, b: String, pathSep: Char = '.'): Boolean =
     val (as, bs, intersect) = splitAndIntersect(a, b, pathSep)
     intersect.nonEmpty && (as.endsWith(intersect) || bs.endsWith(intersect))
