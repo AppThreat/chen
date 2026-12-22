@@ -1,0 +1,19 @@
+.github/workflows/pr.yml
+  s_a7f6131f87245a::t_0a2f0f2340c490 67-78,125-126,130,162,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d47cb308104f30b74300a31b0b0090a4cb0552ed",
+  "prompts": {},
+  "sessions": {
+    "s_a7f6131f87245a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f70b0f6f-c733-4831-ba9c-fb06a34a44c6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
