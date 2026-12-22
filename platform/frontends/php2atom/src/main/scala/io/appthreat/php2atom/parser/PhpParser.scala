@@ -4,11 +4,12 @@ import better.files.File
 import io.appthreat.php2atom.Config
 import io.appthreat.php2atom.parser.Domain.PhpFile
 import io.appthreat.x2cpg.parse.ParseReporter
-import io.appthreat.x2cpg.utils.{ExecutableLookup, ExternalCommand}
+import io.appthreat.x2cpg.utils.{ExecutableLookup, ExternalCommand, JavaScriptTool}
 import org.slf4j.LoggerFactory
 
-import java.nio.file.Paths
-import scala.util.{Failure, Success, Try}
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Paths}
+import scala.util.{Failure, Success, Try, Using}
 
 /** Result of decoding a single AST document produced by the batch generator.
   *
@@ -26,7 +27,9 @@ class PhpParser private (
   phpIniPath: String,
   batchGeneratorOverride: Option[String] = None,
   ignoredFilesRegex: String = "",
-  excluded: Seq[java.nio.file.Path] = Nil
+  excluded: Seq[java.nio.file.Path] = Nil,
+  pathEnvironment: String = ExecutableLookup.currentPath(),
+  windows: Boolean = scala.util.Properties.isWin
 ):
 
   private val logger = LoggerFactory.getLogger(this.getClass)
@@ -48,22 +51,67 @@ class PhpParser private (
 
   /** The argument vector that parses `filename` on its own, with no shell: the file name reaches
     * the parser as it is. A parser reached through the Windows command interpreter is not given a
-    * file name holding a character `cmd` interprets. The program names (`node`, `php`) stay bare
-    * here: this vector runs through [[ExternalCommand.runProgram]], which resolves them by absolute
-    * path before starting anything.
+    * file name holding a character `cmd` interprets. The bare name `php` is resolved by absolute
+    * path by [[ExternalCommand.runProgram]] before anything is started; a phpastgen is resolved
+    * here, the same way as for the probe and the batch run (see [[directLaunch]]).
     */
   private[parser] def phpParseCommand(filename: String): Option[Seq[String]] =
     val phpParserCommands = Seq("--with-recovery", "--resolve-names", "-P", "--json-dump")
-    val prefix = phpParserPath match
-      case path if PhpParser.isNodeScript(path) =>
-          // A Node script (phpastgen.js) cannot run under the php interpreter.
-          Some(Seq("node", path))
-      case "phpastgen" => barePhpastgen
-      case _           => Some(Seq("php", "--php-ini", phpIniPath, phpParserPath))
-    prefix.flatMap { head =>
+    perFileHead.toOption.flatMap { head =>
         if isCmdHead(head) && filename.exists(PhpParser.CmdMetaChars.contains) then None
         else Some(head ++ phpParserCommands :+ filename)
     }
+
+  /** How the per-file parser is started, or why it cannot be. */
+  private lazy val perFileHead: Either[String, Seq[String]] =
+      directLaunch(phpParserPath)
+          .getOrElse(Right(Seq("php", "--php-ini", phpIniPath, phpParserPath)))
+
+  /** How to start `path` when it is a phpastgen or a JavaScript file, or `None` when it is a PHP
+    * script, which only `php` can run. `Left` says why it cannot be started.
+    *
+    * The rule, by what the file is:
+    *
+    *   - the bare name `phpastgen` (or `phpastgen.exe`) is looked up in the absolute `PATH`
+    *     directories and started as [[JavaScriptTool.command]] says;
+    *   - a `.js`, `.mjs` or `.cjs` file, or a `phpastgen` link to one, runs under `node`, else
+    *     `bun`;
+    *   - a file named `phpastgen` or `phpastgen.exe` is started as a program when it is a native
+    *     executable (ELF, Mach-O or PE magic bytes), or a text file with neither a PHP shebang nor
+    *     a leading `<?php`. Links are not followed for this, as a standalone executable with
+    *     several commands reads the name it was started under;
+    *   - on Windows a `phpastgen.cmd` or `phpastgen.bat` shim runs the package's `phpastgen.js`
+    *     under `node` or `bun` when it sits beside it, else through `cmd.exe`;
+    *   - anything else, `php-parse` included, is a PHP script.
+    *
+    * Nothing inside the scanned project is started.
+    */
+  private def directLaunch(path: String): Option[Either[String, Seq[String]]] =
+      if PhpParser.isBarePhpastgen(path, windows) then Some(barePhpastgen)
+      else if JavaScriptTool.isScriptName(path) then Some(scriptLaunch(path))
+      else if !PhpParser.isPhpastgenName(path, windows) then None
+      else
+        val file = Paths.get(path).toAbsolutePath.normalize
+        val real = Try(file.toRealPath()).getOrElse(file)
+        if JavaScriptTool.isScriptName(real.toString) then Some(scriptLaunch(real.toString))
+        else if windows && ExecutableLookup.isBatchFile(file) then
+          Some(shimLaunch(file.toString))
+        else if PhpParser.isPhpScript(file) then None
+        else Some(toolCommand(file.toString))
+
+  private def toolCommand(program: String): Either[String, Seq[String]] =
+      JavaScriptTool.command(program, Nil, excluded, pathEnvironment, windows)
+
+  private def scriptLaunch(script: String): Either[String, Seq[String]] =
+      JavaScriptTool.runScript(Paths.get(script), Nil, excluded, pathEnvironment, windows)
+
+  /** A Windows shim: the package's own script under `node` or `bun` when it is beside the shim,
+    * which keeps `cmd.exe` out of the batch run, else the shim through the absolute `cmd.exe`.
+    */
+  private def shimLaunch(shim: String): Either[String, Seq[String]] =
+      JavaScriptTool.packageScript(Paths.get(shim)) match
+        case Some(script) => scriptLaunch(script.toString)
+        case None         => toolCommand(shim)
 
   /** Milliseconds a capability probe may run before it is killed.
     *
@@ -78,15 +126,18 @@ class PhpParser private (
   /** Argument-vector head that launches the batch-capable generator, or `None` when only the
     * per-file parser is available.
     *
-    * The batch generator is `phpastgen` — the Node CLI shipped by @appthreat/atom-parsetools —
-    * which is a different program from the per-file `php-parse` the parser path may name: a
-    * configured php-parse is the LEGACY per-file parser and knows neither `--parser-info` nor
-    * `-i/-o`, so probing it can only fail and, worse, leaves the frontend grinding through one
-    * interpreter spawn per file (hours for a vendored PHP project on Windows). Resolution order:
+    * The batch generator is `phpastgen` — the JavaScript CLI shipped by @appthreat/atom-parsetools,
+    * or a standalone executable of it — which is a different program from the per-file `php-parse`
+    * the parser path may name: a configured php-parse is the LEGACY per-file parser and knows
+    * neither `--parser-info` nor `-i/-o`, so probing it can only fail and, worse, leaves the
+    * frontend grinding through one interpreter spawn per file (hours for a vendored PHP project on
+    * Windows). Resolution order:
     *
     *   - first, the `PHP_ASTGEN_BIN` environment variable naming an existing generator (cdxgen
     *     forwards the installed `phpastgen.js`), launched as [[generatorInvocation]] says;
-    *   - then a phpParserPath that already names phpastgen (a Node script, or the bare name);
+    *   - then a phpParserPath that already names phpastgen or a JavaScript file (see
+    *     [[directLaunch]]), so that the probe, the batch run and the per-file runs start the same
+    *     program;
     *   - otherwise the configured parser script, probed through the php wrapper: the vendored
     *     php-parse fails the probe and the caller parses file by file, while a custom generator
     *     that keeps the php shape still batches.
@@ -99,22 +150,20 @@ class PhpParser private (
     * is therefore passed through verbatim and cannot be word-split or injected.
     *
     * Windows note: `ProcessBuilder` cannot launch the bare name `phpastgen` (`CreateProcess`
-    * appends `.exe` only, while the bin shims are `.cmd`), so the generator is resolved once from
-    * the absolute `PATH` directories - preferring the package's `phpastgen.js` under the absolute
-    * `node`, which keeps the batch invocation interpreter-free - and, failing that, run through the
-    * absolute `cmd.exe`. POSIX executes the found script directly. When nothing is found the probe
-    * reports no batch generator, and the per-file path fails with a message naming the miss.
+    * appends `.exe` only, while the npm bin shims are `.cmd`), so the generator is resolved once
+    * from the absolute `PATH` directories. A `.exe` is started directly; a shim is handled as
+    * [[directLaunch]] says. When nothing is found the probe reports no batch generator, and the
+    * per-file path fails with a message naming the miss.
     */
   private lazy val batchCommandPrefix: Option[Seq[String]] =
       batchGeneratorOverride
           .orElse(Option(System.getenv(PhpParser.BatchGeneratorEnvVar)))
-          .filter(path => File(path).exists())
+          .filter(path => PhpParser.isBarePhpastgen(path, windows) || File(path).exists())
           .flatMap(generatorInvocation)
-          .orElse(phpParserPath match
-            case path if PhpParser.isNodeScript(path) =>
-                Option.when(File(path).exists())(nodeInvocation(path)).flatten
-            case "phpastgen" => barePhpastgen
-            case path        => phpInvocation(Seq("--php-ini", phpIniPath, path))
+          .orElse(
+            directLaunch(phpParserPath) match
+              case Some(launch) => launch.toOption
+              case None         => phpInvocation(Seq("--php-ini", phpIniPath, phpParserPath))
           )
 
   /** Whether `head` is the Windows command interpreter, whose command line re-parsing is the reason
@@ -127,41 +176,15 @@ class PhpParser private (
           program.equalsIgnoreCase(ExecutableLookup.windowsCmdPath().toString)
       }
 
-  /** How to launch a generator named by path, every program absolute: a Node script under the
-    * absolute `node`, a Windows `.cmd` or `.bat` shim through the absolute `cmd.exe`
-    * (`CreateProcess` runs neither by itself), anything else (the npm bin symlink, a native build)
-    * directly. `None` when the interpreter a branch needs is not installed.
+  /** How to launch a generator named by `PHP_ASTGEN_BIN`, every program absolute: as
+    * [[directLaunch]] says for a phpastgen or a JavaScript file, and anything else as the program
+    * it is (a Windows `.cmd` or `.bat` shim through the absolute `cmd.exe`, as `CreateProcess` runs
+    * neither by itself). `None` when it cannot be started or lies inside the scanned project.
     */
   private def generatorInvocation(path: String): Option[Seq[String]] =
-    val lower = path.toLowerCase
-    if PhpParser.isNodeScript(path) then nodeInvocation(path)
-    else if scala.util.Properties.isWin && (lower.endsWith(".cmd") || lower.endsWith(".bat")) then
-      Some(cmdInvocation(File(path).canonicalPath))
-    else Some(Seq(File(path).canonicalPath))
-
-  /** Derive the `phpastgen.js` script path next to a bin shim.
-    *
-    * A project shim `<node_modules>/.bin/phpastgen.cmd` puts the package at
-    * `<node_modules>/@appthreat/atom-parsetools/phpastgen.js`; a global-prefix shim
-    * `<prefix>/phpastgen.cmd` puts it at
-    * `<prefix>/node_modules/@appthreat/atom-parsetools/phpastgen.js`.
-    */
-  private def phpastgenJsNear(shimPath: String): Option[String] =
-    val shim    = File(shimPath)
-    val shimDir = shim.parent
-    val candidates = Seq(
-      shimDir.parent / "@appthreat" / "atom-parsetools" / "phpastgen.js",
-      shimDir / "node_modules" / "@appthreat" / "atom-parsetools" / "phpastgen.js"
-    )
-    candidates.find(_.exists()).map(_.canonicalPath)
-
-  private lazy val barePhpastgen: Option[Seq[String]] = resolveBarePhpastgen()
-
-  /** The absolute `node` running `script`, or `None` when no Node interpreter is installed outside
-    * the scanned project.
-    */
-  private def nodeInvocation(script: String): Option[Seq[String]] =
-      ExecutableLookup.find("node", excluded).map(node => Seq(node.toString, script))
+      directLaunch(path)
+          .getOrElse(toolCommand(File(path).canonicalPath))
+          .toOption
 
   /** The absolute `php` interpreter with `args`, or `None` when none is installed outside the
     * scanned project.
@@ -169,32 +192,19 @@ class PhpParser private (
   private def phpInvocation(args: Seq[String]): Option[Seq[String]] =
       ExecutableLookup.find("php", excluded).map(php => php.toString +: args)
 
-  /** The absolute `cmd.exe` running `target`, for a Windows shim nothing else can start. */
-  private def cmdInvocation(target: String): Seq[String] =
-      Seq(ExecutableLookup.windowsCmdPath().toString, "/d", "/c", "call", target)
-
-  /** Argument-vector head for the batch generator, always absolute: the probe and the batch run
-    * start their first element as given, so a bare name would be looked up in this process's
-    * working directory before `PATH`. The generator is found in the absolute `PATH` directories
-    * instead. On Windows a `.cmd`/`.bat` shim runs the package's own `phpastgen.js` under `node`
-    * when it sits beside it, else through the absolute `cmd.exe`. `None` when no generator is found
-    * outside the scanned project; the batch probe then reports no generator and the per-file path
-    * reports the miss for every file it is asked to parse.
+  /** The bare name `phpastgen`, resolved once. On Windows with Node installed, a shim still runs
+    * the package's own script under `node` when it sits beside it. `Left` when no generator is
+    * found outside the scanned project; the batch probe then reports no generator and the per-file
+    * path reports the miss for every file it is asked to parse.
     */
-  private def resolveBarePhpastgen(): Option[Seq[String]] =
-      ExecutableLookup.find("phpastgen", excluded) match
-        case Some(shim)
-            if scala.util.Properties.isWin &&
-                Seq(".cmd", ".bat").exists(shim.toString.toLowerCase.endsWith) =>
-            phpastgenJsNear(shim.toString) match
-              case Some(script) => nodeInvocation(script)
-              case None         => Some(cmdInvocation(File(shim).canonicalPath))
-        case Some(shim) => Some(Seq(shim.toString))
-        case None =>
-            logger.debug(
-              "phpastgen was not found in the PATH directories outside the scanned project"
-            )
-            None
+  private lazy val barePhpastgen: Either[String, Seq[String]] =
+    val launch =
+        ExecutableLookup.find("phpastgen", excluded, pathEnvironment, windows) match
+          case Some(shim) if windows && ExecutableLookup.isBatchFile(shim) =>
+              shimLaunch(shim.toString)
+          case _ => toolCommand("phpastgen")
+    launch.left.foreach(reason => logger.debug(reason))
+    launch
 
   /** Argument vector for the capability probe, when a batch generator is available. */
   private def parserInfoCommand: Option[Seq[String]] =
@@ -354,10 +364,7 @@ class PhpParser private (
       case None =>
           Failure(
             new IllegalArgumentException(
-              if inputFilePath.exists(PhpParser.CmdMetaChars.contains) then
-                "the path holds characters cmd would interpret"
-              else
-                "phpastgen was not found in the PATH directories outside the scanned project"
+              perFileHead.left.getOrElse("the path holds characters cmd would interpret")
             )
           )
 
@@ -508,8 +515,44 @@ object PhpParser:
   private[parser] val CmdMetaChars: Set[Char] =
       Set('&', '|', '<', '>', '^', '%', '!', '"', '(', ')')
 
-  private[parser] def isNodeScript(path: String): Boolean =
-      Seq(".js", ".mjs", ".cjs").exists(path.toLowerCase.endsWith)
+  private val PhpastgenNames = Set("phpastgen", "phpastgen.exe")
+
+  /** Whether `path` is the name `phpastgen` with no directory, to be looked up on `PATH`. */
+  private def isBarePhpastgen(path: String, windows: Boolean): Boolean =
+      PhpastgenNames.contains(if windows then path.toLowerCase else path)
+
+  /** Whether the file at `path` is called phpastgen: the executable, or a Windows shim of it. */
+  private def isPhpastgenName(path: String, windows: Boolean): Boolean =
+    val fileName = new java.io.File(path).getName
+    val name     = if windows then fileName.toLowerCase else fileName
+    PhpastgenNames.contains(name) ||
+    (windows && (name == "phpastgen.cmd" || name == "phpastgen.bat"))
+
+  /** The first four bytes of an ELF, a Mach-O (thin or universal) or a PE executable. */
+  private def isNativeExecutable(head: Array[Byte]): Boolean =
+    val magic = head.take(4).map(b => f"${b & 0xff}%02x").mkString
+    magic.startsWith("4d5a") || Set(
+      "7f454c46",
+      "feedface",
+      "feedfacf",
+      "cefaedfe",
+      "cffaedfe",
+      "cafebabe",
+      "cafebabf"
+    ).contains(magic)
+
+  /** Whether the file called phpastgen at `file` is a PHP script: not a native executable, and
+    * either its shebang names `php` or, with no shebang, it opens with `<?php`. A file that cannot
+    * be read is left to `php`, which reports it.
+    */
+  private def isPhpScript(file: java.nio.file.Path): Boolean =
+      Using(Files.newInputStream(file))(_.readNBytes(256)).toOption.forall { head =>
+          !isNativeExecutable(head) && {
+              val text = new String(head, StandardCharsets.ISO_8859_1)
+              if text.startsWith("#!") then text.takeWhile(_ != '\n').contains("php")
+              else text.stripPrefix("\u00ef\u00bb\u00bf").stripLeading.startsWith("<?php")
+          }
+      }
 
   private lazy val defaultPhpIni: String =
     val tmpIni = File.newTemporaryFile(suffix = "-php.ini").deleteOnExit()
@@ -540,10 +583,18 @@ object PhpParser:
       case _ =>
           defaultValue
 
-    File(pathString) match
-      case file if file.exists() && file.isRegularFile(using File.LinkOptions.follow) =>
-          Some(file.canonicalPath)
-      case _ => Some(defaultValue)
+    val windows = scala.util.Properties.isWin
+    // A bare `phpastgen` is a name to look up on PATH, not a file in the working directory, and a
+    // phpastgen given by path keeps that name: a link to it is not followed (see directLaunch).
+    if isBarePhpastgen(pathString, windows) then Some(pathString)
+    else
+      File(pathString) match
+        case file if file.exists() && file.isRegularFile(using File.LinkOptions.follow) =>
+            if isPhpastgenName(pathString, windows) then
+              Some(file.path.toAbsolutePath.normalize.toString)
+            else Some(file.canonicalPath)
+        case _ => Some(defaultValue)
+  end configOverrideOrDefaultPath
 
   private def maybePhpParserPath(config: Config): Option[String] =
     val phpParserPathOverride =
@@ -579,7 +630,18 @@ object PhpParser:
     phpParserPath: String,
     phpIniPath: String,
     batchGeneratorOverride: Option[String] = None,
-    ignoredFilesRegex: String = ""
+    ignoredFilesRegex: String = "",
+    excluded: Seq[java.nio.file.Path] = Nil,
+    pathEnvironment: String = ExecutableLookup.currentPath(),
+    windows: Boolean = scala.util.Properties.isWin
   ): PhpParser =
-      new PhpParser(phpParserPath, phpIniPath, batchGeneratorOverride, ignoredFilesRegex)
+      new PhpParser(
+        phpParserPath,
+        phpIniPath,
+        batchGeneratorOverride,
+        ignoredFilesRegex,
+        excluded,
+        pathEnvironment,
+        windows
+      )
 end PhpParser
