@@ -70,7 +70,9 @@ With it you can:
 | Ruby                      | ruby2atom                                                                                   | Ruby 1.8 to 4.0 syntax                                                                                     | `rbastgen` from atom-parsetools                                                          |
 
 [Frontends in chen 4.0](v4/frontends.md) describes each frontend's options, environment
-variables and the tools it looks for.
+variables and the tools it looks for. The atom-parsetools commands run as standalone
+executables, or as JavaScript files under Node or
+[Bun](v4/frontends.md#running-the-atom-parsetools-commands).
 
 ## Using chen
 
@@ -84,8 +86,8 @@ resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthrea
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
 libraryDependencies ++= Seq(
-  "io.appthreat" %% "javasrc2cpg"       % "4.0.10",
-  "io.appthreat" %% "dataflowengineoss" % "4.0.10"
+  "io.appthreat" %% "javasrc2cpg"       % "4.0.11",
+  "io.appthreat" %% "dataflowengineoss" % "4.0.11"
 )
 ```
 

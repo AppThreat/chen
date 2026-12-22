@@ -421,8 +421,9 @@ A move from Soot to SootUp is planned for chen 5.0.
   `callsites-type`, `callsites-name` and `callsites-synthetic`.
 - Column numbers are offsets from the line start.
 - **Batch parsing.** `PHP_ASTGEN_BIN` names the batch AST generator separately from the per-file
-  parser (`--php-parser-bin` or `PHP_PARSER_BIN`); a Node script runs under node and a `.cmd` or
-  `.bat` file through `cmd /c`. The frontend's ignore pattern is passed to the generator, so
+  parser (`--php-parser-bin` or `PHP_PARSER_BIN`); either may name a `phpastgen`, started as
+  [Running the atom-parsetools commands](#running-the-atom-parsetools-commands) says. A `.cmd` or
+  `.bat` file runs through `cmd /c`. The frontend's ignore pattern is passed to the generator, so
   `vendor/` is not parsed in batch, while Composer's metadata in `vendor/composer` is kept.
 
 The bundled parser is still nikic/php-parser 5.8.0.
@@ -453,6 +454,23 @@ The bundled parser is still nikic/php-parser 5.8.0.
 
 The parser is still `rbastgen` from atom-parsetools, found through `rbastgen.path` or
 `RBASTGEN_PATH`.
+
+## Running the atom-parsetools commands
+
+`astgen`, `rbastgen` and `phpastgen` can be standalone executables or the JavaScript files of the
+npm package. An executable is started directly. A JavaScript file runs under `node` when it is
+installed and under `bun` otherwise, so Node is not required on a machine that has Bun. Both are
+looked up in the absolute `PATH` directories, and nothing inside the scanned project is started.
+
+Bun reads `bunfig.toml` and `.env` from its working directory, which is often the scanned project.
+chen therefore starts it with `--no-env-file --no-install --config=/dev/null` (`NUL` on Windows)
+and sets the same flags in `BUN_OPTIONS` for the processes a tool starts itself. A standalone
+executable built with Bun should be compiled with `--no-compile-autoload-dotenv` and
+`--no-compile-autoload-bunfig` for the same reason.
+
+For PHP, a file named `phpastgen` or `phpastgen.exe` is started as a program when it is a native
+executable, or a script with neither a PHP shebang nor a leading `<?php`. Any other parser path
+that is not a JavaScript file, `php-parse` included, is run by `php`.
 
 ## External tools at a glance
 

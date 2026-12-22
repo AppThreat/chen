@@ -12,7 +12,7 @@ chen itself has no command line. Slicing, export and the CLI are in
 ## Upgrading in brief
 
 1. Build with Scala 3.10.0 or later, and keep JDK 23 or newer.
-2. Depend on `io.appthreat` artifacts version 4.0.10 from GitHub Packages, as before.
+2. Depend on `io.appthreat` artifacts version 4.0.11 from GitHub Packages, as before.
 3. If you build `Semantics` yourself for C or C++ graphs, add the C flows
    (see [semantics](#the-default-semantics-are-language-neutral)).
 4. Do not mutate `DefaultSemantics.memoised`.
@@ -41,7 +41,7 @@ and a token:
 resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthreat/_"
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
-libraryDependencies += "io.appthreat" %% "dataflowengineoss" % "4.0.10"
+libraryDependencies += "io.appthreat" %% "dataflowengineoss" % "4.0.11"
 ```
 
 Scala 3 artifacts compiled with 3.10 can only be read by a compiler of 3.10 or later. Scala 3.10

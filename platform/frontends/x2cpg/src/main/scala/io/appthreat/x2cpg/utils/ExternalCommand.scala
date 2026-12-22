@@ -23,8 +23,11 @@ object ExternalCommand:
     * resolving every program through [[ExecutableLookup]] before it is started. A variable of the
     * same name in a caller's `extraEnv` wins.
     */
-  private def withHostEnv(extraEnv: Map[String, String]): Map[String, String] =
-      ExecutableLookup.environment(IS_WIN) ++ extraEnv
+  private def withHostEnv(
+    command: Seq[String],
+    extraEnv: Map[String, String]
+  ): Map[String, String] =
+      ExecutableLookup.environment(IS_WIN) ++ JavaScriptTool.environment(command) ++ extraEnv
 
   case class ExternalCommandResult(
     exitCode: Int,
@@ -60,7 +63,29 @@ object ExternalCommand:
     separateStdErr: Boolean = false,
     excluded: Seq[Path] = Nil
   ): Try[Seq[String]] =
-      ExecutableLookup.command(program, args, excluded) match
+      run(ExecutableLookup.command(program, args, excluded), cwd, extraEnv, separateStdErr)
+
+  /** [[runProgram]] for a tool that may be a JavaScript file, such as the atom-parsetools commands:
+    * it is resolved with [[JavaScriptTool.command]], which starts it with Node or Bun where the
+    * operating system cannot start it as it is.
+    */
+  def runTool(
+    program: String,
+    args: Seq[String],
+    cwd: String,
+    extraEnv: Map[String, String] = Map.empty,
+    separateStdErr: Boolean = false,
+    excluded: Seq[Path] = Nil
+  ): Try[Seq[String]] =
+      run(JavaScriptTool.command(program, args, excluded), cwd, extraEnv, separateStdErr)
+
+  private def run(
+    resolved: Either[String, Seq[String]],
+    cwd: String,
+    extraEnv: Map[String, String],
+    separateStdErr: Boolean
+  ): Try[Seq[String]] =
+      resolved match
         case Left(reason) => Failure(new IllegalArgumentException(reason))
         case Right(command) =>
             val stdOutOutput = new ConcurrentLinkedQueue[String]
@@ -68,7 +93,7 @@ object ExternalCommand:
                 if separateStdErr then new ConcurrentLinkedQueue[String] else stdOutOutput
             val processLogger = ProcessLogger(stdOutOutput.add, stdErrOutput.add)
             Try(
-              Process(command, new java.io.File(cwd), withHostEnv(extraEnv).toList*)
+              Process(command, new java.io.File(cwd), withHostEnv(command, extraEnv).toList*)
                   .!(processLogger)
             ) match
               case Success(0) => Success(stdOutOutput.asScala.toSeq)
@@ -77,7 +102,7 @@ object ExternalCommand:
                     new RuntimeException(stdErrOutput.asScala.mkString(System.lineSeparator()))
                   )
               case Failure(e) => Failure(e)
-  end runProgram
+  end run
 
   /** Milliseconds `waitFor` grants a process started by [[runWithResult]] past its `timeoutMillis`
     * before the exit value is read with a fallback, after it was destroyed.
@@ -109,7 +134,7 @@ object ExternalCommand:
         .command(command.toArray*)
         .directory(new File(cwd))
         .redirectErrorStream(mergeStdErrInStdOut)
-    builder.environment().putAll(withHostEnv(extraEnv).asJava)
+    builder.environment().putAll(withHostEnv(command, extraEnv).asJava)
 
     val stdOutFile = File.createTempFile("x2cpg", "stdout")
     val stdErrFile = Option.when(!mergeStdErrInStdOut)(File.createTempFile("x2cpg", "stderr"))

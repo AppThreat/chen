@@ -131,7 +131,7 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
   override def runAstGenNative(in: String, out: File, exclude: String, include: String)(implicit
     metaData: AstGenProgramMetaData
   ): AstGenRunnerResult =
-      ExternalCommand.runProgram(
+      ExternalCommand.runTool(
         rbastgen,
         RubyAstGenRunner.generatorArgs(in, out.pathAsString, exclude),
         in,
@@ -183,7 +183,7 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
     */
   private lazy val astGenVersion: String =
       ExternalCommand
-          .runProgram(
+          .runTool(
             rbastgen,
             Seq("--version"),
             config.inputPath,

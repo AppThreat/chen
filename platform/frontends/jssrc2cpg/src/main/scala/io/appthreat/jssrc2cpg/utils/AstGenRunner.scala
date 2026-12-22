@@ -205,7 +205,7 @@ class AstGenRunner(config: Config):
     command: (String, Seq[String]) = astGenProgram
   ): Try[Seq[String]] =
     val (program, prefix) = command
-    ExternalCommand.runProgram(
+    ExternalCommand.runTool(
       program,
       prefix ++ args,
       in.toString(),
@@ -225,7 +225,7 @@ class AstGenRunner(config: Config):
     */
   private lazy val astGenVersion: String =
       ExternalCommand
-          .runProgram(
+          .runTool(
             astGenProgram._1,
             astGenProgram._2 :+ "--version",
             config.inputPath,

@@ -46,7 +46,8 @@ object ExecutableLookup:
   private def isBareName(name: String): Boolean =
       name.nonEmpty && !name.contains('/') && !name.contains('\\') && name != "." && name != ".."
 
-  private def isBatchFile(executable: Path): Boolean =
+  /** Whether `executable` is a Windows batch file by its name. */
+  def isBatchFile(executable: Path): Boolean =
     val lower = executable.getFileName.toString.toLowerCase
     lower.endsWith(".cmd") || lower.endsWith(".bat")
 
@@ -77,6 +78,26 @@ object ExecutableLookup:
                 isOutside(candidate, excluded)
             }
 
+  /** The file [[command]] would start for `program`: a bare name looked up with [[find]], or a path
+    * made absolute (on Windows also with `.exe`, `.cmd` or `.bat` appended) outside `excluded`.
+    * Symbolic links are not followed, so a program that reads the name it was started under still
+    * sees it.
+    */
+  def resolve(
+    program: String,
+    excluded: Seq[Path] = Nil,
+    pathEnvironment: String = currentPath(),
+    windows: Boolean = scala.util.Properties.isWin
+  ): Option[Path] =
+      if isBareName(program) then find(program, excluded, pathEnvironment, windows)
+      else
+        Try(Paths.get(program).toAbsolutePath.normalize).toOption.flatMap { path =>
+          val names =
+              if windows then path +: WindowsSuffixes.map(sfx => Paths.get(s"$path$sfx"))
+              else Seq(path)
+          names.find(Files.isRegularFile(_))
+        }.filter(isOutside(_, excluded))
+
   /** The argument vector that starts `program` with `args`, or why it cannot be started.
     *
     * A bare name is looked up with [[find]]. A path is taken as the operator wrote it, made
@@ -92,26 +113,17 @@ object ExecutableLookup:
     pathEnvironment: String = currentPath(),
     windows: Boolean = scala.util.Properties.isWin
   ): Either[String, Seq[String]] =
-    val executable =
-        if isBareName(program) then find(program, excluded, pathEnvironment, windows)
-        else
-          Try(Paths.get(program).toAbsolutePath.normalize).toOption.flatMap { path =>
-            val names =
-                if windows then path +: WindowsSuffixes.map(sfx => Paths.get(s"$path$sfx"))
-                else Seq(path)
-            names.find(Files.isRegularFile(_))
-          }.filter(isOutside(_, excluded))
-    executable match
-      case None => Left(s"'$program' was not found, or lies inside the scanned project")
-      case Some(exe) if windows && isBatchFile(exe) =>
-          args.find(_.exists(BatchUnsafeChars.contains)) match
-            case Some(arg) =>
-                Left(
-                  s"$exe is a batch file, and the argument '$arg' holds a character cmd.exe " +
-                      "would interpret"
-                )
-            case None => Right(commandLine(exe, args, windows))
-      case Some(exe) => Right(commandLine(exe, args, windows))
+      resolve(program, excluded, pathEnvironment, windows) match
+        case None => Left(s"'$program' was not found, or lies inside the scanned project")
+        case Some(exe) if windows && isBatchFile(exe) =>
+            args.find(_.exists(BatchUnsafeChars.contains)) match
+              case Some(arg) =>
+                  Left(
+                    s"$exe is a batch file, and the argument '$arg' holds a character cmd.exe " +
+                        "would interpret"
+                  )
+              case None => Right(commandLine(exe, args, windows))
+        case Some(exe) => Right(commandLine(exe, args, windows))
   end command
 
   /** The absolute path of the Windows command interpreter, `<SystemRoot>\System32\cmd.exe`. A batch
