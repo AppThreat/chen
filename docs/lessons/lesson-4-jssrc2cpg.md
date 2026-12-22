@@ -10,7 +10,7 @@ import resolution recover the dynamic bindings that the raw AST cannot express.
 
 - JDK 23+ (OpenJDK or GraalVM)
 - SBT 1.10+
-- Node.js 20+
+- Node.js 22+ or Bun, unless `astgen` is a standalone executable
 - `@appthreat/atom-parsetools` installed globally (`npm install -g @appthreat/atom-parsetools`)
   : provides the `astgen` binary. The frontend also ships platform binaries it can fall back to.
 - Local clone of [chen](https://github.com/AppThreat/chen): `sbt compile`

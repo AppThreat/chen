@@ -81,7 +81,7 @@ Through the `AstGenConfig` mix-in the program name is `rbastgen`, the config pre
 `ruby2atom`, and a default ignore regex skips `spec/`, `test(s)/`, `vendor/`, and DB migration
 files.
 
-`rbastgen` is itself a Node wrapper (`atom-parsetools/rbastgen.js`): it runs a bundled copy of the
+`rbastgen` is itself a JavaScript wrapper (`atom-parsetools/rbastgen.js`): it runs a bundled copy of the
 `ruby_ast_gen` Ruby script through an interpreter, choosing the script with `RUBY_ASTGEN_BIN` and
 the interpreter with `RUBY_CMD` / `ATOM_RUBY_HOME`. Testing a generator branch therefore usually
 means repointing the wrapper (`RUBY_ASTGEN_BIN=/path/to/ruby_ast_gen/exe/ruby_ast_gen`) rather than

@@ -10,7 +10,7 @@ invoked, and how `ExternalCommand` drives the subprocess.
 
 - JDK 23+ (OpenJDK or GraalVM)
 - SBT 1.10+
-- Node.js 20+ (for the JavaScript/TypeScript `astgen`)
+- Node.js 22+ or Bun, unless `astgen` and `rbastgen` are standalone executables
 - A Ruby runtime (for `rbastgen` / `ruby_ast_gen`)
 - `@appthreat/atom-parsetools` installed globally: provides `astgen` and `rbastgen`
 
