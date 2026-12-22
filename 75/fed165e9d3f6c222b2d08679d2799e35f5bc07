@@ -1,0 +1,29 @@
+README.md
+  s_a7f6131f87245a::t_c483c47106a596 75-77
+docs/README.md
+  s_a7f6131f87245a::t_9108ab8dec50b3 73-75
+docs/lessons/lesson-10-astgen.md
+  s_a7f6131f87245a::t_858adb32841352 13
+docs/lessons/lesson-4-jssrc2cpg.md
+  s_a7f6131f87245a::t_226265f9dc7d03 13
+docs/lessons/lesson-6-php-ruby.md
+  s_a7f6131f87245a::t_51110a0dea9241 84
+docs/v4/frontends.md
+  s_a7f6131f87245a::t_529c9bb12666d3 424-426,458-474
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "75fed165e9d3f6c222b2d08679d2799e35f5bc07",
+  "prompts": {},
+  "sessions": {
+    "s_a7f6131f87245a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f70b0f6f-c733-4831-ba9c-fb06a34a44c6",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
