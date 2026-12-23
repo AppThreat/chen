@@ -277,8 +277,11 @@ object TlsConfigTags:
                         result += assignment -> PyVersionAttributes(field)
                     case _ =>
               }
+            // an assignment to the options of a context counts with any value: one that
+            // switches a version back on need not name it
             else if field == "options" &&
-              v.ast.isCall.code("(ssl\\.)?OP_NO_(SSL|TLS)v[0-9_]+").nonEmpty
+              (v.ast.isCall.code("(ssl\\.)?OP_NO_(SSL|TLS)v[0-9_]+").nonEmpty ||
+                  receiver.exists(isContext(_, assignment).contains(true)))
             then result += assignment -> KindOptions
         case (Some(index: Call), Some(_)) if index.name == Operators.indexAccess =>
             // `kwargs["ssl_context"] = ctx` in a requests transport adapter
@@ -325,7 +328,8 @@ object TlsConfigTags:
         "set1_groups"           -> KindGroups,
         "set1_curves_list"      -> KindGroups,
         "set1_curves"           -> KindGroups,
-        "set_options"           -> KindOptions
+        "set_options"           -> KindOptions,
+        "clear_options"         -> KindOptions
       )
     yield s"$prefix$suffix" -> kind
   ).toMap
@@ -361,8 +365,9 @@ object TlsConfigTags:
     def isFunction(call: Call): Boolean = !call.argument.argumentIndex(0).hasNext
     atom.call.nameExact(CFunctions.keys.toSeq*).filter(isFunction).foreach { call =>
       val kind = CFunctions(call.name)
-      // options other than the protocol switches are no TLS version setting
-      if kind != KindOptions ||
+      // options other than the protocol switches are no TLS version setting; clearing a
+      // value the source does not name may switch any version back on
+      if kind != KindOptions || call.name.endsWith("clear_options") ||
         call.argument.ast.isIdentifier.name("SSL_OP_NO_(SSL|TLS|DTLS)v.*").nonEmpty ||
         call.argument.ast.isCall.name("SSL_OP_NO_(SSL|TLS|DTLS)v.*").nonEmpty
       then result += call -> kind
@@ -506,6 +511,17 @@ object TlsConfigTags:
                         case _ =>
                   }
               }
+          case _ =>
+    }
+    atom.call.name("<operators?>\\.assignment.*").foreach { assignment =>
+        (argumentAt(assignment, 1), argumentAt(assignment, 2)) match
+          case (Some(access: Call), Some(value)) if access.name == Operators.fieldAccess =>
+              if access.argument.l.lastOption.exists(_.code == "options") then
+                argumentAt(access, 1).foreach { receiver =>
+                    if value.ast.code(RubyConstant).nonEmpty ||
+                      isContext(receiver, assignment).contains(true)
+                    then result += assignment -> KindOptions
+                }
           case _ =>
     }
     atom.call.nameExact("set_params").foreach { call =>

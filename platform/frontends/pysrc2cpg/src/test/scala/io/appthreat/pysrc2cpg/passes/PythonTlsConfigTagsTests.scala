@@ -159,5 +159,30 @@ class PythonTlsConfigTagsTests extends PySrc2CpgFixture(
           built.call.nameExact("sha256").tag.name.toSet should not contain TlsConfigTags.TagName
           built.call.nameExact("sha256").tag.name.toSet should contain("crypto-algorithm")
       }
+
+      "tag every assignment to the options of a context, and none of another object" in {
+          val built = code(
+            """
+              |import ssl
+              |
+              |class Other:
+              |    options = 0
+              |
+              |def configure(mask):
+              |    ctx = ssl.create_default_context()
+              |    ctx.options &= ~ssl.OP_NO_TLSv1
+              |    ctx.options &= ~mask
+              |    o = Other()
+              |    o.options &= ~mask
+              |""".stripMargin,
+            "options.py"
+          )
+          new EasyTagsPass(built).createAndApply()
+
+          settings(built).filter(_._1 == "options").map(_._2) should contain theSameElementsAs List(
+            "ctx.options &= ~ssl.OP_NO_TLSv1",
+            "ctx.options &= ~mask"
+          )
+      }
   }
 end PythonTlsConfigTagsTests

@@ -104,5 +104,22 @@ class CTlsConfigTagsTests extends AnyWordSpec with Matchers:
             )
           }
       }
+
+      "tag options that switch versions off or back on, and no other option" in {
+          withCpg(
+            """#include <openssl/ssl.h>
+              |void f(SSL_CTX *ctx, long mask) {
+              |  SSL_CTX_set_options(ctx, SSL_OP_NO_TLSv1);
+              |  SSL_CTX_clear_options(ctx, mask);
+              |  SSL_CTX_set_options(ctx, SSL_OP_NO_COMPRESSION);
+              |}
+              |""".stripMargin
+          ) { cpg =>
+              settings(cpg) should contain theSameElementsAs List(
+                "options" -> "SSL_CTX_set_options(ctx, SSL_OP_NO_TLSv1)",
+                "options" -> "SSL_CTX_clear_options(ctx, mask)"
+              )
+          }
+      }
   }
 end CTlsConfigTagsTests

@@ -54,5 +54,12 @@ class RubyTlsConfigTagsTests extends RubyCode2CpgFixture:
             "min-version" -> "context.min_version = :TLS1_2"
           )
       }
+
+      "tag the options of a context, and not those of another object" in {
+          val built = fixture("tls_options")
+          new EasyTagsPass(built).createAndApply()
+
+          settings(built).map(_._1) shouldBe List("options", "options")
+      }
   }
 end RubyTlsConfigTagsTests
