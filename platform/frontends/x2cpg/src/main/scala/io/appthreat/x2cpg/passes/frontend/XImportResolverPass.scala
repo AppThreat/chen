@@ -87,24 +87,39 @@ object ImportsPass:
     val OPT_BASE_PATH = "BASE_PATH"
     val OPT_NAME      = "NAME"
 
-    def tagToResolvedImport(tag: Tag): Option[ResolvedImport] = Option(tag.name match
-      case RESOLVED_METHOD =>
-          val opts = valueToOptions(tag.value)
-          ResolvedMethod(opts(OPT_FULL_NAME), opts(OPT_ALIAS), opts.get(OPT_RECEIVER))
-      case RESOLVED_TYPE_DECL => ResolvedTypeDecl(tag.value)
-      case RESOLVED_MEMBER =>
-          val opts = valueToOptions(tag.value)
-          ResolvedMember(opts(OPT_BASE_PATH), opts(OPT_NAME))
-      case UNKNOWN_METHOD =>
-          val opts = valueToOptions(tag.value)
-          UnknownMethod(opts(OPT_FULL_NAME), opts(OPT_ALIAS), opts.get(OPT_RECEIVER))
-      case UNKNOWN_TYPE_DECL => UnknownTypeDecl(tag.value)
-      case UNKNOWN_IMPORT    => UnknownImport(tag.value)
-      case _                 => null
-    )
+    /** The import a tag records, or None for another tag or a value of another shape. */
+    def tagToResolvedImport(tag: Tag): Option[ResolvedImport] =
+        tag.name match
+          case RESOLVED_METHOD =>
+              methodOptions(tag.value).map(ResolvedMethod(_, _, _))
+          case RESOLVED_TYPE_DECL => Some(ResolvedTypeDecl(tag.value))
+          case RESOLVED_MEMBER =>
+              keyedValues(tag.value, OPT_BASE_PATH, OPT_NAME).map(ResolvedMember(_, _))
+          case UNKNOWN_METHOD =>
+              methodOptions(tag.value).map(UnknownMethod(_, _, _))
+          case UNKNOWN_TYPE_DECL => Some(UnknownTypeDecl(tag.value))
+          case UNKNOWN_IMPORT    => Some(UnknownImport(tag.value))
+          case _                 => None
 
-    private def valueToOptions(x: String): Map[String, String] =
-        x.split(',').grouped(2).map(xs => xs(0) -> xs(1)).toMap
+    /** The two values of `<first>,<value>,<second>,<value>`. A value may hold commas, as an import
+      * specifier can, so the text is split at the last `,<second>,` and nowhere else.
+      */
+    private def keyedValues(x: String, first: String, second: String): Option[(String, String)] =
+      val start     = s"$first,"
+      val separator = s",$second,"
+      val at        = x.lastIndexOf(separator)
+      Option.when(x.startsWith(start) && at >= start.length)(
+        (x.substring(start.length, at), x.substring(at + separator.length))
+      )
+
+    /** Full name, alias and receiver of a method import. */
+    private def methodOptions(x: String): Option[(String, String, Option[String])] =
+        keyedValues(x, OPT_FULL_NAME, OPT_ALIAS).map { (fullName, rest) =>
+          val separator = s",$OPT_RECEIVER,"
+          rest.indexOf(separator) match
+            case -1 => (fullName, rest, None)
+            case at => (fullName, rest.take(at), Some(rest.substring(at + separator.length)))
+        }
   end ResolvedImport
 
   case class ResolvedMethod(

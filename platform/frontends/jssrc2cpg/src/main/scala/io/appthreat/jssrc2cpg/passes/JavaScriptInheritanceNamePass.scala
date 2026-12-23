@@ -40,8 +40,9 @@ class JavaScriptInheritanceNamePass(cpg: Cpg) extends XInheritanceFullNamePass(c
   private val ScriptExtension = """\.(?:[cm]?[jt]sx?|vue|svelte|astro)$""".r
 
   private def projectFile(path: String): String => Boolean = candidate =>
-    val stem = ScriptExtension.replaceFirstIn(candidate, "")
-    stem == path || stem == s"$path/index"
+    def stem(file: String) = ScriptExtension.replaceFirstIn(file, "")
+    val declaring          = stem(candidate)
+    declaring == stem(path) || declaring == s"${stem(path)}/index"
 
   override protected def resolveInheritedTypeFullName(
     td: TypeDecl,

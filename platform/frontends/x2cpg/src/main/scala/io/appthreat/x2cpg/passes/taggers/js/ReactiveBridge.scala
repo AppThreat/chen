@@ -186,7 +186,7 @@ object ReactiveBridge:
   private def bridgeStateSetters(ctx: JsContext): Boolean =
     var grew = false
     ctx.cpg.call.nameExact(MemberTaintBridge.StateHooks.toSeq*).l.foreach { hook =>
-        if MemberTaintBridge.setterCalls(hook).nonEmpty then
+        if MemberTaintBridge.setterCalls(ctx, hook).nonEmpty then
           stateVariable(hook).foreach { name =>
               MemberTaintBridge.sourceOfNode(ctx, hook).foreach { found =>
                 val scope = (hook.method :: nestedMethods(hook.method))

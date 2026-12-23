@@ -1,5 +1,7 @@
 package io.appthreat.jssrc2cpg.passes
 
+import io.appthreat.x2cpg.passes.taggers.js.JsModules
+
 /** The module path inside a JS import specifier.
   *
   * A specifier often names more than a module: an ESM import carries the name it binds (`vue:Vue`),
@@ -32,9 +34,5 @@ object ImportSpecifiers:
           val (path, boundName) = importedEntity.splitAt(sep)
           if boundName.tail.forall(c => c.isLetterOrDigit || c == '_' || c == '$') then path
           else importedEntity
-    // a leading `#` names a subpath of the importing package, so the search for a query or a
-    // fragment starts past it
-    val from            = if withoutBoundName.startsWith("#") then 1 else 0
-    val queryOrFragment = withoutBoundName.indexWhere(c => c == '?' || c == '#', from)
-    if queryOrFragment < 0 then withoutBoundName else withoutBoundName.take(queryOrFragment)
+    JsModules.specifierPath(withoutBoundName)
 end ImportSpecifiers
