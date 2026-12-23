@@ -1,0 +1,43 @@
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/astcreation/AstCreator.scala
+  s_0006fa0aacffc5::t_4fe83b77328990 312-313
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/PhpParser.scala
+  s_0006fa0aacffc5::t_2794eb6eac9ce8 17-19,426,505-507
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/AstCreationPass.scala
+  s_72d6fe86201b55::t_722ea96877567d 8,114-123,130,183-188
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/utils/PhpSourceFiles.scala
+  s_0006fa0aacffc5::t_3e8969c36a7ccf 1-80
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/utils/VariableTypes.scala
+  s_72d6fe86201b55::t_1a8328082775bc 11-15,46-48,68,101-104,117-121,144-156
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpSourceSelectionTests.scala
+  s_0006fa0aacffc5::t_31c5aed69193b8 1-178
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/CallSiteShapesTests.scala
+  s_72d6fe86201b55::t_d1773e40d0e912 170-232
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/SourceFiles.scala
+  s_72d6fe86201b55::t_17b94e3aa48c44 43,78,241-243,295-321,326,340
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/SourceFilesTests.scala
+  s_72d6fe86201b55::t_64b56e53eab62b 56-82,159-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5980538c5fe6e6a4db1904bbde8bde79886cd1bc",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_72d6fe86201b55": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ef0eeb9-a8b8-4bff-8dc3-1d3438140596",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
