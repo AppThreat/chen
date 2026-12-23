@@ -1,0 +1,42 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/TlsConfigTags.scala
+  s_0006fa0aacffc5::t_d82908b6fef11f 1-541
+  s_0006fa0aacffc5::t_3c7a79bfab953c 542-555
+docs/lessons/lesson-20-security-tagger-vocabulary.md
+  s_0006fa0aacffc5::t_e28d435391fb23 33,70-85
+platform/frontends/c2cpg/src/test/scala/io/appthreat/c2cpg/passes/CTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_7d90e508d27142 1-108
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/querying/JavaTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_8bd82a23fb5cb6 1-103
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_58e4fcfea33880 1-71
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/passes/PythonTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_79fa3546d73956 1-163
+platform/frontends/ruby2atom/src/test/resources/ruby/tls.rb
+  s_0006fa0aacffc5::t_58d7c7cc6345bf 1-25
+platform/frontends/ruby2atom/src/test/resources/ruby/tls.rb.json
+  s_0006fa0aacffc5::t_b58d9ee7477dac 1
+platform/frontends/ruby2atom/src/test/resources/ruby/tls_receivers.rb
+  s_0006fa0aacffc5::t_30b9d71e332394 1-7
+platform/frontends/ruby2atom/src/test/resources/ruby/tls_receivers.rb.json
+  s_0006fa0aacffc5::t_75241e2db3609a 1
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/RubyTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_95239e777bbcc3 1-58
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0006fa0aacffc5::t_3b8b503c330211 143-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5d75d6351f693a210f21c00fa119ae31a209abc9",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
