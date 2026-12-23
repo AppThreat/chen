@@ -5,7 +5,7 @@ BareBuildSyntax.dependsOn(Projects.dataflowengineoss, Projects.x2cpg)
 libraryDependencies ++= Seq(
   "io.appthreat"     %% "cpg2"        % Versions.cpg,
   "com.lihaoyi"      %% "requests"    % Versions.requests,
-  "com.github.scopt" %% "scopt"       % "4.1.0",
+  "com.github.scopt" %% "scopt"       % "4.2.0",
   "org.reflections"   % "reflections" % "0.10.2",
   "org.scalatest"    %% "scalatest"   % Versions.scalatest % Test
 )

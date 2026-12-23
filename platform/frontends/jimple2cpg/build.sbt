@@ -6,11 +6,11 @@ libraryDependencies ++= Seq(
   "io.appthreat"          %% "cpg2"         % Versions.cpg,
   "commons-io"             % "commons-io"   % "2.22.0",
   "org.soot-oss"           % "soot"         % "4.7.1",
-  "org.scala-lang.modules" % "scala-asm"    % "9.9.0-scala-1",
-  "org.ow2.asm"            % "asm"          % "9.10.1",
-  "org.ow2.asm"            % "asm-analysis" % "9.10.1",
-  "org.ow2.asm"            % "asm-util"     % "9.10.1",
-  "org.ow2.asm"            % "asm-tree"     % "9.10.1",
+  "org.scala-lang.modules" % "scala-asm"    % "9.11.1-scala-1",
+  "org.ow2.asm"            % "asm"          % "9.11.1",
+  "org.ow2.asm"            % "asm-analysis" % "9.11.1",
+  "org.ow2.asm"            % "asm-util"     % "9.11.1",
+  "org.ow2.asm"            % "asm-tree"     % "9.11.1",
   "io.circe"              %% "circe-core"   % Versions.circe,
   "org.scalatest"         %% "scalatest"    % Versions.scalatest % Test
 )

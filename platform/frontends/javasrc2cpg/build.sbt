@@ -8,8 +8,8 @@ libraryDependencies ++= Seq(
   "org.scalatest"          %% "scalatest"                     % Versions.scalatest % Test,
   "org.projectlombok"       % "lombok"                        % "1.18.48",
   "org.scala-lang.modules" %% "scala-parallel-collections"    % Versions.scalaParallel,
-  "org.scala-lang.modules" %% "scala-parser-combinators"      % "2.4.0",
-  "net.lingala.zip4j"       % "zip4j"                         % "2.11.6"
+  "org.scala-lang.modules" %% "scala-parser-combinators"      % "2.5.0",
+  "net.lingala.zip4j"       % "zip4j"                         % "2.12.0"
 )
 
 enablePlugins(JavaAppPackaging, LauncherJarPlugin)
