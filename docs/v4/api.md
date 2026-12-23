@@ -11,7 +11,7 @@ chen itself has no command line. Slicing, export and the CLI are in
 
 ## Upgrading in brief
 
-1. Build with Scala 3.10.0 or later, and keep JDK 23 or newer.
+1. Build with Scala 3.10.1 or later, and keep JDK 23 or newer.
 2. Depend on `io.appthreat` artifacts version 4.0.12 from GitHub Packages, as before.
 3. If you build `Semantics` yourself for C or C++ graphs, add the C flows
    (see [semantics](#the-default-semantics-are-language-neutral)).
