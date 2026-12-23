@@ -3,7 +3,7 @@
 [overflowdb2](https://github.com/AppThreat/overflowdb2) is the graph database underneath every
 chen graph. It keeps nodes on the heap while there is room and evicts them to an on-disk store
 (an H2 MVStore) when the heap fills up, which is what lets chen build and query graphs larger
-than the heap. chen 3.4.0 used overflowdb2 3.0.5 (through cpg2 3.0.5). chen 4.0.13 uses
+than the heap. chen 3.4.0 used overflowdb2 3.0.5 (through cpg2 3.0.5). chen 4.0.14 uses
 overflowdb2 3.1.3, through cpg2 3.1.3.
 
 The work between those versions was about running reliably under memory pressure and with many

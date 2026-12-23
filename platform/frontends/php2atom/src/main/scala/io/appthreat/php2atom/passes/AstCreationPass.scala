@@ -5,6 +5,7 @@ import io.appthreat.php2atom.Config
 import io.appthreat.php2atom.astcreation.AstCreator
 import io.appthreat.php2atom.parser.Domain.PhpFile
 import io.appthreat.php2atom.parser.PhpParser
+import io.appthreat.php2atom.utils.PhpSourceFiles
 import io.appthreat.x2cpg.SourceFiles
 import io.appthreat.x2cpg.ValidationMode
 import io.appthreat.x2cpg.parse.ParseReporter
@@ -30,8 +31,6 @@ class AstCreationPass(config: Config, cpg: Cpg, parser: PhpParser)(implicit
     trustedCacheDir = config.cacheDir != null && config.cacheDir.nonEmpty,
     cacheDirAnchor = Some(config.inputPath)
   )
-
-  private val PhpSourceFileExtensions: Set[String] = Set(".php")
 
   /** Temporary directory holding the batch generator's AST documents, when a batch run happened.
     *
@@ -112,17 +111,23 @@ class AstCreationPass(config: Config, cpg: Cpg, parser: PhpParser)(implicit
     config.ignoredFilesRegex.matches(rel) ||
     config.defaultIgnoredFilesRegex.exists(_.matches(rel))
 
-  override def generateParts(): Array[String] = SourceFiles
-      .determine(config.inputPath, PhpSourceFileExtensions)
-      .filterNot(isIgnored)
-      .toArray
+  /** The PHP files of the input, as [[PhpSourceFiles]] defines them. An ignored file is dropped
+    * before its content is looked at.
+    */
+  override def generateParts(): Array[String] =
+    val inputRoot = File(config.inputPath).path
+    SourceFiles
+        .determineMatching(config.inputPath) { path =>
+            !isIgnored(File(path).pathAsString) && PhpSourceFiles.isPhpSource(path, inputRoot)
+        }
+        .toArray
 
   override def runOnPart(diffGraph: DiffGraphBuilder, filename: String): Unit =
       cacheStore.process(
         diffGraph,
         filename,
         cacheKey = fileCacheKey(filename),
-        fingerprint = "",
+        fingerprint = AstCreationPass.LoweringRevision,
         registerUsedTypes = _ => (),
         createAst = createAst(filename)
       )
@@ -175,3 +180,9 @@ class AstCreationPass(config: Config, cpg: Cpg, parser: PhpParser)(implicit
             )
             None
 end AstCreationPass
+
+object AstCreationPass:
+  /** Part of every PHP file's AST cache key. Change it whenever [[AstCreator]] builds a different
+    * AST for the same source, so that no build reads an AST an earlier one lowered.
+    */
+  private[passes] val LoweringRevision: String = "variable-types"

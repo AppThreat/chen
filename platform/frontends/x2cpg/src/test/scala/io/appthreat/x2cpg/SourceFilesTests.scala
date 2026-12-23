@@ -53,6 +53,33 @@ class SourceFilesTests extends AnyWordSpec with Matchers with Inside:
       }
   }
 
+  "determine source files by predicate" should {
+
+      "return the accepted files of the whole tree, sorted" in {
+          File.usingTemporaryDirectory("chen-walk-match-") { dir =>
+            (dir / "b").createDirectory()
+            (dir / "b" / "script").write("x")
+            (dir / "a.txt").write("x")
+            (dir / "c.txt").write("x")
+            val files = SourceFiles.determineMatching(dir.pathAsString) { path =>
+                path.getFileName.toString != "c.txt"
+            }
+            files shouldBe List((dir / "a.txt").pathAsString, (dir / "b" / "script").pathAsString)
+          }
+      }
+
+      "apply the predicate to a single input file" in {
+          val input = s"$resourcesRoot/testcode/main.c"
+          SourceFiles.determineMatching(input)(_ => true) should have size 1
+          SourceFiles.determineMatching(input)(_ => false) shouldBe empty
+      }
+
+      "fail for an input that does not exist" in {
+          a[FileNotFoundException] should be thrownBy
+              SourceFiles.determineMatching("path/to/nothing/")(_ => true)
+      }
+  }
+
   "toAbsolutePath" should {
       "resolve a file against a root directory whose name ends like it" in {
           File.usingTemporaryDirectory("my-f.c") { dir =>
@@ -126,6 +153,13 @@ class SourceFilesTests extends AnyWordSpec with Matchers with Inside:
       "report the in-project files once each with unchanged names" taggedAs IgnoreInWindows in {
           withLinkedProject { repo =>
               relNames(repo, repo) shouldBe List("alias/inner.c", "app.c", "lib/inner.c")
+          }
+      }
+
+      "give a predicate walk the same links as a walk by extension" taggedAs IgnoreInWindows in {
+          withLinkedProject { repo =>
+              SourceFiles.determineMatching(repo.pathAsString)(_.toString.endsWith(".c")) shouldBe
+                  SourceFiles.determine(repo.pathAsString, Set(".c"))
           }
       }
 

@@ -2,7 +2,7 @@
 
 [cpg2](https://github.com/AppThreat/cpg2) is AppThreat's Code Property Graph library: the schema,
 the generated node and edge classes, the pass framework (`CpgPass`, `ForkJoinParallelCpgPass` and
-the rest) and the protobuf bindings. chen 3.4.0 used cpg2 3.0.5. chen 4.0.13 uses cpg2 3.1.3,
+the rest) and the protobuf bindings. chen 3.4.0 used cpg2 3.0.5. chen 4.0.14 uses cpg2 3.1.3,
 which in turn uses [overflowdb2 3.1.3](overflowdb2.md).
 
 ## The schema did not change

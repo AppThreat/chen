@@ -14,9 +14,9 @@ import scala.util.{Failure, Success, Try, Using}
 /** Result of decoding a single AST document produced by the batch generator.
   *
   * @param sourcePath
-  *   the source `.php` file this AST corresponds to. When the wrapper carries a `rel_file_path`
-  *   provenance key it is resolved against the batch input directory; otherwise the AST json path
-  *   is used as a best-effort fallback.
+  *   the source file this AST corresponds to. When the wrapper carries a `rel_file_path` provenance
+  *   key it is resolved against the batch input directory; otherwise the AST json path is used as a
+  *   best-effort fallback.
   * @param phpFile
   *   the successfully decoded [[Domain.PhpFile]].
   */
@@ -423,7 +423,7 @@ class PhpParser private (
     * @param outputDir
     *   the directory batch AST documents are written to (used only for the batch path).
     * @param files
-    *   the individual `.php` files to parse; used to drive the per-file fallback and to key results
+    *   the individual PHP files to parse; used to drive the per-file fallback and to key results
     *   when batch output does not carry a resolvable source path.
     * @param phpIniOverride
     *   optional php.ini override forwarded to the per-file path.
@@ -502,8 +502,9 @@ object PhpParser:
     * `test`, `Test` or `vendor`. A dependency that is never parsed leaves a gap in every data flow
     * and slice that passes through it, so `--include-vendor` asks for the dependency trees and an
     * exclusion regex that cannot match (`\b\B`, which also holds nothing `cmd` interprets) lifts
-    * the default. A generator older than `--include-vendor` ignores the flag; the files it skips
-    * are then parsed one by one, so the result is the same, only slower.
+    * the default. A generator older than `--include-vendor` ignores the flag; the files it skips,
+    * like those under a name it does not take for PHP, are then parsed one by one, so the result is
+    * the same, only slower.
     */
   val CompleteTreeArgs: Seq[String] = completeTreeArgs(None)
 

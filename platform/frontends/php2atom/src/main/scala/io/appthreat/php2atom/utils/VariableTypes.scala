@@ -8,10 +8,11 @@ import scala.collection.mutable
 /** The static types of a function body's variables, recovered from declarations alone.
   *
   * A variable has a type when PHP declares it: a parameter with a single class type, or a local
-  * that is assigned `new Foo` and never written again. Any other write (a second assignment, a
-  * `foreach`, `list()`, `catch`, `global`, `static`, `unset` or `++` target, a `use (&$x)` of a
-  * closure) leaves the variable untyped, and so does a body that can write variables by name
-  * (`$$v`, `extract()`, `eval`, `include`).
+  * whose every write is a plain `= new Foo` of the same class. Any other write (another class or
+  * value, a `foreach`, `list()`, `catch`, `global`, `static`, `unset` or `++` target, a `use (&$x)`
+  * of a closure) leaves the variable untyped. A body that can write variables by name (`$$v`,
+  * `extract()`, `eval`, `include`) types none, except that including Composer's autoloader, named
+  * by a path that ends in the literal `vendor/autoload.php`, writes none of them.
   */
 object VariableTypes:
 
@@ -42,8 +43,9 @@ object VariableTypes:
     def written(name: String): Boolean = counts.getOrElse(name, 0) > 0
 
   def writesOf(stmts: Seq[PhpNode]): Writes =
-    val counts  = scala.collection.mutable.HashMap.empty[String, Int]
-    val news    = scala.collection.mutable.HashMap.empty[String, String]
+    val counts = scala.collection.mutable.HashMap.empty[String, Int]
+    // per variable, the class of each plain `= new Foo` written to it
+    val news    = scala.collection.mutable.HashMap.empty[String, List[String]]
     var dynamic = false
 
     def write(name: String): Unit = counts.update(name, counts.getOrElse(name, 0) + 1)
@@ -63,7 +65,7 @@ object VariableTypes:
                 if assign.assignOp == Operators.assignment && !assign.isRefAssign =>
                 assign.source match
                   case PhpNewExpr(PhpNameExpr(cls, _, _), _, _) if !special(cls) =>
-                      news.update(name, cls)
+                      news.update(name, cls :: news.getOrElse(name, Nil))
                   case _ => ()
             case _ => ()
           walk(assign.target)
@@ -96,7 +98,10 @@ object VariableTypes:
       case PhpVariable(inner, _) =>
           dynamic = true
           walk(inner)
-      case _: PhpEvalExpr | _: PhpIncludeExpr => dynamic = true
+      case include: PhpIncludeExpr =>
+          if !isComposerAutoload(include.expr) then dynamic = true
+          walk(include.expr)
+      case _: PhpEvalExpr => dynamic = true
       case call: PhpCallExpr =>
           call.methodName match
             case PhpNameExpr(name, _, _) if call.target.isEmpty && DynamicWriters.contains(name) =>
@@ -109,7 +114,11 @@ object VariableTypes:
       case _                     => ()
 
     stmts.foreach(walk)
-    val only = news.toMap.filter((name, _) => counts.getOrElse(name, 0) == 1)
+    val only = news.toMap.collect {
+        case (name, classes @ (cls :: _))
+            if classes.size == counts.getOrElse(name, 0) && classes.forall(_ == cls) =>
+            name -> cls
+    }
     Writes(counts.toMap, only, dynamic)
   end writesOf
 
@@ -131,6 +140,19 @@ object VariableTypes:
       case _                                  => ()
     walk(expr)
     found.toList
+
+  /** Whether an include path ends in the literal `vendor/autoload.php`: a literal itself, or a
+    * concatenation whose last operand is one (`__DIR__ . '/vendor/autoload.php'`).
+    */
+  private def isComposerAutoload(path: PhpExpr): Boolean = path match
+    case literal: PhpString =>
+        // the value is held with its quotes
+        val written = literal.value.stripPrefix("\"").stripSuffix("\"")
+        written == ComposerAutoload || written.endsWith(s"/$ComposerAutoload")
+    case PhpBinaryOp(PhpOperators.concatOp, _, last, _) => isComposerAutoload(last)
+    case _                                              => false
+
+  private val ComposerAutoload = "vendor/autoload.php"
 
   private val IncDec =
       Set(

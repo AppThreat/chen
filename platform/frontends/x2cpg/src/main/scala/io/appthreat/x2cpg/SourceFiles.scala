@@ -40,7 +40,7 @@ object SourceFiles:
     */
   private final class FailsafeFileVisitor(
     inputPath: String,
-    sourceFileExtensions: Set[String],
+    isSource: Path => Boolean,
     ignoredDefaultRegex: Option[Seq[Regex]] = None,
     ignoredFilesRegex: Option[Regex] = None,
     ignoredFilesPath: Option[Seq[String]] = None
@@ -75,7 +75,7 @@ object SourceFiles:
     override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
       if
         isInside(file, alwaysResolve = Files.isSymbolicLink(file)) &&
-        hasSourceFileExtension(file, sourceFileExtensions) &&
+        isSource(file) &&
         filterFile(
           file.toString,
           inputPath,
@@ -238,8 +238,9 @@ object SourceFiles:
     ignoredFilesPath
   ))
 
-  private def hasSourceFileExtension(file: File, sourceFileExtensions: Set[String]): Boolean =
-      sourceFileExtensions.exists(ext => file.pathAsString.endsWith(ext))
+  private def hasSourceFileExtension(file: Path, sourceFileExtensions: Set[String]): Boolean =
+    val path = File(file).pathAsString
+    sourceFileExtensions.exists(path.endsWith)
 
   /** Determines a sorted list of file paths in a directory that match the specified criteria.
     *
@@ -291,11 +292,38 @@ object SourceFiles:
     ignoredFilesRegex: Option[Regex] = None,
     ignoredFilesPath: Option[Seq[String]] = None
   )(implicit visitOptions: VisitOptions = VisitOptions.follow): List[String] =
+      walk(
+        inputPath,
+        hasSourceFileExtension(_, sourceFileExtensions),
+        ignoredDefaultRegex,
+        ignoredFilesRegex,
+        ignoredFilesPath
+      )
+
+  /** Like [[determine]], for a frontend whose sources cannot be told by extension alone: the sorted
+    * paths of the files `isSource` accepts, from the same walk, so links are treated alike. No
+    * ignore rules are applied here; `isSource` is where a caller applies its own, before it reads a
+    * file's content.
+    *
+    * @throws java.io.FileNotFoundException
+    *   if the `inputPath` does not exist or is not readable.
+    */
+  def determineMatching(inputPath: String)(isSource: Path => Boolean)(implicit
+    visitOptions: VisitOptions = VisitOptions.follow
+  ): List[String] = walk(inputPath, isSource)
+
+  private def walk(
+    inputPath: String,
+    isSource: Path => Boolean,
+    ignoredDefaultRegex: Option[Seq[Regex]] = None,
+    ignoredFilesRegex: Option[Regex] = None,
+    ignoredFilesPath: Option[Seq[String]] = None
+  )(implicit visitOptions: VisitOptions): List[String] =
     val dir = File(inputPath)
     assertExists(dir)
     val visitor = new FailsafeFileVisitor(
       dir.pathAsString,
-      sourceFileExtensions,
+      isSource,
       ignoredDefaultRegex,
       ignoredFilesRegex,
       ignoredFilesPath
@@ -309,7 +337,7 @@ object SourceFiles:
       )
     val matchingFiles = visitor.files().map(_.pathAsString)
     matchingFiles.toList.sorted
-  end determine
+  end walk
 
   def determineWithConfig(
     inputPath: String,
