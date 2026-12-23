@@ -590,6 +590,9 @@ object ProjectSources:
     * by an absolute path too. Only absolute `PATH` entries count, as a relative one depends on the
     * working directory. Only the options that change which macros are predefined are passed to it
     * (see [[CompileCommand.parseArguments]]).
+    *
+    * The path returned keeps the name the compiler was found under: a `cc` that is a link to
+    * `ccache` picks the compiler by that name, and `ccache` itself takes no compiler option.
     */
   private[parser] def trustedExecutable(
     compiler: String,
@@ -616,7 +619,7 @@ object ProjectSources:
     candidates.filter(p => Files.isRegularFile(p) && Files.isExecutable(p))
         .flatMap(p => Try(p.toRealPath()).toOption.map(p -> _))
         .find((p, real) => !real.startsWith(root) && !p.startsWith(inputPath))
-        .map(_._2.toString)
+        .map((p, _) => p.getParent.toRealPath().resolve(p.getFileName).toString)
   end trustedExecutable
 
   /** Whether `dir` is one of the `PATH` directories `pathDirs`: the same path, or the same
