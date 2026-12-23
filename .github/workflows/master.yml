@@ -50,16 +50,16 @@ jobs:
       - uses: ./.github/actions/maven-central-mirror
       - name: Set up JDK
         id: java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78  # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '25'
           # main's dependency cache is the one pull request and merge-queue runs can restore. Only
           # main writes it, and tag and release-branch runs neither read nor write it.
           cache: ${{ github.ref == 'refs/heads/main' && 'sbt' || '' }}  # zizmor: ignore[cache-poisoning] main-only; this workflow publishes nothing
-      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
       - name: "Install PHP"
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962  # 2.40.0
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a  # 2.41.0
         with:
           coverage: "none"
           php-version: "8.5"
@@ -69,11 +69,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: Use Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '26.x'
           package-manager-cache: false
-      - uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63  # v2.0.3
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
       - name: Delete `.rustup` directory
         run: rm -rf /home/runner/.rustup # to save disk space
         if: runner.os == 'Linux'
@@ -132,13 +132,13 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/maven-central-mirror
       - name: Set up JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78  # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '25'
           cache: "sbt"
-      - uses: sbt/setup-sbt@95665340d6dfc3a033181b5434050fc8f64a0fa3  # v1.6.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: sbt/setup-sbt@9491e4c02f17d1c7117b88ca1d882a6eb61c1895  # v1.6.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '26.x'
           package-manager-cache: false
