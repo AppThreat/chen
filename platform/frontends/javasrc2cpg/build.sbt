@@ -8,8 +8,8 @@ libraryDependencies ++= Seq(
   "org.scalatest"          %% "scalatest"                     % Versions.scalatest % Test,
   "org.projectlombok"       % "lombok"                        % "1.18.48",
   "org.scala-lang.modules" %% "scala-parallel-collections"    % Versions.scalaParallel,
-  "org.scala-lang.modules" %% "scala-parser-combinators"      % "2.4.0",
-  "net.lingala.zip4j"       % "zip4j"                         % "2.11.6"
+  "org.scala-lang.modules" %% "scala-parser-combinators"      % "2.5.0",
+  "net.lingala.zip4j"       % "zip4j"                         % "2.12.0"
 )
 
 enablePlugins(JavaAppPackaging, LauncherJarPlugin)
@@ -17,7 +17,8 @@ trapExit                      := false
 Global / onChangedBuildSource := ReloadOnSourceChanges
 
 lazy val packTestCode = taskKey[Unit]("Packs test code for JarTypeReader into jars.")
-packTestCode := {
+// uncached: the task writes jars, which a cache hit would not recreate
+packTestCode := Def.uncached {
     import better.files.*
     import net.lingala.zip4j.ZipFile
     import net.lingala.zip4j.model.ZipParameters

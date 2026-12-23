@@ -8,16 +8,16 @@ object Versions {
     val cats                  = "3.6.3"
     val json4s                = "4.0.7"
     val gradleTooling         = "8.10.1"
-    val circe                 = "0.14.16"
+    val circe                 = "0.14.17"
     val requests              = "0.9.3"
     val upickle               = "4.4.3"
     val commonsCompress       = "1.27.1"
-    val typeSafeConfig        = "1.4.9"
+    val typeSafeConfig        = "1.4.10"
     val versionSort           = "1.0.17"
-    val scalaParallel         = "1.2.0"
+    val scalaParallel         = "1.3.0"
     val ZeroturnaroundVersion = "1.17"
-    val osLib                 = "0.11.8"
-    val logback               = "1.5.18"
+    val osLib                 = "0.11.10"
+    val logback               = "1.5.38"
 
     private def parseVersion(key: String): String = {
         val versionRegexp = s""".*val $key[ ]+=[ ]?"(.*?)"""".r

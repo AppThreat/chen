@@ -1,7 +1,7 @@
 name                     := "chen"
 ThisBuild / organization := "io.appthreat"
-ThisBuild / version      := "4.0.12"
-ThisBuild / scalaVersion := "3.10.0"
+ThisBuild / version      := "4.0.13"
+ThisBuild / scalaVersion := "3.10.1"
 
 val cpgVersion = "3.1.3"
 
@@ -36,8 +36,8 @@ lazy val aggregatedProjects: Seq[ProjectReference] = Seq(
 )
 
 ThisBuild / libraryDependencies ++= Seq(
-  "org.slf4j" % "slf4j-api" % "2.0.18",
-  "org.slf4j" % "slf4j-nop" % "2.0.18" % Optional
+  "org.slf4j" % "slf4j-api" % "2.0.20",
+  "org.slf4j" % "slf4j-nop" % "2.0.20" % Optional
 )
 
 ThisBuild / excludeDependencies ++= Seq(
@@ -59,7 +59,11 @@ ThisBuild / compile / javacOptions ++= Seq(
 ThisBuild / scalacOptions ++= Seq(
   "-deprecation",
   "--release",
-  "23"
+  "23",
+  // Scala 3.10.1 reports E235 on every `case e: Throwable`, although the check belongs to
+  // -Wunreasonable-catch, which is off (a precedence slip in TryCatchPatterns). The catches here
+  // are deliberate: a file that overflows the stack is reported and left out, not fatal
+  "-Wconf:id=E235:s"
 )
 
 lazy val createDistribution = taskKey[File]("Create a complete chen distribution")

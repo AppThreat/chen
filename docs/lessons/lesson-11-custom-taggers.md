@@ -7,7 +7,7 @@ Create custom semantic tagger passes in the `x2cpg` module that tag parameters, 
 ### Pre-requisites
 
 - **JDK 23+**: Standard OpenJDK or GraalVM.
-- **SBT 2**: Standard build utility (this repository builds with sbt 2.0.10).
+- **SBT 2**: Standard build utility (this repository builds with sbt 2.1.4).
 - **Local clone of Chen**: Clone the [chen repository](https://github.com/AppThreat/chen).
 
 ### Conceptual Background
