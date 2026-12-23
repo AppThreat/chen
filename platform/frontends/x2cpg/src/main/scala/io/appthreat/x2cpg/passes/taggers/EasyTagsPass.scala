@@ -140,6 +140,17 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
   override def run(dstGraph: DiffGraphBuilder): Unit =
     tagCommonPatterns(dstGraph)
     tagByLanguage(dstGraph)
+    tagTlsConfig(dstGraph)
+
+  private def tagTlsConfig(dstGraph: DiffGraphBuilder): Unit =
+      TlsConfigTags.find(atom, language).foreach { (node, value) =>
+          if !taggedOnce.contains((node.id(), TlsConfigTags.TagName)) &&
+            !Iterator.single(node).tag.nameExact(TlsConfigTags.TagName).hasNext
+          then
+            taggedOnce.add((node.id(), TlsConfigTags.TagName))
+            Iterator.single(node).newTagNodePair(TlsConfigTags.TagName, value).store()(using
+            dstGraph)
+      }
 
   private def tagCommonPatterns(dstGraph: DiffGraphBuilder): Unit =
     // Validation patterns
