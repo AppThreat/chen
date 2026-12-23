@@ -1,0 +1,29 @@
+platform/frontends/c2cpg/src/test/scala/io/appthreat/c2cpg/passes/CTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_11c88955544fa5 107-123
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/passes/PythonTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_3c35194ba9c8d4 162-186
+platform/frontends/ruby2atom/src/test/resources/ruby/tls_options.rb
+  s_0006fa0aacffc5::t_e11d95873987f4 1-12
+platform/frontends/ruby2atom/src/test/resources/ruby/tls_options.rb.json
+  s_0006fa0aacffc5::t_f2c0b13ce38f1d 1
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/RubyTlsConfigTagsTests.scala
+  s_0006fa0aacffc5::t_370db783d38be6 57-63
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/TlsConfigTags.scala
+  s_0006fa0aacffc5::t_45b9a16dd788e7 280-281,283-284,331-332,368-370,516-526
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a4f81249aaeea4640a5bcc9f6bb19ff96b5698d",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
