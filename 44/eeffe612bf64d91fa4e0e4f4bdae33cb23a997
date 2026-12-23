@@ -1,0 +1,25 @@
+docs/README.md
+  s_99149a04ea4a5d::t_62e31e941cd65a 89-90
+docs/v4/api.md
+  s_99149a04ea4a5d::t_8ddbcad21d300d 15,44
+docs/v4/cpg2.md
+  s_99149a04ea4a5d::t_ceafe8caf5d583 5
+docs/v4/overflowdb2.md
+  s_99149a04ea4a5d::t_7e184b73d3cb29 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44eeffe612bf64d91fa4e0e4f4bdae33cb23a997",
+  "prompts": {},
+  "sessions": {
+    "s_99149a04ea4a5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfd92bf7-6870-4f5d-9af3-4a95fa8b58c7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
