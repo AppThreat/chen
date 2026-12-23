@@ -167,6 +167,69 @@ class CallSiteShapesTests extends PhpCode2CpgFixture:
           )
       }
 
+      "be kept when every write is new of one class" in {
+          val cpg = code("""<?php
+              |namespace App;
+              |$m = new Mailer();
+              |$m->first();
+              |if ($retry) { $m = new \App\Mailer(); }
+              |$m->second();
+              |""".stripMargin)
+          cpg.call.name("first|second").methodFullName.l shouldBe
+              List("App\\Mailer->first", "App\\Mailer->second")
+      }
+
+      "stay unresolved when one write differs from new of that class (twin)" in {
+          val cpg = code("""<?php
+              |$a = new A(); $a = new B(); $a->one();
+              |$b = new A(); $b = make(); $b->two();
+              |$c = new A(); $c = new A(); $c = null; $c->three();
+              |$d = new A(); $d = &new A(); $d->four();
+              |""".stripMargin)
+          val names = cpg.call.name("one|two|three|four").methodFullName.l
+          names should have size 4
+          names.foreach(_ should startWith("<unresolvedNamespace>"))
+      }
+
+      "survive including Composer's autoloader" in {
+          val paths = List(
+            "__DIR__ . '/vendor/autoload.php'",
+            "dirname(__FILE__) . '/../vendor/autoload.php'",
+            "'vendor/autoload.php'",
+            "\"../vendor/autoload.php\""
+          )
+          paths.foreach { path =>
+            val cpg = code(s"""<?php
+                |require $path;
+                |$$loader = require_once $path;
+                |$$m = new Mailer();
+                |$$m->send();
+                |""".stripMargin)
+            withClue(path)(cpg.call.name("send").methodFullName.l shouldBe List("Mailer->send"))
+          }
+      }
+
+      "be lost to any other include (twin)" in {
+          val paths = List(
+            "'config.php'",
+            "__DIR__ . '/myvendor/autoload.php'",
+            "'vendor/autoload.php' . $suffix",
+            "\"$root/vendor/autoload.php\"",
+            "$autoload"
+          )
+          paths.foreach { path =>
+            val cpg = code(s"""<?php
+                |require __DIR__ . '/vendor/autoload.php';
+                |include $path;
+                |$$m = new Mailer();
+                |$$m->send();
+                |""".stripMargin)
+            withClue(path)(
+              cpg.call.name("send").methodFullName.l.head should startWith("<unresolvedNamespace>")
+            )
+          }
+      }
+
       "be named through a typed or promoted property of the enclosing class" in {
           val cpg = code("""<?php
               |namespace App;

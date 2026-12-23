@@ -309,8 +309,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
   end astForMethodDecl
 
   /** The variables of `decl` whose class is declared: parameters with a single class type and
-    * locals assigned `new Foo` once, none written otherwise, plus the variables a closure or arrow
-    * function inherits from its enclosing function and does not write itself.
+    * locals only ever assigned `new` of one class, none written otherwise, plus the variables a
+    * closure or arrow function inherits from its enclosing function and does not write itself.
     */
   private def variableTypesOf(
     decl: PhpMethodDecl,
