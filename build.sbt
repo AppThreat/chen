@@ -59,7 +59,11 @@ ThisBuild / compile / javacOptions ++= Seq(
 ThisBuild / scalacOptions ++= Seq(
   "-deprecation",
   "--release",
-  "23"
+  "23",
+  // Scala 3.10.1 reports E235 on every `case e: Throwable`, although the check belongs to
+  // -Wunreasonable-catch, which is off (a precedence slip in TryCatchPatterns). The catches here
+  // are deliberate: a file that overflows the stack is reported and left out, not fatal
+  "-Wconf:id=E235:s"
 )
 
 lazy val createDistribution = taskKey[File]("Create a complete chen distribution")
