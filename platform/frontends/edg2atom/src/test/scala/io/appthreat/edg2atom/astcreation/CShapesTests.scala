@@ -175,4 +175,23 @@ class CShapesTests extends EdgCodeToCpgSuite(".c"):
           conversionsIn("truncate") shouldBe List("d" -> "double->int:narrowing")
       }
   }
+
+  "a string macro passed to a function-like macro" should {
+      val cpg = code(
+        """#define GROUPS "X25519:secp256r1"
+        |#define NAMES GROUPS
+        |void set(const char *list);
+        |#define APPLY(list) set((char *)(list))
+        |void run(void) {
+        |  APPLY(GROUPS);
+        |}
+        |""".stripMargin
+      )
+
+      "keep its value beside the name" in {
+          requireEdga()
+          cpg.literal.codeExact("GROUPS").tag.nameExact(X2CpgDefines.ConstValueTag).value.l
+              .shouldBe(List("X25519:secp256r1"))
+      }
+  }
 end CShapesTests

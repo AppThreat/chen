@@ -148,8 +148,14 @@ trait MacroCalls(implicit withSchemaValidation: ValidationMode):
                 }
                 Some(copy)
             case None =>
-                val value = objectMacroValue(root, text).getOrElse(text.trim)
-                Some(Ast(literalNode(root, value, registerType(literalType(value)))))
+                val value   = objectMacroValue(root, text).getOrElse(text.trim)
+                val literal = Ast(literalNode(root, value, registerType(literalType(value))))
+                // a string macro reads as its name here, so its value goes beside it
+                if value == text.trim then
+                  stringMacroValue(value).foreach(v =>
+                      literal.root.foreach(tagNode(_, X2CpgDefines.ConstValueTag, v))
+                  )
+                Some(literal)
       }
 
   private def literalType(text: String): String =
@@ -173,6 +179,22 @@ trait MacroCalls(implicit withSchemaValidation: ValidationMode):
             constantsByInvocation(root).collectFirst {
                 case (mi, value) if ids.contains(mi) => value
             }.flatten
+
+  /** The string an object-like macro of this name stands for, when its definition is one string
+    * literal.
+    */
+  private def stringMacroValue(name: String): Option[String] =
+    val definitions = invocationIdsByName.getOrElse(name, Set.empty).toSeq
+        .flatMap(unit.invocations.get)
+        .flatMap(_.long("macro")).distinct.flatMap(unit.macros.get)
+        .filter(_.flag("objectLike")).flatMap(_.string("text"))
+    val value = s"""#define\\s+${java.util.regex.Pattern.quote(name)}\\s+"([^"\\\\]*)"\\s*""".r
+    definitions.map {
+        case value(v) => Some(v)
+        case _        => None
+    }.distinct match
+      case Seq(one) => one
+      case _        => None
 
   private def outermostWithin(root: Value, start: Pos, end: Pos): Option[Value] =
     def within(p: Pos): Boolean =

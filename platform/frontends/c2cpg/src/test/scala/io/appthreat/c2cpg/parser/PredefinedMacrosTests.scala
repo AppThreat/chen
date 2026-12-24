@@ -246,6 +246,39 @@ class PredefinedMacrosTests extends AnyWordSpec with Matchers:
                 Some(tools.path.toRealPath().resolve("fake-gcc").toString)
           }
       }
+
+      "be started under its own name when it is a link to a compiler wrapper" in {
+          assume(!scala.util.Properties.isWin)
+          withDirs { (tools, other, project) =>
+            // like ccache: a compiler under a compiler's name, and no compiler under its own
+            val wrapper = other / "wrapper"
+            wrapper.writeText(
+              "#!/bin/sh\ncase \"$0\" in *-gcc) echo '#define __WRAPPED__ 1';; *) exit 1;; esac\n"
+            )
+            wrapper.toJava.setExecutable(true)
+            java.nio.file.Files.createSymbolicLink(tools.path.resolve("my-gcc"), wrapper.path)
+            val config = Config().withInputPath(project.pathAsString)
+            PredefinedMacros.clearProcessCache()
+            val flags = CompileCommand.parseArguments(Seq("my-gcc", "-c", "a.c"), project.path)
+            val settings =
+                ProjectSources.settings(
+                  config,
+                  SourceLanguage.C,
+                  Some(flags),
+                  None,
+                  tools.pathAsString
+                )
+            settings.definedSymbols should contain("__WRAPPED__" -> "1")
+            // a link that leads into the project is still never run
+            wrapper.copyTo(project / "wrapper")
+            (project / "wrapper").toJava.setExecutable(true)
+            java.nio.file.Files.createSymbolicLink(
+              tools.path.resolve("in-gcc"),
+              (project / "wrapper").path
+            )
+            ProjectSources.trustedExecutable("in-gcc", config, tools.pathAsString) shouldBe None
+          }
+      }
   }
 
   "the host compiler" should {

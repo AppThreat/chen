@@ -30,6 +30,7 @@ and `--sink-tag` values from the same pool. The vocabulary:
 | `sql`, `file-io`, `code-execution`, `shell-exec`, `reflection`, `unsafe-deserialization` | `EasyTagsPass` per-language sink families    | Classic sink categories                                                             |
 | `validation`, `sanitization`, `sanitizer`, `encode`, `db-read`                           | `EasyTagsPass`, `ChennaiTagsPass`            | Flow barriers: the `appsec` profile drops flows passing through them                |
 | `crypto`, `crypto-generate`, `crypto-algorithm`                                          | `EasyTagsPass` (every language)              | Crypto library boundaries, operations, algorithm specifications (below)             |
+| `crypto-tls-config`                                                                      | `TlsConfigTags` (Java, Python, C/C++, PHP, Ruby) | TLS versions, cipher suites and groups set in code, and TLS constants (below)    |
 | `pii-*`, `sensitive-data`, `gdpr`, `pci-dss`, `hipaa`, `ccpa`, `secret`                  | `PiiTagsPass` (JVM frontends)                | Personal and regulated data                                                         |
 | `tracker`, `adware`                                                                      | `TrackersTagsPass` (JVM frontends)           | Analytics and advertising SDK calls                                                 |
 | `ai-llm`, `ai-invoke`, `ai-prompt`                                                       | Python and Java framework taggers            | Model invocations and prompt builders                                               |
@@ -65,6 +66,22 @@ A node matched by two rules of one tagger carries each tag name once: `tagNode` 
 call that is both a generate and an algorithm node (`EVP_sha256()`) shows one `crypto-generate`
 and one `crypto-algorithm`, never duplicates. Counting tags therefore measures distinct
 node/tag pairs, not rule matches.
+
+#### TLS settings written in code
+
+`TlsConfigTags` tags the calls and assignments that set TLS versions, cipher suites or groups
+with `crypto-tls-config`. The tag value says what is set: `protocol`, `protocols`,
+`min-version`, `max-version`, `cipher-suites`, `cipher-suites-tls13`, `groups`, `options`,
+`context-options` (several settings at once, as keyword arguments or an option array),
+`context` (the library defaults), `context-use` (a context handed to a client) and
+`conf-command` (`SSL_CONF_cmd` with a name the source does not fix). A TLS constant, such as
+`ssl.PROTOCOL_TLSv1`, `TlsVersion.TLS_1_0` or `TLS1_VERSION`, carries the same tag with its
+name as the value.
+
+A call is matched by its resolved method or type name where the frontend has one. An untyped
+receiver is judged by the call that defined it, and, when that is unknown, by the import that
+brings the API into the file. JavaScript is not tagged here: cdxgen reads its TLS options from
+the source.
 
 #### Who consumes the vocabulary
 
