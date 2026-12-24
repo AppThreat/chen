@@ -1,0 +1,27 @@
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/utils/VariableTypes.scala
+  s_99149a04ea4a5d::t_63dca2d5511652 112-113
+  s_99149a04ea4a5d::t_14031957e89767 114-116,140-144
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForConstantsCreator.scala
+  s_99149a04ea4a5d::t_14031957e89767 267-269
+  s_99149a04ea4a5d::t_3538d5a9044e66 265-266,298-299,301
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/utils/VariableTypesTests.scala
+  s_99149a04ea4a5d::t_5f13ec37e27d74 17-18
+  s_99149a04ea4a5d::t_14031957e89767 19-20
+  s_99149a04ea4a5d::t_d96a2ac45e7949 1-16,21-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "52f36404713163091bc858057db64709f8c0221c",
+  "prompts": {},
+  "sessions": {
+    "s_99149a04ea4a5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfd92bf7-6870-4f5d-9af3-4a95fa8b58c7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
