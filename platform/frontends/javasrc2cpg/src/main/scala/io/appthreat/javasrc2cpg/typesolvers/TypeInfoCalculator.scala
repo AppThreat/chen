@@ -70,6 +70,9 @@ class TypeInfoCalculator(global: Global, symbolResolver: SymbolResolver):
                     if fullyQualified then describedType
                     else describedType.map(_.split("\\.").last)
                 }
+        // Its first use resolves the type, which fails when the type is unknown, such as the
+        // java.lang.String of a literal where no JDK was found
+        case lazyType: LazyType if Try(lazyType.isReferenceType).isFailure => None
         case lazyType: LazyType =>
             lazyType match
               case _ if lazyType.isReferenceType =>

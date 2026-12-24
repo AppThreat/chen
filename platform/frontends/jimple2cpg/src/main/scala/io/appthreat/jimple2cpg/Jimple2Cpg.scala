@@ -3,7 +3,7 @@ package io.appthreat.jimple2cpg
 import better.files.File
 import io.appthreat.jimple2cpg.passes.{AstCreationPass, ConfigFileCreationPass, SootAstCreationPass}
 import io.appthreat.jimple2cpg.util.ProgramHandlingUtil.{ClassFile, extractClassesInPackageLayout}
-import io.appthreat.jimple2cpg.util.{JdkClassSource, JdkClasses}
+import io.appthreat.jimple2cpg.util.{JdkClassSource, JdkClasses, JdkEnvironment}
 import io.appthreat.x2cpg.X2Cpg.withNewEmptyCpg
 import io.appthreat.x2cpg.X2CpgFrontend
 import io.appthreat.x2cpg.datastructures.Global
@@ -181,7 +181,10 @@ class Jimple2Cpg extends X2CpgFrontend[Config]:
     * the classes of an installed JDK instead; without one, the JDK types stay phantom.
     */
   private def resolveJdkClasses(config: Config): JdkClasses =
-    val jdk = JdkClassSource.resolve(config.jdkPath)
+    val jdk = JdkClassSource.resolve(
+      config.jdkPath,
+      JdkEnvironment(excluded = Seq(java.nio.file.Paths.get(config.inputPath)))
+    )
     jdk match
       case JdkClasses.Platform => logger.debug(s"JDK classes from ${jdk.describe}")
       case missing: JdkClasses.Missing =>

@@ -102,6 +102,26 @@ class JdkClassSourceTests extends AnyWordSpec with Matchers with BeforeAndAfterE
             case other       => fail(s"unexpected $other")
       }
 
+      "leave out a JDK in the scanned project and relative PATH entries" in {
+          val root = tempDir("jdk-project")
+          val home = fakeModularHome(root, "jdk", "25")
+          val env  = Map("JAVA_HOME" -> home.toString)
+          val here = bareNative(env = env).copy(excluded = Seq(root))
+          JdkClassSource.resolve(None, here) shouldBe a[Missing]
+          val beside = bareNative(env = env).copy(excluded = Seq(tempDir("jdk-other")))
+          JdkClassSource.resolve(None, beside) shouldBe a[Image]
+          JdkClassSource.candidateHomes(None, bareNative(env = Map("PATH" -> "bin"))) shouldBe Nil
+      }
+
+      "read the PATH under the name that Windows gives it" in {
+          val home = fakeModularHome(tempDir("jdk-path-case"), "jdk", "25")
+          val bin  = Files.createDirectories(home.resolve("bin"))
+          val java = Files.writeString(bin.resolve(if isWindows then "java.exe" else "java"), "")
+          java.toFile.setExecutable(true)
+          JdkClassSource.resolve(None, bareNative(env = Map("Path" -> bin.toString))) shouldBe
+              a[Image]
+      }
+
       "follow the java executable on PATH to its JDK home" in {
           val root = tempDir("jdk-path")
           val home = fakeModularHome(root, "jdk", "25")

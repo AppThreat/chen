@@ -1,6 +1,6 @@
 package io.appthreat.jimple2cpg.util
 
-import io.appthreat.x2cpg.utils.JImage
+import io.appthreat.x2cpg.utils.{JImage, JdkHomes}
 import org.slf4j.LoggerFactory
 import soot.asm.{AsmClassProvider, AsmClassSource}
 import soot.{ClassProvider, ClassSource, IFoundFile, JimpleClassProvider, Scene, SourceLocator}
@@ -10,8 +10,7 @@ import java.net.URI
 import java.nio.file.{Files, Path, Paths}
 import java.util.Locale
 import java.util.zip.ZipFile
-import scala.jdk.CollectionConverters.*
-import scala.util.{Try, Using}
+import scala.util.Try
 
 /** Where Soot reads the JDK classes (`java.lang.Object`, `java.security.MessageDigest`, ...) of the
   * analysed program from.
@@ -48,9 +47,6 @@ object JdkClasses:
     */
   val ModeProperty = "chen.jimple.jdk-classes"
   val ModeEnv      = "CHEN_JIMPLE_JDK_CLASSES"
-
-  /** Environment variables that may name a JDK home, in order of preference. */
-  val HomeEnvVars: List[String] = List("ATOM_JAVA_HOME", "JAVA_HOME", "JDK_HOME")
 end JdkClasses
 
 /** The process environment that JDK discovery depends on, injectable for tests. */
@@ -58,10 +54,13 @@ final case class JdkEnvironment(
   env: Map[String, String] = sys.env,
   props: Map[String, String] = sys.props.toMap,
   jrtAvailable: () => Boolean = () => JdkClassSource.jrtAvailable,
-  wellKnownRoots: List[Path] = JdkClassSource.defaultWellKnownRoots
+  wellKnownRoots: List[Path] = JdkHomes.defaultWellKnownRoots,
+  excluded: Seq[Path] = Nil
 )
 
 object JdkClassSource:
+
+  export JdkHomes.{featureVersion, javaVersion}
 
   import JdkClasses.*
 
@@ -127,70 +126,13 @@ object JdkClassSource:
     explicit: Option[String],
     environment: JdkEnvironment
   ): List[Path] =
-    val fromConfig = explicit.toList.flatMap(toPath)
-    val fromEnv    = JdkClasses.HomeEnvVars.flatMap(environment.env.get).flatMap(toPath)
-    // A native image has no java.home unless one is passed with -Djava.home.
-    val fromProps = environment.props.get("java.home").toList.flatMap(toPath)
-    val fromPath  = environment.env.get("PATH").toList.flatMap(javaHomesOnPath)
-    val installed = environment.wellKnownRoots.flatMap(installedHomes)
-    (fromConfig ++ fromEnv ++ fromProps ++ fromPath ++ installed).distinct
-
-  private def toPath(s: String): Option[Path] =
-      Option(s).map(_.trim).filter(_.nonEmpty).flatMap(p => Try(Paths.get(p)).toOption)
-
-  /** The homes of the `java` executables on PATH, following symlinks (`/usr/bin/java` ->
-    * `/usr/lib/jvm/x/bin/java`). A JDK 8 `jre/bin/java` maps to the JDK above it.
-    */
-  private def javaHomesOnPath(pathEnv: String): List[Path] =
-    val exe = if isWindows then List("java.exe") else List("java")
-    pathEnv.split(JFile.pathSeparator).toList.flatMap(toPath).flatMap { dir =>
-        exe.map(dir.resolve).filter(Files.isExecutable).flatMap { java =>
-            Try(java.toRealPath()).toOption.flatMap(real => Option(real.getParent))
-                .flatMap(bin => Option(bin.getParent))
-                .toList
-                .flatMap { home =>
-                    if home.getFileName != null && home.getFileName.toString == "jre" then
-                      Option(home.getParent).toList :+ home
-                    else List(home)
-                }
-        }
-    }
-
-  /** The JDK homes directly under a well-known installation root, newest first. */
-  private def installedHomes(root: Path): List[Path] =
-      if !Files.isDirectory(root) then Nil
-      else
-        Try(Using.resource(Files.list(root))(_.iterator().asScala.toList)).getOrElse(Nil)
-            .flatMap { dir =>
-              // macOS bundles keep the home in Contents/Home.
-              val macHome = dir.resolve("Contents").resolve("Home")
-              if Files.isDirectory(macHome) then Some(macHome)
-              else if Files.isDirectory(dir) then Some(dir)
-              else None
-            }
-            .sortBy(home => javaVersion(home))(using Ordering[Int].reverse)
-
-  /** The feature version of a JDK home from its `release` file, or 0 when unknown. */
-  private[util] def javaVersion(home: Path): Int =
-      Try {
-          Using.resource(scala.io.Source.fromFile(home.resolve("release").toFile)) { src =>
-              src.getLines()
-                  .collectFirst {
-                      case line if line.startsWith("JAVA_VERSION=") =>
-                          line.stripPrefix("JAVA_VERSION=").replace("\"", "")
-                  }
-                  .map(featureVersion)
-                  .getOrElse(0)
-          }
-      }.getOrElse(0)
-
-  /** `1.8.0_412` -> 8, `21.0.7` -> 21, `26-ea` -> 26. */
-  private[util] def featureVersion(version: String): Int =
-    val parts = version.takeWhile(c => c.isDigit || c == '.').split('.').filter(_.nonEmpty)
-    parts.headOption.flatMap(_.toIntOption) match
-      case Some(1) => parts.lift(1).flatMap(_.toIntOption).getOrElse(0)
-      case Some(v) => v
-      case None    => 0
+      JdkHomes.candidates(
+        explicit,
+        environment.env,
+        environment.props,
+        environment.wellKnownRoots,
+        environment.excluded
+      )
 
   /** The JDK classes of a home: its jimage (JDK 9+) or its rt.jar (JDK 8). */
   def fromHome(home: Path): Option[JdkClasses] =
@@ -210,43 +152,14 @@ object JdkClassSource:
       }
 
   private def openImage(file: Path): Option[JImage] =
-      JImage.openShared(file) match
-        case scala.util.Success(image) if image.containsClass("java/lang/Object") => Some(image)
+      JImage.openShared(file).map(i => i -> i.containsClass("java/lang/Object")) match
+        case scala.util.Success((image, true)) => Some(image)
         case scala.util.Success(_) =>
             logger.warn(s"'$file' holds no java.lang.Object; not using it as the JDK.")
             None
         case scala.util.Failure(err) =>
             logger.warn(s"Unable to read the JDK image '$file': ${err.getMessage}")
             None
-
-  private def isWindows: Boolean =
-      sys.props.getOrElse("os.name", "").toLowerCase(Locale.ROOT).contains("win")
-
-  /** Where JDKs are commonly installed, for when no environment variable or PATH entry names one.
-    */
-  def defaultWellKnownRoots: List[Path] =
-    val home = sys.props.get("user.home").toList
-    val roots =
-        if isWindows then
-          List("Java", "Eclipse Adoptium", "Microsoft", "Zulu", "Amazon Corretto", "BellSoft")
-              .flatMap(vendor =>
-                  sys.env.get("ProgramFiles").toList.map(pf => s"$pf${JFile.separator}$vendor")
-              )
-        else
-          List(
-            "/Library/Java/JavaVirtualMachines",
-            "/usr/lib/jvm",
-            "/usr/java",
-            "/opt/java"
-          ) ++ home.flatMap(h =>
-              List(
-                s"$h/Library/Java/JavaVirtualMachines",
-                s"$h/.sdkman/candidates/java",
-                s"$h/.jdks"
-              )
-          )
-    roots.flatMap(toPath)
-  end defaultWellKnownRoots
 
   /** Configure Soot's class path and class providers to read JDK classes from `jdk`.
     *

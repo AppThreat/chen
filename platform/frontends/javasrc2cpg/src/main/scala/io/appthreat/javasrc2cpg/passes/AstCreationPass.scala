@@ -15,7 +15,7 @@ import io.appthreat.javasrc2cpg.typesolvers.{EagerSourceTypeSolver, SimpleCombin
 import io.appthreat.javasrc2cpg.util.SourceParser
 import io.appthreat.javasrc2cpg.{Config, JavaSrc2Cpg, util}
 import io.appthreat.x2cpg.datastructures.Global
-import io.appthreat.x2cpg.utils.NativeImage
+import io.appthreat.x2cpg.utils.{JdkHomes, NativeImage}
 import io.appthreat.x2cpg.utils.dependency.DependencyResolver
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.passes.ConcurrentWriterCpgPass
@@ -36,7 +36,8 @@ object AstCreationPass:
     jdk: Option[JdkJarTypeSolver],
     inNativeImage: Boolean
   ): List[TypeSolver] =
-    val jdkFound = jdk.exists(_.knownPackagePrefixes.nonEmpty)
+    // A JDK home without readable classes can still hold a jar of its tools
+    val jdkFound = jdk.exists(_.knownPackagePrefixes.contains("java.lang"))
     jdk.toList ++ Option.when(!inNativeImage || !jdkFound)(new ReflectionTypeSolver()).toList
 
 class AstCreationPass(config: Config, cpg: Cpg, sourcesOverride: Option[List[String]] = None)
@@ -55,6 +56,9 @@ class AstCreationPass(config: Config, cpg: Cpg, sourcesOverride: Option[List[Str
 
   val (sourceParser, symbolSolver, packagesJarMappings) =
       initParserAndUtils(config, sourceFilenames, dependencyJarPaths)
+
+  protected def jdkSolvers(jdk: Option[JdkJarTypeSolver]): List[TypeSolver] =
+      AstCreationPass.jdkSolvers(jdk, NativeImage.inImage)
 
   override def generateParts(): Array[String] = sourceFilenames
 
@@ -122,17 +126,27 @@ class AstCreationPass(config: Config, cpg: Cpg, sourcesOverride: Option[List[Str
 
       case (Some(jdkPath), _) =>
           jdkPath
-    // A native image has no java.home and may have no JAVA_HOME
+    // A native image has no java.home and may have no JAVA_HOME, or one that names no usable JDK
     val jdkJarTypeSolver =
-        Option(jdkPath).filter(_.nonEmpty).map(JdkJarTypeSolver.fromJdkPath)
-    if NativeImage.inImage && !jdkJarTypeSolver.exists(_.knownPackagePrefixes.nonEmpty) then
+      val configured =
+          Option(jdkPath).filter(_.nonEmpty).map(JdkJarTypeSolver.fromJdkPath)
+      if NativeImage.inImage && !configured.exists(_.knownPackagePrefixes.contains("java.lang"))
+      then
+        val homes = JdkHomes.candidates(None, excluded = Seq(Paths.get(config.inputPath)))
+        val found = JdkJarTypeSolver.fromInstalledJdk(homes)
+        if found.isDefined && Option(jdkPath).exists(_.nonEmpty) then
+          logger.warn(s"No JDK classes found at '$jdkPath': using those of an installed JDK.")
+        found.orElse(configured)
+      else configured
+    if NativeImage.inImage && !jdkJarTypeSolver.exists(_.knownPackagePrefixes.contains("java.lang"))
+    then
       logger.warn(
         s"No JDK classes found${Option(jdkPath).filter(_.nonEmpty).fold("")(p => s" at '$p'")}: " +
             "JDK types resolve only partly. Set JAVA_HOME or pass the JDK path."
       )
     // Non-caching solvers are asked in the reverse order of their addition, so the dependency jars
     // added below come first
-    AstCreationPass.jdkSolvers(jdkJarTypeSolver, NativeImage.inImage).reverse.foreach(
+    jdkSolvers(jdkJarTypeSolver).reverse.foreach(
       combinedTypeSolver.addNonCachingTypeSolver
     )
     val relativeSourceFilenames =
@@ -155,7 +169,7 @@ class AstCreationPass(config: Config, cpg: Cpg, sourcesOverride: Option[List[Str
             Try(new JarTypeSolver(path)).toOption
         }
         .foreach { combinedTypeSolver.addNonCachingTypeSolver(_) }
-    (symbolSolver, jdkJarTypeSolver.map(_.packagesJarMappings).orNull)
+    (symbolSolver, jdkJarTypeSolver.map(_.packagesJarMappings).getOrElse(mutable.Map.empty))
   end createSymbolSolver
 
   private def recursiveJarsFromPath(path: String): List[String] =

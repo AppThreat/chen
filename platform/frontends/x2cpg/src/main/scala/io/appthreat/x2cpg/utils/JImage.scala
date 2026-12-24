@@ -17,7 +17,9 @@ import scala.util.{Try, Using}
   * It is a port of the read path of `jdk.internal.jimage.BasicImageReader` and depends on no
   * JDK-internal API, so it works the same on the JVM, where it can be tested against `jrt:/`.
   *
-  * The image format (major version 1, minor version 0) has not changed since JDK 9:
+  * The image format is version 1.0 since JDK 9 and version 1.1 since JDK 27, which adds an
+  * attribute for the classes of preview features. Those classes lie under `META-INF/preview` in
+  * their module, so they are not found under their own names:
   *
   * {{{
   *   header     7 x int: magic, version, flags, resource count, table length,
@@ -211,7 +213,7 @@ object JImage:
   private val Magic                = 0xcafedada
   private val CompressedMagic      = 0xcafefafa
   private val MajorVersion         = 1
-  private val MinorVersion         = 0
+  private val MaxMinorVersion      = 1
   private val HeaderSize           = 7 * 4
   private val CompressedHeaderSize = 29
   private val HashMultiplier       = 0x01000193
@@ -224,7 +226,8 @@ object JImage:
   private val AttributeOffset       = 5
   private val AttributeCompressed   = 6
   private val AttributeUncompressed = 7
-  private val AttributeCount        = 8
+  // 8 holds the preview flags of version 1.1, which are not needed here
+  private val AttributeCount = 9
 
   private final case class Location(
     module: String,
@@ -287,7 +290,7 @@ object JImage:
       val version = buffer.getInt(4)
       val major   = version >>> 16
       val minor   = version & 0xffff
-      if major != MajorVersion || minor != MinorVersion then
+      if major != MajorVersion || minor > MaxMinorVersion then
         throw new IOException(
           s"The image file '$path' has the unsupported version $major.$minor"
         )

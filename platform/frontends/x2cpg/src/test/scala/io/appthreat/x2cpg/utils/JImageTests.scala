@@ -78,6 +78,18 @@ class JImageTests extends AnyWordSpec with Matchers:
           JImage.open(file).failed.get.getMessage should include("unsupported version 2.0")
       }
 
+      "read version 1.1, which JDK 27 writes" in {
+          val small = jlink("version").getOrElse(cancel("jlink is not available"))
+          val order = ByteOrder.nativeOrder()
+          val bytes = ByteBuffer.wrap(Files.readAllBytes(JImage.imageFile(small))).order(order)
+          bytes.putInt(4, (1 << 16) | 1)
+          val file = Files.write(tempDir("jimage-minor").resolve("modules"), bytes.array())
+          JImage.open(file).get.containsClass("java/lang/Object") shouldBe true
+          bytes.putInt(4, (1 << 16) | 2)
+          Files.write(file.resolveSibling("later"), bytes.array())
+          JImage.open(file.resolveSibling("later")).isFailure shouldBe true
+      }
+
       "read an image in the other byte order" in {
           // Only the index is in platform byte order; flip it and the reader must still work.
           val small = jlink("endian").getOrElse(cancel("jlink is not available"))
