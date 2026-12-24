@@ -12,7 +12,7 @@ import javassist.{ClassPath, CtClass}
 import org.slf4j.LoggerFactory
 
 import java.io.IOException
-import java.nio.file.Paths
+import java.nio.file.{Files, Path, Paths}
 import java.util.jar.JarFile
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
@@ -148,13 +148,36 @@ object JdkJarTypeSolver:
     * later, also one built without jmods), else its jars and jmods (the rt.jar of a JDK 8).
     */
   def fromJdkPath(jdkPath: String): JdkJarTypeSolver =
-      JImage.openShared(JImage.imageFile(Paths.get(jdkPath))) match
-        case Success(image) if image.containsClass("java/lang/Object") =>
-            new JdkJarTypeSolver().withImage(image)
-        case _ =>
-            val jarPaths = SourceFiles.determine(jdkPath, Set(JarExtension, JmodExtension))
+      usableImage(Paths.get(jdkPath)) match
+        case Some(image) => new JdkJarTypeSolver().withImage(image)
+        case None        =>
+            // JAVA_HOME can still name a JDK that was removed
+            val jarPaths =
+                if !Files.isDirectory(Paths.get(jdkPath)) then Nil
+                else SourceFiles.determine(jdkPath, Set(JarExtension, JmodExtension))
             if jarPaths.nonEmpty then new JdkJarTypeSolver().withJars(jarPaths)
             else new JdkJarTypeSolver()
+
+  /** The classes of the first of these homes that has a readable `lib/modules` image or, like a JDK
+    * 8, an rt.jar.
+    */
+  def fromInstalledJdk(homes: List[Path]): Option[JdkJarTypeSolver] =
+      homes.iterator.flatMap { home =>
+          usableImage(home).map(new JdkJarTypeSolver().withImage(_)).orElse {
+              val libs = List(home.resolve("jre").resolve("lib"), home.resolve("lib"))
+              libs.find(lib => Files.isRegularFile(lib.resolve("rt.jar"))).map { lib =>
+                val jars = List("rt.jar", "jce.jar", "jsse.jar").map(lib.resolve)
+                new JdkJarTypeSolver().withJars(jars.filter(Files.isRegularFile(_)).map(_.toString))
+              }
+          }
+      }.nextOption()
+
+  /** The image of a home, when its index can be read and lists the basic classes. */
+  private def usableImage(home: Path): Option[JImage] =
+      JImage.openShared(JImage.imageFile(home))
+          .flatMap(image => Try(Option.when(image.containsClass("java/lang/Object"))(image)))
+          .toOption
+          .flatten
 
   /** Convert JavaParser class name foo.bar.qux.Baz to package prefix foo.bar Only use first 2 parts
     * since this is sufficient to deterimine whether a class has been registered in most cases and,
