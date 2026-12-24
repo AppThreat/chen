@@ -1,0 +1,51 @@
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/JImageTests.scala
+  s_99149a04ea4a5d::t_d96a2ac45e7949 81-92
+platform/frontends/jimple2cpg/src/test/scala/io/appthreat/jimple2cpg/util/JdkClassSourceTests.scala
+  s_99149a04ea4a5d::t_b8271f4f174b70 105-124
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/JdkHomes.scala
+  s_99149a04ea4a5d::t_81f62b9ebac546 9-10
+  s_99149a04ea4a5d::t_d96a2ac45e7949 1-8,11-16,20-23,26-30,34,39-47,49-125
+  s_99149a04ea4a5d::t_b8271f4f174b70 17-19,24-25,31-33,35-38,48
+platform/frontends/javasrc2cpg/src/main/scala/io/appthreat/javasrc2cpg/typesolvers/noncaching/JdkJarTypeSolver.scala
+  s_99149a04ea4a5d::t_d96a2ac45e7949 164
+  s_99149a04ea4a5d::t_81f62b9ebac546 15,154-157
+  s_99149a04ea4a5d::t_9d68303e4d67e9 181
+  s_99149a04ea4a5d::t_b8271f4f174b70 151-153,161-163,165-180
+platform/frontends/jimple2cpg/src/main/scala/io/appthreat/jimple2cpg/Jimple2Cpg.scala
+  s_99149a04ea4a5d::t_b8271f4f174b70 184-187
+  s_99149a04ea4a5d::t_7d6af3dd603e10 6
+platform/frontends/jimple2cpg/src/main/scala/io/appthreat/jimple2cpg/util/JdkClassSource.scala
+  s_99149a04ea4a5d::t_b8271f4f174b70 13,57-58,133-134,155-156
+  s_99149a04ea4a5d::t_d96a2ac45e7949 3,63-64,129-132,135
+platform/frontends/javasrc2cpg/src/test/scala/io/appthreat/javasrc2cpg/typesolvers/NoJdkTests.scala
+  s_99149a04ea4a5d::t_81f62b9ebac546 52-54
+  s_99149a04ea4a5d::t_3d94f023386a63 1,3-7,9-10,17,45,56
+  s_99149a04ea4a5d::t_d96a2ac45e7949 2,8,11-16,18-44,46-51,55,57-68
+platform/frontends/javasrc2cpg/src/main/scala/io/appthreat/javasrc2cpg/typesolvers/TypeInfoCalculator.scala
+  s_99149a04ea4a5d::t_5de5a3c70163d0 73-75
+platform/frontends/javasrc2cpg/src/main/scala/io/appthreat/javasrc2cpg/passes/AstCreationPass.scala
+  s_99149a04ea4a5d::t_5de5a3c70163d0 172
+  s_99149a04ea4a5d::t_3d94f023386a63 60-62,149
+  s_99149a04ea4a5d::t_d96a2ac45e7949 18,39-40,129,131-133,140
+  s_99149a04ea4a5d::t_b8271f4f174b70 134-139
+  s_99149a04ea4a5d::t_81f62b9ebac546 141-142
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/JImage.scala
+  s_99149a04ea4a5d::t_9c9bcdd558af88 216,229-230,293
+  s_99149a04ea4a5d::t_81f62b9ebac546 20-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73fe6f21d97429d619baa8ecccd6f5081368e214",
+  "prompts": {},
+  "sessions": {
+    "s_99149a04ea4a5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfd92bf7-6870-4f5d-9af3-4a95fa8b58c7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
