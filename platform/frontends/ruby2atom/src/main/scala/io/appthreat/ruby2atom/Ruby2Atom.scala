@@ -70,7 +70,7 @@ class Ruby2Atom extends X2CpgFrontend[Config]:
 
         val astCreators = parsedFiles.map { parsed =>
             new AstCreator(
-              parsed.fullFilePath,
+              Ruby2Atom.sourcePath(config.inputPath, parsed),
               cpg.metaData.root.headOption,
               programSummary,
               enableFileContents = false,
@@ -98,6 +98,15 @@ object Ruby2Atom:
     fullFilePath: String,
     program: StatementList
   )
+
+  /** The path of `parsed` below `inputPath`, spelled as `inputPath` is. The generator spells it its
+    * own way on Windows, with `/` and with long names for short ones, and a file name is made
+    * relative by cutting `inputPath` off. A single file given as the input keeps its path.
+    */
+  private[ruby2atom] def sourcePath(inputPath: String, parsed: ParsedFile): String =
+    val input = Paths.get(inputPath)
+    if Files.isDirectory(input) then input.resolve(parsed.relativeFilePath).toString
+    else parsed.fullFilePath
 
   /** Parses the generated AST Gen files in parallel. Node types that could not be lowered are
     * aggregated into `unknownTypeSink` (one count per type) instead of logging per node. AST
