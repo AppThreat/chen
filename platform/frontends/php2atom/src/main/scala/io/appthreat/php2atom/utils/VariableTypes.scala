@@ -109,9 +109,11 @@ object VariableTypes:
             case _ => ()
           call.productIterator.foreach(walk)
       case nameExpr: PhpNameExpr => ()
-      case p: Product            => p.productIterator.foreach(walk)
-      case it: Iterable[?]       => it.foreach(walk)
-      case _                     => ()
+      // Before Product, which a List is too: its tail is a field, so that each element would go one
+      // call deeper and a long array would overflow the stack
+      case it: Iterable[?] => it.foreach(walk)
+      case p: Product      => p.productIterator.foreach(walk)
+      case _               => ()
 
     stmts.foreach(walk)
     val only = news.toMap.collect {
@@ -135,9 +137,11 @@ object VariableTypes:
           found += ((name, "new", ""))
           args.foreach(walk)
       case _: PhpClosureExpr | _: PhpNameExpr => ()
-      case p: Product                         => p.productIterator.foreach(walk)
-      case it: Iterable[?]                    => it.foreach(walk)
-      case _                                  => ()
+      // Before Product, which a List is too: its tail is a field, so that each element would go one
+      // call deeper and a long array would overflow the stack
+      case it: Iterable[?] => it.foreach(walk)
+      case p: Product      => p.productIterator.foreach(walk)
+      case _               => ()
     walk(expr)
     found.toList
 

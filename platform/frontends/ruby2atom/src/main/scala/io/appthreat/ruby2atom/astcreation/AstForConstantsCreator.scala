@@ -262,9 +262,11 @@ trait AstForConstantsCreator(implicit withSchemaValidation: ValidationMode):
       case x: SimpleIdentifier => bind(x.text)
       case p: MethodParameter  => bind(p.name)
       case x: MatchVariable    => bind(x.span.text)
-      case p: Product          => p.productIterator.foreach(bindAll)
-      case it: Iterable[?]     => it.foreach(bindAll)
-      case _                   =>
+      // Before Product, which a List is too: its tail is a field, so that each element would go one
+      // call deeper and a long array would overflow the stack
+      case it: Iterable[?] => it.foreach(bindAll)
+      case p: Product      => p.productIterator.foreach(bindAll)
+      case _               =>
 
     def walk(node: Any): Unit = node match
       case _: TypeDeclaration | _: ProcedureDeclaration => // their own locals
@@ -293,8 +295,10 @@ trait AstForConstantsCreator(implicit withSchemaValidation: ValidationMode):
       case MatchAs(value, as) =>
           walk(value)
           bindAll(as)
-      case p: Product      => p.productIterator.foreach(walk)
+      // Before Product, which a List is too: its tail is a field, so that each element would go one
+      // call deeper and a long array would overflow the stack
       case it: Iterable[?] => it.foreach(walk)
+      case p: Product      => p.productIterator.foreach(walk)
       case _               =>
 
     decl.parameters.foreach(walk)
