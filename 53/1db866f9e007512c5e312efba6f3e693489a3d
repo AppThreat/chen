@@ -1,0 +1,29 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/JImage.scala
+  s_0006fa0aacffc5::t_5590f233fd3838 20-22,142,144-147,290
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/utils/JImageTests.scala
+  s_99149a04ea4a5d::t_69b68d7fe834c6 81-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "531db866f9e007512c5e312efba6f3e693489a3d",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_99149a04ea4a5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bfd92bf7-6870-4f5d-9af3-4a95fa8b58c7",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
