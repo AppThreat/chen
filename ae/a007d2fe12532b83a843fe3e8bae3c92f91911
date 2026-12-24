@@ -1,0 +1,21 @@
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/Ruby2Atom.scala
+  s_0006fa0aacffc5::t_3b2bce81c75684 73,102-110
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/SourcePathTests.scala
+  s_0006fa0aacffc5::t_c65e09419a1bed 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aea007d2fe12532b83a843fe3e8bae3c92f91911",
+  "prompts": {},
+  "sessions": {
+    "s_0006fa0aacffc5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3c4075b-78ba-4fe0-9c8d-5a3ae8ca2085",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
