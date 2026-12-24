@@ -57,6 +57,31 @@ class NullDerefRuleTests extends DataFlowCodeToCpgSuite:
     |    return strlen(s);
     |}
     |
+    |/* the use gives the variable the value that the guard is about */
+    |const char *good_check_of_the_next_value(const char *s)
+    |{
+    |    s = strchr(s, ',');
+    |    if (s == NULL) return 0;
+    |    return s + 1;
+    |}
+    |
+    |const char *good_check_of_a_value_on_two_lines(const char *s)
+    |{
+    |    s =
+    |        strchr(s, ',');
+    |    if (s == NULL) return 0;
+    |    return s + 1;
+    |}
+    |
+    |/* the value comes before the use on the same line */
+    |size_t bad_check_after_assignment_and_use(char *q)
+    |{
+    |    char *s; size_t n;
+    |    s = q; n = strlen(s);
+    |    if (s == NULL) return 0;
+    |    return n;
+    |}
+    |
     |/* a check or a use only a branch a constant condition rules out reaches is on no path */
     |size_t good_dead_check_after_use(char *s)
     |{
@@ -166,6 +191,15 @@ class NullDerefRuleTests extends DataFlowCodeToCpgSuite:
 
     "stay silent when the same check precedes the use" in {
         findingsIn("good_check_before_use") shouldBe empty
+    }
+
+    "stay silent when the use itself gives the variable the value that is checked" in {
+        findingsIn("good_check_of_the_next_value") shouldBe empty
+        findingsIn("good_check_of_a_value_on_two_lines") shouldBe empty
+    }
+
+    "fire when the value is given before the use on the same line" in {
+        findingsIn("bad_check_after_assignment_and_use").map(_._1) shouldBe Set("MS-NULL-001")
     }
 
     "stay silent when the late check or the early use is on a branch a constant condition rules out" in {

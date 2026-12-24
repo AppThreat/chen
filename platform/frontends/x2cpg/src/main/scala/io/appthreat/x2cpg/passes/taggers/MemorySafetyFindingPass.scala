@@ -683,10 +683,11 @@ class MemorySafetyFindingPass(atom: Cpg, externalConfig: Option[String] = None)
                     // the check where the loop could see it), or the variable was
                     // redefined in between (the guard speaks about a different value)
                     val insideGuard = isNestedWithin(use, cs)
+                    val name        = key.stripPrefix("v:")
                     val redefinedInBetween =
-                        redefinitions.get(key.stripPrefix("v:")).exists(lines =>
+                        redefinitions.get(name).exists(lines =>
                             lines.exists(l => l > line && l < guardLine)
-                        )
+                        ) || givesValueTo(use, name)
                     if !insideGuard && !redefinedInBetween && !narrowedByTernary(use, key) then
                       record(use, RuleNullDeref)
                       // the check itself is the defect's other end: the author's own null
@@ -718,6 +719,18 @@ class MemorySafetyFindingPass(atom: Cpg, externalConfig: Option[String] = None)
   end ruleNullDereference
 
   /** Is `node` nested inside `cs`'s subtree? */
+  /** Whether the use is part of the value that an assignment gives to `name`: `p = next(p)` reads p
+    * before p gets the value that a later guard is about.
+    */
+  private def givesValueTo(use: AstNode, name: String): Boolean =
+      use.inAst.collectAll[Call].exists(c =>
+          c.name == "<operator>.assignment" &&
+              c.argumentOption(1).exists {
+                  case i: Identifier => i.name == name; case _ => false
+              } &&
+              c.argumentOption(2).exists(isWithinSubtree(use, _))
+      )
+
   private def isNestedWithin(node: AstNode, cs: ControlStructure): Boolean =
       isWithin(node, cs)
 
