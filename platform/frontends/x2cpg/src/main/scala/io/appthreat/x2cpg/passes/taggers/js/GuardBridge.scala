@@ -37,7 +37,7 @@ import JsTags.*
 object GuardBridge:
 
   def run(ctx: JsContext): Unit =
-    val predicates = mutable.HashMap.empty[Long, Option[Int]]
+    val predicates = mutable.HashMap.empty[(Long, Int), Option[Int]]
     val guards     = ctx.cpg.call.l.flatMap(c => guardOf(ctx, c, predicates, 2).map(c -> _))
     val guarded = guards.flatMap { case (c, (names, positive)) =>
         regions(c, positive).flatMap(r => readsIn(r, names, c))
@@ -86,7 +86,7 @@ object GuardBridge:
   private def guardOf(
     ctx: JsContext,
     c: Call,
-    predicates: mutable.HashMap[Long, Option[Int]],
+    predicates: mutable.HashMap[(Long, Int), Option[Int]],
     depth: Int
   ): Option[(Set[String], Boolean)] =
     def arg(i: Int)      = c.argument.filter(_.argumentIndex == i).headOption
@@ -132,8 +132,14 @@ object GuardBridge:
             case _ => None
       case _ if depth > 0 && !c.name.startsWith("<operator>") =>
           // a predicate function of the project: its checked parameter, by index
+          // what a predicate checks depends on how many more predicates may be followed, so the
+          // depth is part of the key: the answer is then the same whichever call asks first
           predicateFunction(ctx, c).flatMap { m =>
-              predicates.getOrElseUpdate(m.id(), checkedParameter(ctx, m, predicates, depth - 1))
+              predicates
+                  .getOrElseUpdate(
+                    (m.id(), depth - 1),
+                    checkedParameter(ctx, m, predicates, depth - 1)
+                  )
                   .flatMap(arg).flatMap(checked).map(_ -> true)
           }
       case _ => None
@@ -156,7 +162,7 @@ object GuardBridge:
   private def checkedParameter(
     ctx: JsContext,
     m: Method,
-    predicates: mutable.HashMap[Long, Option[Int]],
+    predicates: mutable.HashMap[(Long, Int), Option[Int]],
     depth: Int
   ): Option[Int] =
     val returns = DataLinkBridge.returnedValues(m)
@@ -268,23 +274,33 @@ object GuardBridge:
 
   /** The variables an expression is a value of: itself, a URL made from it, or a normalised copy
     * (`x.trim()`, `x.toLowerCase()`, `String(x)`).
+    *
+    * The value a variable was assigned can name the variable again (`url = new URL(url, base)`), so
+    * each expression is looked into once.
     */
   private def rootNames(e: Expr): Set[String] =
-      stripCasts(e) match
-        case id: Identifier if !id.name.startsWith("_tmp_") =>
-            Set(id.name) ++ (JsValues.origin(id) match
-              case u if isUrlConstruction(u) => urlArgument(u).map(rootNames).getOrElse(Set.empty)
-              case _                         => Set.empty
-            )
-        case c: Call if fieldName(c).exists(Set("origin", "host", "hostname").contains) =>
-            fieldBase(c).map(rootNames).getOrElse(Set.empty)
-        case c: Call
-            if Set("trim", "toLowerCase", "toUpperCase", "normalize").contains(callName(c)) =>
-            receiverOf(c).map(rootNames).getOrElse(Set.empty)
-        case c: Call if c.name == "String" =>
-            c.argument.filter(_.argumentIndex == 1).headOption.map(rootNames).getOrElse(Set.empty)
-        case u if isUrlConstruction(u) => urlArgument(u).map(rootNames).getOrElse(Set.empty)
-        case _                         => Set.empty
+    val seen = mutable.HashSet.empty[Long]
+    def of(e: Expr): Set[String] =
+      val value = stripCasts(e)
+      if !seen.add(value.id()) then Set.empty
+      else
+        value match
+          case id: Identifier if !id.name.startsWith("_tmp_") =>
+              Set(id.name) ++ (JsValues.origin(id) match
+                case u if isUrlConstruction(u) => urlArgument(u).map(of).getOrElse(Set.empty)
+                case _                         => Set.empty
+              )
+          case c: Call if fieldName(c).exists(Set("origin", "host", "hostname").contains) =>
+              fieldBase(c).map(of).getOrElse(Set.empty)
+          case c: Call
+              if Set("trim", "toLowerCase", "toUpperCase", "normalize").contains(callName(c)) =>
+              receiverOf(c).map(of).getOrElse(Set.empty)
+          case c: Call if c.name == "String" =>
+              c.argument.filter(_.argumentIndex == 1).headOption.map(of).getOrElse(Set.empty)
+          case u if isUrlConstruction(u) => urlArgument(u).map(of).getOrElse(Set.empty)
+          case _                         => Set.empty
+    of(e)
+  end rootNames
 
   private def isUrlConstruction(e: Expr): Boolean = e.code.startsWith("new URL(")
 
@@ -304,8 +320,15 @@ object GuardBridge:
     */
   private def regions(guard: Call, positive: Boolean): List[AstNode] =
     val found = mutable.ListBuffer.empty[AstNode]
+    // the fewest hops each node was climbed from: a variable narrowed by its own value
+    // (`ok = ok && more`) leads back to all its reads, which would otherwise multiply per hop
+    val climbed = mutable.HashMap.empty[(Long, Boolean, Boolean), Int]
     def climb(e: AstNode, pos: Boolean, neg: Boolean, hops: Int): Unit =
       if hops > 8 || (!pos && !neg) then return
+      val key = (e.id(), pos, neg)
+      if climbed.get(key).exists(_ <= hops) then return
+      climbed.update(key, hops)
+      JsStats.visited("guardRegions")
       e.astParent match
         case not: Call if not.name == Operators.logicalNot => climb(not, neg, pos, hops + 1)
         case and: Call if and.name == Operators.logicalAnd =>
