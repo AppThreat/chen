@@ -483,15 +483,17 @@ object AngularRecognizer extends JsFrameworkRecognizer:
               case _              => false
             ))
     // Strip `snapshot`/`parent`/`root`/`firstChild` hops to find the route the read starts from.
-    def routeOf(expr: Expression): Option[Expression] =
+    // `hops` ends a variable that is assigned its own parent: `r = r.parent`
+    def routeOf(expr: Expression, hops: Int = 16): Option[Expression] =
         JsShapes.unwrap(expr) match
           case fa: Call
-              if fa.name == Operators.fieldAccess && fieldName(fa).exists(RouteHops.contains) =>
-              fieldBase(fa).flatMap(routeOf).orElse(Option.when(isRoute(fa))(fa))
+              if hops > 0 && fa.name == Operators.fieldAccess &&
+                  fieldName(fa).exists(RouteHops.contains) =>
+              fieldBase(fa).flatMap(routeOf(_, hops - 1)).orElse(Option.when(isRoute(fa))(fa))
           case other => Option.when(isRoute(other))(other)
 
     val reads = ctx.fieldAccesses.filter(fa =>
-        fieldName(fa).exists(RouteDataFields.contains) && fieldBase(fa).flatMap(routeOf).nonEmpty
+        fieldName(fa).exists(RouteDataFields.contains) && fieldBase(fa).flatMap(routeOf(_)).nonEmpty
     )
     ctx.tagger.tag(readChains(reads), INPUT)
     // The observables deliver to callbacks, which no dataflow edge reaches.
@@ -670,27 +672,37 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     // A chain whose replacing operators return constants (`save() { return this.http.post(...)
     // .pipe(map(() => undefined)); }`) hands its subscribers none of the response: no requests
     // stand behind it any more.
-    def requestsBehind(e: Expression, depth: Int = 6): List[Call] =
-        if depth <= 0 then Nil
-        else
-          JsValues.origin(e) match
-            case c: Call if producers.contains(c) => producers(c)
-            case c: Call if c.name == "pipe" =>
-                if !JsValues.derivedAfter(JsValues.pipeOperators(c)) then Nil
-                else
-                  receiverOf(c).toList.flatMap(requestsBehind(_, depth - 1)) ++
-                      c.argument.filter(_.argumentIndex >= 1).isCall
-                          .filter(op => SwitchingOperators.contains(op.name)).l
-                          .flatMap(_.argument.l.flatMap(callbacksIn(_)))
-                          .flatMap(_.ast.isReturn.astChildren.collect { case r: Expression => r }.l)
-                          .flatMap(requestsBehind(_, depth - 1))
-            case c: Call if c.name == "then" =>
-                val callbacks = c.argument.filter(_.argumentIndex >= 1).l
-                    .flatMap(a => callbacksIn(a))
-                if callbacks.nonEmpty && !callbacks.exists(JsValues.callbackReturnsDerived) then
-                  Nil
-                else receiverOf(c).toList.flatMap(requestsBehind(_, depth - 1))
-            case _ => Nil
+    def requestsBehind(e: Expression): List[Call] =
+      val found = mutable.LinkedHashSet.empty[Call]
+      // one observable can be behind several operators of a pipe: it is followed once
+      val seen  = mutable.HashSet.empty[Long]
+      var level = List(e)
+      var depth = 0
+      while level.nonEmpty && depth < 6 do
+        level = level.map(JsValues.origin(_)).filter(o => seen.add(o.id())).flatMap {
+            case c: Call if producers.contains(c) =>
+                found ++= producers(c)
+                Nil
+            case c: Call => sourcesOf(c)
+            case _       => Nil
+        }
+        depth += 1
+      found.toList
+    // the values the result of `pipe` or `then` is made from, unless a step replaces them
+    def sourcesOf(c: Call): List[Expression] = c.name match
+      case "pipe" if JsValues.derivedAfter(JsValues.pipeOperators(c)) =>
+          receiverOf(c).toList ++
+              c.argument.filter(_.argumentIndex >= 1).isCall
+                  .filter(op => SwitchingOperators.contains(op.name)).l
+                  .flatMap(_.argument.l.flatMap(callbacksIn(_)))
+                  .flatMap(_.ast.isReturn.astChildren.collect { case r: Expression => r }.l)
+      case "then" =>
+          val callbacks =
+              c.argument.filter(_.argumentIndex >= 1).l.flatMap(a => callbacksIn(a))
+          if callbacks.isEmpty || callbacks.exists(JsValues.callbackReturnsDerived) then
+            receiverOf(c).toList
+          else Nil
+      case _ => Nil
     def isProducer(e: Expression): Boolean = requestsBehind(e).nonEmpty
 
     // Service methods returning a producer, to a fixpoint (a method may return another's result).

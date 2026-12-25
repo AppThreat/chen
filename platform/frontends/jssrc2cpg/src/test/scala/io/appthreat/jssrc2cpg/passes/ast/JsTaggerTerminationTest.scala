@@ -295,4 +295,58 @@ class JsTaggerTerminationTest extends DataFlowCodeToCpgSuite:
           cpg.tag.name("framework-output").l should not be empty
       }
   }
+  "An Angular route or service read through a variable assigned from itself" should {
+      "end" in {
+          val cpg = tagged(code(
+            """
+          |import { Component } from '@angular/core';
+          |import { ActivatedRoute } from '@angular/router';
+          |@Component({ selector: 'a', template: '' })
+          |export class A {
+          |  constructor(private route: ActivatedRoute) {}
+          |  read(_tmp_9: any, _tmp_8: any) {
+          |    _tmp_9 = _tmp_9.parent;
+          |    _tmp_8 = _tmp_8 as ActivatedRoute;
+          |    _tmp_8.snapshot.queryParams;
+          |    _tmp_9.snapshot.queryParams;
+          |    return this.route.parent.snapshot.queryParams['q'];
+          |  }
+          |}
+          |""".stripMargin,
+            "a.component.ts"
+          ))
+          cpg.tag.name("framework-input").call.code.toSet should contain(
+            "this.route.parent.snapshot.queryParams"
+          )
+      }
+  }
+
+  "A request behind an observable that several operators switch to" should {
+      "be followed once for each observable" in {
+          val streams = (1 to 6).map(i =>
+              s"const s$i = s${i - 1}.pipe(" +
+                  (1 to 12).map(_ => s"switchMap(() => s${i - 1})").mkString(", ") + ");"
+          ).mkString("\n    ")
+          val cpg = code(
+            s"""
+          |import { Injectable } from '@angular/core';
+          |import { HttpClient } from '@angular/common/http';
+          |import { switchMap } from 'rxjs';
+          |@Injectable()
+          |export class Api {
+          |  constructor(private http: HttpClient) {}
+          |  load() {
+          |    const s0 = this.http.get('/x');
+          |    $streams
+          |    return s6;
+          |  }
+          |}
+          |""".stripMargin,
+            "api.ts"
+          )
+          val started = System.nanoTime()
+          tagged(cpg)
+          (System.nanoTime() - started) / 1000000000L should be < 20L
+      }
+  }
 end JsTaggerTerminationTest

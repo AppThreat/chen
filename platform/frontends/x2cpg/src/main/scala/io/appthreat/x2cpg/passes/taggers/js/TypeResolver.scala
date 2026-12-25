@@ -4,6 +4,7 @@ import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 
 import JsShapes.*
@@ -40,17 +41,11 @@ final class JsTypeResolver(ctx: JsContext):
 
   private val cpg = ctx.cpg
 
-  private lazy val programs: Map[String, List[Method]] =
-      cpg.method.nameExact(":program").l.groupBy(_.filename)
-
-  // project files by their path without the extension; a source file wins over its declaration file
-  private lazy val filesByStem: Map[String, String] =
-      programs.keys.toList.sortBy(f => (if f.endsWith(".d.ts") then 0 else 1, f))
-          .map(f => stemOf(f) -> f).toMap
+  private val exports = JsExports(cpg)
 
   // every trailing path of a project file: `app/lib/store` also answers for `lib/store`
   private lazy val stemSuffixes: Set[String] =
-      filesByStem.keySet.flatMap(stem =>
+      exports.stems.flatMap(stem =>
           stem.split('/').tails.filter(_.nonEmpty).map(
             _.mkString("/")
           )
@@ -67,8 +62,7 @@ final class JsTypeResolver(ctx: JsContext):
           .view.mapValues(_.groupMap(_._2)(_._3).view.mapValues(_.minBy(_.getOrElse(""))).toMap)
           .toMap
 
-  private val exportsByFile = mutable.HashMap.empty[String, Exports]
-  private val memberCache   = mutable.HashMap.empty[String, Map[String, JsTypeRef]]
+  private val memberCache = mutable.HashMap.empty[String, Map[String, JsTypeRef]]
 
   /** A type name as written in a file, possibly qualified by a namespace import. */
   def named(file: String, typeName: String): JsTypeRef = lookup(file, typeName, Set.empty)
@@ -86,7 +80,7 @@ final class JsTypeResolver(ctx: JsContext):
     else if base.contains("::program") then
       val declaringFile = base.substring(0, base.indexOf("::program"))
       val name          = simpleTypeName(base.stripSuffix(":<init>"))
-      if programs.contains(declaringFile) then lookup(declaringFile, name, Set.empty)
+      if exports.files.contains(declaringFile) then lookup(declaringFile, name, Set.empty)
       else unknown(name)
     else
       val (module, name) = JsModules.splitEntity(base)
@@ -103,7 +97,7 @@ final class JsTypeResolver(ctx: JsContext):
     JsModules.packageOf(module).filter(_ => ctx.modules.importsModule(file, module)) match
       case Some(p) => JsTypeRef(name, JsTypeOrigin.Package(p))
       case None =>
-          projectFile(JsModules.resolveRelative(file, relative)) match
+          exports.fileOf(JsModules.resolveRelative(file, relative)) match
             case Some(target) => exported(target, name, Set.empty)
             case None =>
                 JsModules.packageOf(module)
@@ -147,7 +141,7 @@ final class JsTypeResolver(ctx: JsContext):
     JsModules.packageOf(module) match
       case Some(p) => JsTypeRef(name, JsTypeOrigin.Package(p))
       case None if module.startsWith(".") =>
-          projectFile(JsModules.resolveRelative(file, module))
+          exports.fileOf(JsModules.resolveRelative(file, module))
               .fold(unknown(name))(exported(_, name, seen))
       case None => unknown(name)
 
@@ -156,10 +150,9 @@ final class JsTypeResolver(ctx: JsContext):
     if seen.contains(key) || seen.size >= MaxHops then unknown(name)
     else
       val visited = seen + key
-      val exports = exportsOf(file)
-      exports.named.get(name) match
-        case Some(Export.Local(local))           => lookup(file, local, visited)
-        case Some(Export.From(specifier, other)) => ofSpecifier(file, specifier, other, visited)
+      exports.of(file).named.get(name) match
+        case Some(JsExport.Local(local))           => lookup(file, local, visited)
+        case Some(JsExport.From(specifier, other)) => ofSpecifier(file, specifier, other, visited)
         case None if declarations.get(file).exists(_.contains(name)) =>
             lookup(file, name, visited)
         case None =>
@@ -170,7 +163,6 @@ final class JsTypeResolver(ctx: JsContext):
                   case List(one) => one
                   case _         => unknown(name)
             }
-  end exported
 
   /** What the `export *` statements of a file can mean by `name`. Each barrel they lead through is
     * opened once, so barrels that export each other cost no more than their number.
@@ -183,15 +175,15 @@ final class JsTypeResolver(ctx: JsContext):
     val opened = mutable.HashSet(file)
     val found  = mutable.ListBuffer.empty[JsTypeRef]
     def open(barrel: String): Unit =
-        exportsOf(barrel).stars.foreach { written =>
+        exports.of(barrel).stars.foreach { written =>
           val module = ctx.modules.specifierFor(barrel, written)
           JsModules.packageOf(module) match
             case Some(p) => found += JsTypeRef(name, JsTypeOrigin.Package(p))
             case None if module.startsWith(".") =>
-                projectFile(JsModules.resolveRelative(barrel, module))
+                exports.fileOf(JsModules.resolveRelative(barrel, module))
                     .filter(opened.add)
                     .foreach { target =>
-                        if exportsOf(target).named.contains(name) ||
+                        if exports.of(target).named.contains(name) ||
                           declarations.get(target).exists(_.contains(name))
                         then found += exported(target, name, seen)
                         else open(target)
@@ -219,67 +211,6 @@ final class JsTypeResolver(ctx: JsContext):
             case _ if FunctionType.findPrefixOf(one).isDefined => project(one)
             case _                                             => unknown(one)
       case _ => unknown(written)
-
-  private def exportsOf(file: String): Exports =
-      exportsByFile.getOrElseUpdate(
-        file, {
-            val named = mutable.LinkedHashMap.empty[String, Export]
-            val stars = mutable.ListBuffer.empty[String]
-            // what each statement requires, by the local it binds the module to
-            val requires = mutable.HashMap.empty[Long, Map[String, String]]
-            def requiredBeside(assignment: Call, local: String): Option[String] =
-              val statement = assignment.astParent
-              requires.getOrElseUpdate(statement.id(), requiredIn(statement)).get(local)
-            programs.getOrElse(file, Nil).iterator.flatMap(_.ast.isCall)
-                .nameExact(Operators.assignment).l
-                .sortBy(a => (a.lineNumber.map(_.intValue).getOrElse(0), a.code))
-                .foreach { a =>
-                    for
-                      target <- a.argumentOption(1).collect { case c: Call => c }
-                      name   <- exportedName(target)
-                      value  <- a.argumentOption(2)
-                    do
-                      value match
-                        case id: Identifier =>
-                            // `export * from 'm'` is `exports.m = _m` beside `_m = require('m')`
-                            requiredBeside(a, id.name).filter(_ => id.name == s"_$name") match
-                              case Some(specifier) => stars += specifier
-                              case None => named.getOrElseUpdate(name, Export.Local(id.name))
-                        case c: Call if c.name == Operators.fieldAccess =>
-                            for
-                              base      <- fieldBase(c).collect { case i: Identifier => i }
-                              other     <- fieldName(c)
-                              specifier <- requiredBeside(a, base.name)
-                            do named.getOrElseUpdate(name, Export.From(specifier, other))
-                        case _ =>
-                }
-            Exports(named.toMap, stars.toList.distinct.sorted)
-        }
-      )
-
-  private def exportedName(target: Call): Option[String] =
-      target.argumentOption(1) match
-        case Some(base: Identifier) if base.name == "exports" =>
-            if target.name == Operators.fieldAccess then fieldName(target)
-            else if target.name == Operators.indexAccess then
-              target.argumentOption(2).map(_.code.replaceAll("[\"']", ""))
-            else None
-        case _ => None
-
-  private def requiredIn(statement: AstNode): Map[String, String] =
-      statement.astChildren.collectAll[Call].nameExact(Operators.assignment).l.flatMap { a =>
-          (a.argumentOption(1), a.argumentOption(2)) match
-            case (Some(id: Identifier), Some(c: Call)) if c.name == "require" =>
-                c.argumentOption(1).map(m => id.name -> m.code.replaceAll("^[\"'`]|[\"'`]$", ""))
-            case _ => None
-      }.toMap
-
-  private def projectFile(path: String): Option[String] =
-    val target = path.stripPrefix("./")
-    if programs.contains(target) then Some(target)
-    else
-      val stem = target.replaceFirst("\\.[cm]?jsx?$", "")
-      filesByStem.get(stem).orElse(filesByStem.get(s"$stem/index"))
 
   /** The type of each member of a class: a constructor parameter property, a field initialised by
     * `inject(X)`, or a declared field. A later source wins unless it knows nothing.
@@ -311,10 +242,14 @@ final class JsTypeResolver(ctx: JsContext):
       )
 
   /** Through temporaries, casts and non-null assertions: `inject(Router)!`, `(x as Router)`. */
-  private def unwrapAll(expr: Expression): Expression =
+  @tailrec
+  private def unwrapAll(expr: Expression, depth: Int = MaxHops): Expression =
       JsShapes.unwrap(expr) match
         case c: Call if c.name == Operators.cast || c.name == "<operator>.notNullAssert" =>
-            c.argument.l.lastOption.map(unwrapAll).getOrElse(expr)
+            c.argument.l.lastOption match
+              // `_tmp_0 = _tmp_0 as X` leads back to itself
+              case Some(inner) if depth > 0 => unwrapAll(inner, depth - 1)
+              case _                        => expr
         case other => other
 
   /** The type of `this.m`, of a parameter, or of an injected value. */
@@ -344,12 +279,6 @@ object JsTypeResolver:
   /** How many imports, re-exports and aliases a type name is followed through. */
   private val MaxHops = 16
 
-  private enum Export:
-    case Local(name: String)
-    case From(specifier: String, name: String)
-
-  private final case class Exports(named: Map[String, Export], stars: List[String])
-
   private val EmptyTypes   = Set("", "null", "undefined", "never")
   private val Comment      = """(?s)/\*.*?\*/|//[^\n]*""".r
   private val ImportType   = """(?s)import\(\s*['"]([^'"]+)['"]\s*\)\.([\w$]+)\s*(?:<.*>)?""".r
@@ -359,9 +288,6 @@ object JsTypeResolver:
   private def unknown(name: String): JsTypeRef = JsTypeRef(name, JsTypeOrigin.Unknown)
 
   private def project(name: String): JsTypeRef = JsTypeRef(name, JsTypeOrigin.Project)
-
-  private def stemOf(file: String): String =
-      file.replaceFirst("(\\.d)?\\.[cm]?[jt]sx?$", "")
 
   /** The index where the type text starting at `from` ends: the first of `stops` outside every
     * bracket. The `>` of an arrow closes nothing.

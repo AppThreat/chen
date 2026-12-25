@@ -57,6 +57,15 @@ class ImportedTypeNamesTests extends AbstractPassTest:
     "lib/factory.ts" -> Factory,
     "lib/store.ts"   -> Store,
     "lib/barrel.ts"  -> Barrel,
+    "lib/ring/a.ts"  -> "export * from './b';\nexport { LRUCache } from 'lru-cache';\n",
+    "lib/ring/b.ts"  -> "export * from './a';\n",
+    "ring.ts" ->
+        """import { LRUCache, Missing } from './lib/ring/b';
+          |export function ring(found: LRUCache<string, string>, missing: Missing) {
+          |  found.set('a', 'b');
+          |  missing.absent('a');
+          |}
+          |""".stripMargin,
     "members.ts" ->
         """import { makeCache, arrowCache } from './lib/factory';
           |import { makeStore } from './lib/store';
@@ -193,6 +202,14 @@ class ImportedTypeNamesTests extends AbstractPassTest:
         cpg.typeDecl.nameExact("Cache").aliasTypeFullName.l shouldBe List("LRUCache")
         cpg.typeDecl.isExternal(false).nameExact("Store").aliasTypeFullName.l shouldBe
             List("lib/store.ts::program:StoreAlias")
+      }
+  }
+
+  "barrels that export each other" should {
+
+      "end, and still pass on the package's type" in project { cpg =>
+        callees(cpg, "ring.ts", "set") shouldBe List("lru-cache:LRUCache:set")
+        (callees(cpg, "ring.ts", "absent").head should not).include("lru-cache")
       }
   }
 
