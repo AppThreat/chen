@@ -18,11 +18,13 @@ import JsTags.*
   * handle made from one (`pool = new pg.Pool()` -> `pool.query`), or - for Angular - the type a
   * member was injected as (`this.sanitizer` from `@angular/platform-browser`). Where none of those
   * names a package, the resolved callee name already carries one (`express:Response:send`). A
-  * member read made a sink (`resource.list`) is attributed through its base, by the same rules as a
-  * call receiver. Node.js built-ins are no package, even where the SBOM has an npm namesake
-  * (`events`, `util`, `buffer`): Node resolves those specifiers to the built-in. A sink attributed
-  * to one carries the built-in's name (`node:fs`) and what it is about (`file-io`; `http`, `web`,
-  * `network` for `http`; `database`, `sql` for `sqlite`) instead of a purl.
+  * receiver whose type the project declares is no package's. A value a container hands back
+  * (`useContext(Ctx)`, `inject(token)`) is not the container's package's either. A member read made
+  * a sink (`resource.list`) is attributed through its base, by the same rules as a call receiver.
+  * Node.js built-ins are no package, even where the SBOM has an npm namesake (`events`, `util`,
+  * `buffer`): Node resolves those specifiers to the built-in. A sink attributed to one carries the
+  * built-in's name (`node:fs`) and what it is about (`file-io`; `http`, `web`, `network` for
+  * `http`; `database`, `sql` for `sqlite`) instead of a purl.
   *
   * Only sinks are attributed: a purl tag is itself a sink tag for reachables (`pkg.*`), so on a
   * source it would make the source a sink too.
@@ -131,6 +133,80 @@ object PackageAttribution:
   private def builtinOf(pkg: String): Option[String] =
       Some(pkg.stripPrefix("node:")).filter(NodeBuiltins.contains)
 
+  /** The exports that hand back a value somebody else put in: a context or injection lookup, state
+    * held for the component, data a route or a store gives out. A method called on such a value
+    * belongs to whatever made the value, so the package of the export says nothing about it. What
+    * the same packages make themselves (`useNavigate()`, `useRouter()`, `writable()`) is not here.
+    */
+  private val ContainerExports: Map[String, Set[String]] =
+    val hooks = Set("useContext", "useRef", "useState", "useReducer", "useMemo")
+    Map(
+      "react"  -> (hooks ++ Set("use", "useDeferredValue", "useOptimistic", "useActionState")),
+      "preact" -> hooks,
+      "vue" -> Set(
+        "inject",
+        "ref",
+        "shallowRef",
+        "reactive",
+        "shallowReactive",
+        "readonly",
+        "computed",
+        "customRef",
+        "toRef",
+        "toRefs",
+        "useTemplateRef"
+      ),
+      "svelte"           -> Set("getContext", "getAllContexts", "get"),
+      "solid-js"         -> Set("useContext", "createMemo", "createStore", "createMutable"),
+      "@angular/core"    -> Set("inject"),
+      "react-redux"      -> Set("useSelector"),
+      "react-router"     -> RouterData,
+      "react-router-dom" -> RouterData
+    )
+  end ContainerExports
+
+  private lazy val RouterData =
+      Set("useLoaderData", "useRouteLoaderData", "useActionData", "useOutletContext")
+
+  private def isContainerExport(module: String, exported: String): Boolean =
+      ContainerExports.get(module).orElse(
+        JsModules.packageOf(module).flatMap(ContainerExports.get)
+      ).exists(_.contains(exported))
+
+  /** Whether the value of `e` came out of a container: the export call behind it, through member
+    * and element reads, assertions, temporaries and single assignments.
+    */
+  private def fromContainer(ctx: JsContext, file: String, e: Expression, depth: Int = 6): Boolean =
+    def exportCalled(c: Call): Boolean =
+        c.receiver.headOption.flatMap(memberPath) match
+          case Some(List(local)) =>
+              ctx.modules.resolve(file, local).exists(i =>
+                  i.kind == ImportKind.Named && i.packageName.isDefined &&
+                      isContainerExport(i.module, i.imported)
+              )
+          case Some(List(namespace, exported)) =>
+              ctx.modules.resolve(file, namespace).exists(i =>
+                  i.kind != ImportKind.Named && i.packageName.isDefined &&
+                      isContainerExport(i.module, exported)
+              )
+          case _ => false
+    depth > 0 && (JsValues.origin(e) match
+      case c: Call if Reads.contains(c.name) =>
+          c.argumentOption(1).exists(fromContainer(ctx, file, _, depth - 1))
+      case c: Call if c.name == Operators.cast =>
+          c.argument.l.lastOption.exists(fromContainer(ctx, file, _, depth - 1))
+      case c: Call => exportCalled(c)
+      case _       => false
+    )
+  end fromContainer
+
+  private val Reads = Set(
+    Operators.fieldAccess,
+    Operators.indexAccess,
+    "<operator>.notNullAssert",
+    "<operator>.await"
+  )
+
   private[js] def packageOf(
     ctx: JsContext,
     call: Call,
@@ -139,38 +215,31 @@ object PackageAttribution:
     val file = call.method.filename
     def binding(local: String): Option[String] =
         ctx.modules.resolve(file, local).flatMap(_.packageName)
+    val receiverType = receiverOf(call).flatMap(typeOf)
+    // a type the project declares is never a package
+    def ofReceiver: Option[String] = receiverOf(call).flatMap { r =>
+        receiverType match
+          case Some(t) if t.isProject => None
+          case t                      => t.flatMap(_.pkg).orElse(handlePackage(ctx, file, r))
+    }
     val callee = call.receiver.headOption.flatMap(memberPath)
     val fromReceiver = callee match
       // `redirect(url)`, `exec(cmd)`, `$(html)`
       case Some(List(local)) => binding(local)
       // `axios.get(url)`, `DOMPurify.sanitize(x)`, `this.sanitizer.bypassSecurityTrustHtml(x)`
       case Some(path) if path.size >= 2 =>
-          binding(path.head).filterNot(_ => path.head == "this").orElse {
-              receiverOf(call).flatMap(r =>
-                  typeOf(r).flatMap(_.pkg).orElse(handlePackage(ctx, file, r))
-              )
-          }
-      // a call receiver (`inject(Router).parseUrl(x)`): the package is the receiver type's -
-      // `inject`'s own package would name the wrong package for the call being made. A receiver
-      // whose type is known to be the project's own (no package) stays unattributed: falling
-      // through to the handle would re-attribute it to `inject`'s package.
-      case _ => receiverOf(call).flatMap { r =>
-              typeOf(r) match
-                case Some(t) => t.pkg
-                case None    => handlePackage(ctx, file, r)
-          }
-    // a receiver of known project type (no package) stays unattributed even when the resolved
-    // callee name carries the producer's package (`@angular/core:inject:<returnValue>:delete`
-    // for `inject(ProjectSvc).delete(x)`)
-    val knownProjectReceiver =
-        receiverOf(call).flatMap(typeOf).exists(_.pkg.isEmpty)
-    if knownProjectReceiver && fromReceiver.isEmpty then None
+          binding(path.head).filterNot(_ => path.head == "this").orElse(ofReceiver)
+      // a call receiver (`inject(Router).parseUrl(x)`): the package is the receiver type's
+      case _ => ofReceiver
+    // a receiver of a project type stays unattributed even when the resolved callee name carries
+    // the package that produced it
+    if receiverType.exists(_.isProject) && fromReceiver.isEmpty then None
     else fromReceiver.orElse(packageOfResolvedName(ctx, call))
   end packageOf
 
   /** The package behind a member read made a sink (`resource.list`): its base, by the same rules as
-    * a call receiver - the binding the base's root name is imported as, the injected type it
-    * resolved to, or the import a handle was made from.
+    * a call receiver - the binding the base's root name is imported as, the type it is declared
+    * with, or the import a handle was made from.
     */
   private def packageOfBase(
     ctx: JsContext,
@@ -180,14 +249,18 @@ object PackageAttribution:
     val file = base.method.filename
     val root = memberPath(base).flatMap(_.headOption).filterNot(_ == "this")
     root.flatMap(local => ctx.modules.resolve(file, local).flatMap(_.packageName))
-        .orElse(typeOf(base).flatMap(_.pkg))
-        .orElse(handlePackage(ctx, file, base))
+        .orElse(typeOf(base) match
+          case Some(t) if t.isProject => None
+          case t                      => t.flatMap(_.pkg).orElse(handlePackage(ctx, file, base))
+        )
 
   /** The package a resolved callee name already carries: `express:Response:send` is a call on
     * express's Response, `marked:parse` a call of marked's parse, `express` a call of the module
     * itself. The module part can itself contain `:` (`node:fs`) and `/` (`@angular/common/http`),
     * so the prefix is matched against the module specifiers this project imports - longest first -
-    * rather than split at a separator. A built-in the file never imports still names no package.
+    * rather than split at a separator. A built-in the file never imports still names no package. A
+    * method named through a container's result (`react:useContext:<returnValue>:set`) names the
+    * container, not the owner of the method.
     */
   private def packageOfResolvedName(ctx: JsContext, call: Call): Option[String] =
     val name = call.methodFullName
@@ -195,9 +268,19 @@ object PackageAttribution:
     else
       ctx.modules.modulesLongestFirst
           .find(m => name == m || name.startsWith(m + ":"))
+          .filterNot { m =>
+            // the segments that name the owner: before the member, or before the returned value
+            val path = name.drop(m.length + 1).split(':')
+            val owner = path.indexOf("<returnValue>") match
+              case -1 => path.dropRight(1)
+              case i  => path.take(i)
+            receiverOf(call).isDefined && owner.exists(isContainerExport(m, _))
+          }
           .flatMap(JsModules.packageOf)
 
-  /** The package a handle was made from: `new pg.Pool()`, `axios.create()`, `$('#x')`. */
+  /** The package a handle was made from: `new pg.Pool()`, `axios.create()`, `$('#x')`. A value out
+    * of a container is no handle of the container's package.
+    */
   private def handlePackage(ctx: JsContext, file: String, receiver: Expression): Option[String] =
     def rootBinding(e: Expression, depth: Int): Option[String] =
         if depth <= 0 then None
@@ -222,6 +305,6 @@ object PackageAttribution:
                 )
                 ctx.modules.resolve(file, ctor).flatMap(_.packageName)
             case _ => None
-    rootBinding(receiver, 4)
+    if fromContainer(ctx, file, receiver) then None else rootBinding(receiver, 4)
   end handlePackage
 end PackageAttribution

@@ -193,6 +193,14 @@ final class JsModules(cpg: Cpg):
     */
   private lazy val aliases = JsPathAliases(cpg)
 
+  /** A specifier as `file` writes it, with a path alias turned into the relative specifier it
+    * stands for.
+    */
+  def specifierFor(file: String, written: String): String =
+      if written.startsWith(".") then written
+      else
+        aliases.resolve(file, written).map(aliases.relativeSpecifier(file, _)).getOrElse(written)
+
   val imports: Seq[JsImport] =
       cpg.imports.l.flatMap { imp =>
         val entity = imp.importedEntity.getOrElse("")
@@ -205,12 +213,7 @@ final class JsModules(cpg: Cpg):
           // `const { exec } = require('child_process')` binds one export, like a named import
           val name =
               if specifier.isEmpty then JsModules.requiredName(imp.code, local) else specifier
-          val module =
-              if written.startsWith(".") then written
-              else
-                aliases.resolve(file, written)
-                    .map(aliases.relativeSpecifier(file, _))
-                    .getOrElse(written)
+          val module = specifierFor(file, written)
           val kind =
               // `import 'reflect-metadata'` binds nothing; `const axios = require('axios')` binds
               // the whole module, under the package's own name
@@ -220,7 +223,6 @@ final class JsModules(cpg: Cpg):
                 else ImportKind.Require
               else JsModules.kindOf(imp.code, local)
           Some(JsImport(file, if local.nonEmpty then local else name, module, name, kind))
-        end if
       }.distinct
 
   private val byFile: Map[String, Seq[JsImport]] = imports.groupBy(_.file)

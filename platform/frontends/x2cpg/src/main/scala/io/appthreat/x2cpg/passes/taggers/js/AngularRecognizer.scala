@@ -9,13 +9,6 @@ import scala.collection.mutable
 import JsShapes.*
 import JsTags.*
 
-/** A type a value is known to have: the exported name, and the npm package it comes from (None for
-  * a class of the project itself).
-  */
-final case class JsTypeRef(name: String, pkg: Option[String]):
-  def is(typeName: String, pkgPrefix: String): Boolean =
-      name == typeName && pkg.exists(p => p == pkgPrefix || p.startsWith(s"$pkgPrefix/"))
-
 /** Angular (v2 through v20): https://angular.dev
   *
   * Angular code reaches framework objects through dependency injection - a constructor parameter
@@ -69,15 +62,26 @@ object AngularRecognizer extends JsFrameworkRecognizer:
   private val HttpVerbs =
       Set("get", "post", "put", "patch", "delete", "head", "options", "jsonp", "request")
 
-  /** The injected type of an expression (`this.sanitizer` -> DomSanitizer from
-    * `@angular/platform-browser`), for attributing calls on it to a package.
+  /** `inject(X)` (or a renamed import of it) -> the type X names. Only where the file binds
+    * `inject` to `@angular/core`: other frameworks have an `inject` of their own.
     */
-  def injectedTypes(ctx: JsContext): Expression => Option[JsTypeRef] =
-    val di = Di(ctx)
-    e => di.typeOf(e)
+  private[js] def injected(ctx: JsContext, types: JsTypeResolver, call: Call): Option[JsTypeRef] =
+    val file = call.method.filename
+    if ctx.modules.localNamesOf(file, CorePkg, "inject").contains(call.name) &&
+      call.receiver.headOption.flatMap(memberPath).forall(_ == List(call.name))
+    then
+      call.argument.filter(_.argumentIndex == 1).headOption.collect {
+          case id: Identifier => types.named(file, id.name)
+          case fa: Call if fa.name == Operators.fieldAccess =>
+              memberPath(fa).map(p => types.named(file, p.mkString(".")))
+                  .filterNot(_.isUnknown)
+                  // `inject(tokens.HttpClient)` - rare; the field name is the best guess
+                  .getOrElse(types.named(file, fieldName(fa).getOrElse(fa.code)))
+      }
+    else None
 
   def run(ctx: JsContext): Unit =
-    val di = Di(ctx)
+    val di = ctx.types
     resolveServiceCalls(ctx, di)
     tagRouteSources(ctx, di)
     tagLocationSources(ctx, di)
@@ -263,7 +267,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     val bindings = templateBindings(ctx)
     if bindings.isEmpty then return
     val members        = ctx.memberWrites.groupMap(w => (w._1.id(), w._2))(_._3)
-    val di             = Di(ctx)
+    val di             = ctx.types
     lazy val templates = componentTemplates(ctx).groupMap(_._1.id())(_._2)
     def sourceTagOfNode(n: StoredNode): Option[String] =
         Seq(INPUT, INGRESS).find(t => ctx.tagger.has(n.id(), t))
@@ -317,7 +321,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
                     t.is("ActivatedRoute", RoutePkg) || t.is("ActivatedRouteSnapshot", RoutePkg)
                 ).isDefined ||
                 writes.exists {
-                    case c: Call => di.injected(c).exists(t =>
+                    case c: Call => injected(ctx, di, c).exists(t =>
                             t.is("ActivatedRoute", RoutePkg) ||
                                 t.is("ActivatedRouteSnapshot", RoutePkg)
                         )
@@ -428,117 +432,17 @@ object AngularRecognizer extends JsFrameworkRecognizer:
         .filter(c => transforms.contains(c.name) && templates.contains(c.method.filename))
         .foreach(c => ctx.tagger.resolveCall(c, transforms(c.name)))
 
-  // -----------------------------------------------------------------------------------------
-  // Dependency injection
-  // -----------------------------------------------------------------------------------------
-
-  /** The types of injected values: constructor parameters, `inject(X)` initialisers and annotated
-    * members, per class; and parameters and `inject(X)` locals in functions.
-    */
-  private final class Di(ctx: JsContext):
-    private val memberCache = mutable.HashMap.empty[String, Map[String, JsTypeRef]]
-
-    /** A type name as written in a file, resolved through that file's imports. */
-    def resolve(file: String, typeName: String): JsTypeRef =
-        ctx.modules.resolve(file, typeName) match
-          case Some(imp) => JsTypeRef(imp.imported, imp.packageName)
-          case None      => JsTypeRef(typeName, None)
-
-    /** The type of a declared value from its type full name, or from its annotation in the code. */
-    def declared(file: String, typeFullName: String, code: String): Option[JsTypeRef] =
-      val (module, name) = JsModules.splitEntity(typeFullName.takeWhile(_ != '<'))
-      // a project file's own type (`src/app/x.component.ts::program:CounterComponent`) is no
-      // package: its first path segment must not become one (`src`)
-      if name.nonEmpty && JsModules.packageOf(module).isDefined && !module.contains(
-          "<returnValue>"
-        ) &&
-        !module.contains("::program")
-      then Some(JsTypeRef(name, JsModules.packageOf(module)))
-      else
-        val simple = simpleTypeName(typeFullName)
-        val typeName =
-            if simple.isEmpty || simple == "ANY" || simple.contains("<returnValue>") ||
-              typeFullName.contains("<returnValue>")
-            then annotatedType(code)
-            else Some(simple)
-        typeName.filterNot(_ == "ANY").map(resolve(file, _))
-
-    /** `inject(X)` (or a renamed import of it) -> the type X names. */
-    def injected(call: Call): Option[JsTypeRef] =
-      val file = call.method.filename
-      if call.name == "inject" || ctx.modules.localNamesOf(file, CorePkg, "inject").contains(
-          call.name
-        )
-      then
-        call.argument.filter(_.argumentIndex == 1).headOption.collect {
-            case id: Identifier                               => resolve(file, id.name)
-            case fa: Call if fa.name == Operators.fieldAccess =>
-                // `inject(tokens.HttpClient)` - rare; the field name is the best guess
-                resolve(file, fieldName(fa).getOrElse(fa.code))
-        }
-      else None
-
-    def memberTypes(td: TypeDecl): Map[String, JsTypeRef] =
-        memberCache.getOrElseUpdate(
-          td.fullName, {
-              val file    = td.file.name.headOption.getOrElse("")
-              val methods = classMethods(td)
-              val ctor    = methods.filter(_.name == "<init>")
-              val fromParams = ctor.flatMap(params).flatMap(p =>
-                  declared(file, p.typeFullName, p.code).map(p.name -> _)
-              )
-              val fromInject = ctor.flatMap(m => Iterator(m).assignment.l).flatMap { a =>
-                  (a.argumentOption(1), a.argumentOption(2).map(JsShapes.unwrap)) match
-                    case (Some(fa: Call), Some(init: Call)) if fa.code.startsWith("this.") =>
-                        fieldName(fa).flatMap(f => injected(init).map(f -> _))
-                    case _ => None
-              }
-              val fromMembers = td.member.l.flatMap(m =>
-                  declared(file, m.typeFullName, m.code).map(m.name -> _)
-              )
-              (fromMembers ++ fromParams ++ fromInject).toMap
-          }
-        )
-
-    /** Through temporaries, casts and non-null assertions: `inject(Router)!`, `(x as Router)`. */
-    private def unwrapAll(expr: Expression): Expression =
-        JsShapes.unwrap(expr) match
-          case c: Call if c.name == Operators.cast || c.name == "<operator>.notNullAssert" =>
-              c.argument.l.lastOption.map(unwrapAll).getOrElse(expr)
-          case other => other
-
-    /** The type of `this.m`, of a parameter, or of a local initialised by `inject(X)`. */
-    def typeOf(expr: Expression): Option[JsTypeRef] =
-        unwrapAll(expr) match
-          case fa: Call if fa.name == Operators.fieldAccess =>
-              (fieldBase(fa), fieldName(fa)) match
-                case (Some(base: Identifier), Some(field)) if base.name == "this" =>
-                    enclosingTypeDecl(fa.method).flatMap(td => memberTypes(td).get(field))
-                case _ => None
-          case id: Identifier =>
-              val file = id.method.filename
-              id.method.parameter.nameExact(id.name).headOption
-                  .flatMap(p => declared(file, p.typeFullName, p.code))
-                  .orElse(JsValues.origin(id) match
-                    case init: Call => injected(init)
-                    case _          => None
-                  )
-          // `inject(ActivatedRoute).snapshot.queryParamMap`, read straight off the injection
-          case c: Call => injected(c)
-          case _       => None
-  end Di
-
   /** `this.products.fetchPartnerFeed(url)`, where `products` was injected as the project's own
     * `ProductService`: the frontend leaves the call unresolved (it cannot know the member's type),
     * so a value handed to a service never reached the request the service makes. The call is
     * resolved to the service's method of that name.
     */
-  private def resolveServiceCalls(ctx: JsContext, di: Di): Unit =
+  private def resolveServiceCalls(ctx: JsContext, di: JsTypeResolver): Unit =
     val classes = ctx.cpg.typeDecl.internal.l.groupBy(_.name)
     ctx.cpg.call.filterNot(_.name.startsWith("<operator>")).foreach { call =>
         // unresolved, or resolved only to the frontend's `<member>(state):setTerm` placeholder
         if call.callee(using NoResolve).isMethod.forall(_.isExternal) then
-          receiverOf(call).flatMap(di.typeOf).filter(_.pkg.isEmpty).foreach { t =>
+          receiverOf(call).flatMap(di.typeOf).filter(_.isProject).foreach { t =>
               classes.getOrElse(t.name, Nil) match
                 case td :: Nil =>
                     td.method.nameExact(call.name).headOption.foreach(ctx.tagger.resolveCall(
@@ -561,7 +465,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     */
   private val RouteMemberNames = Set("route", "activatedRoute", "activeRoute", "currentRoute")
 
-  private def tagRouteSources(ctx: JsContext, di: Di): Unit =
+  private def tagRouteSources(ctx: JsContext, di: JsTypeResolver): Unit =
     val routeFiles = ctx.modules.imports
         .filter(i =>
             i.packageName.contains(RoutePkg) &&
@@ -600,7 +504,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     )
   end tagRouteSources
 
-  private def tagLocationSources(ctx: JsContext, di: Di): Unit =
+  private def tagLocationSources(ctx: JsContext, di: JsTypeResolver): Unit =
     // `this.router.url`: the current URL.
     val routerUrl = ctx.fieldAccesses.filter(fa =>
         fieldName(fa).contains("url") &&
@@ -752,7 +656,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     ctx.tagger.tag((typedHandlers ++ inlineHandlers).flatMap(firstParam), INPUT)
 
   /** HttpClient responses, and the service methods that hand them on. */
-  private def tagHttp(ctx: JsContext, di: Di): Unit =
+  private def tagHttp(ctx: JsContext, di: JsTypeResolver): Unit =
     def isHttpClient(e: Expression): Boolean =
         di.typeOf(e).exists(_.is("HttpClient", CommonPkg))
     val httpCalls = ctx.cpg.call.filter(c =>
@@ -812,7 +716,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
         val owner = enclosingTypeDecl(m)
         JsIndexes.callsNamed(ctx.cpg.graph, m.name).foreach { c =>
           val calledOnOwner = receiverOf(c).exists { r =>
-              di.typeOf(r).exists(t => owner.exists(_.name == t.name) && t.pkg.isEmpty) ||
+              di.typeOf(r).exists(t => t.isProject && owner.exists(_.name == t.name)) ||
               (r.code == "this" && owner.exists(o => enclosingTypeDecl(c.method).contains(o)))
           }
           if calledOnOwner && !producers.contains(c) then
@@ -881,7 +785,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
   /** `router.navigateByUrl(url)` navigates within the app to whatever the caller chose. A command
     * array (`navigate(['/product', id])`) fixes the route and is no sink.
     */
-  private def tagNavigation(ctx: JsContext, di: Di): Unit =
+  private def tagNavigation(ctx: JsContext, di: JsTypeResolver): Unit =
     val byUrl = ctx.cpg.call.nameExact("navigateByUrl").filter(c =>
         receiverOf(c).flatMap(di.typeOf).exists(_.is("Router", RoutePkg)) &&
             c.argument.filter(_.argumentIndex == 1).headOption.exists(t =>
