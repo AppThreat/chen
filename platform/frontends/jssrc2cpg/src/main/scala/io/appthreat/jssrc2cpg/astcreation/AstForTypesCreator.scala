@@ -46,28 +46,15 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
         )
     seenAliasTypes.add(aliasTypeDeclNode)
 
-    val typeDeclNodeAst =
-        if !Defines.JsTypes.contains(name) && !seenAliasTypes.exists(_.name == name) then
-          val (typeName, typeFullName) = calcTypeNameAndFullName(alias, Option(name))
-          val typeDeclNode_ = typeDeclNode(
-            alias,
-            typeName,
-            typeFullName,
-            parserResult.filename,
-            alias.code,
-            astParentType,
-            astParentFullName,
-            alias = Option(aliasFullName)
-          )
-          registerType(typeName, typeFullName)
-          Ast(typeDeclNode_)
-        else
-          seenAliasTypes
-              .collectFirst {
-                  case typeDecl if typeDecl.name == name =>
-                      Ast(typeDecl.aliasTypeFullName(aliasFullName))
-              }
-              .getOrElse(Ast())
+    // a declaration of this file that is aliased records the alias, unless it is an alias of a
+    // named type itself, which it must keep. A target the file does not declare (an imported
+    // class) gets no declaration: it would be taken for a class of the project.
+    val typeDeclNodeAst = seenAliasTypes
+        .collectFirst {
+            case typeDecl if typeDecl.name == name && !namesAType(typeDecl) =>
+                Ast(typeDecl.aliasTypeFullName(aliasFullName))
+        }
+        .getOrElse(Ast())
 
     // adding all class methods / functions and uninitialized, non-static members
     val members = (alias.node match
@@ -96,6 +83,11 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
     typeDeclNodeAst.root.foreach(diffGraph.addEdge(methodAstParentStack.head, _, EdgeTypes.AST))
     Ast(aliasTypeDeclNode)
   end astForTypeAlias
+
+  private def namesAType(typeDecl: NewTypeDecl): Boolean =
+      typeDecl.code.startsWith("type ") && typeDecl.aliasTypeFullName.exists(target =>
+          target != Defines.Any && !Defines.JsTypes.contains(target)
+      )
 
   private def isConstructor(json: Value): Boolean = createBabelNodeInfo(json).node match
     case TSConstructSignatureDeclaration => true
