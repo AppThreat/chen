@@ -117,7 +117,7 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
 
   private val logger = LoggerFactory.getLogger(getClass)
 
-  private def rbastgen: String = RubyAstGenRunner.resolveProgram()
+  private[ruby2atom] def rbastgen: String = RubyAstGenRunner.resolveProgram()
 
   override def fileFilter(file: String, out: File): Boolean =
       file.stripSuffix(".json").replace(out.pathAsString, config.inputPath) match
@@ -178,21 +178,25 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
         List.empty
       )
 
-  /** Best-effort rbastgen version, folded into the cache fingerprint so a parser upgrade
-    * invalidates cached output. Falls back to "unknown" if the version cannot be determined.
+  /** What decides which files rbastgen can parse, folded into the cache fingerprint so that an
+    * upgrade invalidates cached output: the generator's own version, and the versions of Ruby,
+    * prism and the parser gem that `--parser-info` prints. The same rbastgen loses a file with Ruby
+    * 4.1 syntax on Ruby 4.0 and parses it on 4.1. An option that fails counts as "unknown".
     */
   private lazy val astGenVersion: String =
-      ExternalCommand
-          .runTool(
-            rbastgen,
-            Seq("--version"),
-            config.inputPath,
-            excluded = Seq(Paths.get(config.inputPath))
-          )
-          .toOption
-          .flatMap(_.headOption)
-          .map(_.trim)
-          .getOrElse("unknown")
+      Seq("--version", "--parser-info").map { option =>
+          ExternalCommand
+              .runTool(
+                rbastgen,
+                Seq(option),
+                config.inputPath,
+                excluded = Seq(Paths.get(config.inputPath))
+              )
+              .toOption
+              .filter(_.nonEmpty)
+              .map(_.map(_.trim).mkString("\n"))
+              .getOrElse("unknown")
+      }.mkString("\n")
 
   /** Identity of everything (besides the sources) that affects rbastgen's output, over the input
     * tree as rbastgen sees it.
@@ -234,8 +238,8 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
           ""
 
     // Cache the (expensive) rbastgen output keyed by a cheap project fingerprint. With the cache
-    // off nothing is restored or stored, so neither the fingerprint walk nor the `rbastgen
-    // --version` call it needs is worth running. A run that collects the parse report does not
+    // off nothing is restored or stored, so neither the fingerprint walk nor the rbastgen
+    // calls it needs are worth running. A run that collects the parse report does not
     // restore, but it still stores, so its key is computed: the entry it writes serves the next
     // run that does not report.
     val cache =

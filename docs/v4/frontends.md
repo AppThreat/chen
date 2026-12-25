@@ -451,6 +451,9 @@ The bundled parser is still nikic/php-parser 5.8.0.
 - **Calls to project methods** are named by `RubyCallLinker`, where they were
   `<unknownFullName>`, and keyword arguments, `**h` and `(...)` forwarding bind to parameters.
 - Ruby sinks were added, and `db/migrate` is analysed by default.
+- **Ruby 4.1.** `&nil` adds no parameter, and a `yield` in such a method is a `throw`, since it
+  raises at run time. `autoload :Name, "path"` and `autoload_relative :Name, "path"` are imports of
+  the path.
 
 The parser is still `rbastgen` from atom-parsetools, found through `rbastgen.path` or
 `RBASTGEN_PATH`.

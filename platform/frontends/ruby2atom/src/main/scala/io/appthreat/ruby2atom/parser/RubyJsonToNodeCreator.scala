@@ -7,7 +7,10 @@ import io.appthreat.ruby2atom.passes.Defines.{NilClass, RubyOperators, getBuiltI
 import io.appthreat.ruby2atom.passes.GlobalTypes.builtinPrefix
 import io.appthreat.ruby2atom.utils.FreshNameGenerator
 import io.appthreat.x2cpg.frontendspecific.ruby2atom.ImportsPass
-import io.appthreat.x2cpg.frontendspecific.ruby2atom.ImportsPass.ImportCallNames
+import io.appthreat.x2cpg.frontendspecific.ruby2atom.ImportsPass.{
+    AutoloadCallNames,
+    ImportCallNames
+}
 import org.slf4j.LoggerFactory
 import ujson.*
 
@@ -1057,14 +1060,9 @@ class RubyJsonToNodeCreator(
   private def visitItArg(obj: Obj): RubyExpression =
       MandatoryParameter(obj.getAsString(ParserKeys.Value).getOrElse("it"))(obj.toTextSpan)
 
-  /** `blocknilarg` is the 4.1 `def foo(&nil)` marker. No available grammar parses it yet, so this
-    * is forward compatibility. `&nil` binds no parameter; approximating it with the usual anonymous
-    * proc parameter keeps the args list shape stable.
-    */
+  /** `blocknilarg` is the Ruby 4.1 `def foo(&nil)` marker: the method takes no block. */
   private def visitBlockNilArg(obj: Obj): RubyExpression =
-      ProcParameter(obj.getAsString(ParserKeys.Value).filterNot(_ == "&").getOrElse(
-        procParamGen.fresh.value
-      ))(obj.toTextSpan)
+      NoBlockParameter()(obj.toTextSpan)
 
   /** `kwargs` is the keyword-arguments wrapper node, only emitted with `emit_kwargs` on (the
     * generator leaves it off). Lowering to an association list lets `visitSend` treat it like any
@@ -1283,15 +1281,18 @@ class RubyJsonToNodeCreator(
     RescueExpression(stmt, rescueClauses, elseClause, Option.empty)(obj.toTextSpan)
 
   private def visitRequireLike(obj: Obj): RubyExpression =
-    val callName = obj(ParserKeys.Name).str
-    val target   = SimpleIdentifier()(obj.toTextSpan.spanStart(callName))
-    val argument = obj
-        .visitArray(ParserKeys.Arguments)
-        .headOption
+    val callName  = obj(ParserKeys.Name).str
+    val target    = SimpleIdentifier()(obj.toTextSpan.spanStart(callName))
+    val arguments = obj.visitArray(ParserKeys.Arguments)
+    // `autoload :Name, "path"` has the path second
+    val (constantName, path) =
+        if AutoloadCallNames.contains(callName) then (arguments.headOption, arguments.drop(1))
+        else (None, arguments)
+    val argument = path.headOption
         .getOrElse(StaticLiteral(getBuiltInType(Defines.NilClass))(obj.toTextSpan.spanStart("nil")))
-    val isRelative = callName == "require_relative" || callName == "require_all"
+    val isRelative = Set("require_relative", "require_all", "autoload_relative").contains(callName)
     val isWildcard = callName == "require_all"
-    RequireCall(target, argument, isRelative, isWildcard)(obj.toTextSpan)
+    RequireCall(target, argument, isRelative, isWildcard, constantName)(obj.toTextSpan)
 
   private def visitScopedConstant(obj: Obj): RubyExpression =
     val identifier = obj(ParserKeys.Name).str
@@ -1321,6 +1322,11 @@ class RubyJsonToNodeCreator(
       case "private" | "public" | "protected"              => visitAccessModifier(obj)
       case "private_class_method" | "public_class_method"  => visitMethodAccessModifier(obj)
       case requireLike if ImportCallNames.contains(requireLike) && !hasReceiver =>
+          visitRequireLike(obj)
+      // with one argument it is another method, such as `ActiveSupport::Autoload#autoload`
+      case autoload
+          if AutoloadCallNames.contains(autoload) && !hasReceiver &&
+              obj.visitArray(ParserKeys.Arguments).size == 2 =>
           visitRequireLike(obj)
       case _ if BinaryOperators.isBinaryOperatorName(callName) =>
           val lhs = visit(obj(ParserKeys.Receiver))

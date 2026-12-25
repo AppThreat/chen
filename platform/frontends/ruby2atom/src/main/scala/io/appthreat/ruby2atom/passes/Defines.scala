@@ -55,6 +55,7 @@ object GlobalTypes:
     */
   val bundledClasses: Set[String] = Set(
     "ARGF",
+    "AbstractMethodError",
     "ArgumentError",
     "Array",
     "BasicObject",
@@ -215,6 +216,7 @@ object GlobalTypes:
     "at_exit",
     "autoload",
     "autoload?",
+    "autoload_relative",
     "binding",
     "block_given?",
     "callcc",

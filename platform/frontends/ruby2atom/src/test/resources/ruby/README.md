@@ -13,6 +13,8 @@ Provenance of the committed JSON:
 - Exception: `nested/truncated.rb.json` was generated with `--max-depth 3` to produce the
   documented depth-truncated node shape (`{type, meta_data, nested, truncated}`); all other
   fixtures use the default depth.
+- Exception: `ruby41.rb.json` needs Ruby 4.1 and was generated with 4.1.0 from commit `f603880`
+  (version 2.1.1).
 
 To regenerate every JSON here (run from a ruby_ast_gen checkout at the commit above):
 

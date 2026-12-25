@@ -98,6 +98,32 @@ class AstGenCacheTests extends AnyWordSpec with Matchers with BeforeAndAfterEach
       def fingerprint(dir: File, exclude: String = ""): String =
           new RubyAstGenRunner(Config().withInputPath(dir.pathAsString)).astGenFingerprint(exclude)
 
+      "change with the generator and with the Ruby and prism it runs on" in {
+          assume(!scala.util.Properties.isWin)
+          val dir  = project()
+          val fake = File.newTemporaryDirectory("rbastgen-fake") / "rbastgen"
+
+          def fingerprintWith(generator: String, ruby: String, prism: String): String =
+            fake.writeText(
+              s"""#!/bin/sh
+                 |case "$$1" in
+                 |  --version) echo '$generator' ;;
+                 |  --parser-info) echo 'Ruby version: $ruby'; echo 'Prism gem: $prism' ;;
+                 |esac
+                 |""".stripMargin
+            )
+            fake.toJava.setExecutable(true)
+            val runner = new RubyAstGenRunner(Config().withInputPath(dir.pathAsString)):
+              override private[ruby2atom] def rbastgen: String = fake.pathAsString
+            runner.astGenFingerprint("")
+
+          val before = fingerprintWith("2.1.0", "4.0.9", "1.8.2")
+          fingerprintWith("2.1.0", "4.0.9", "1.8.2") shouldBe before
+          fingerprintWith("2.1.1", "4.0.9", "1.8.2") should not be before
+          fingerprintWith("2.1.0", "4.1.0", "1.8.2") should not be before
+          fingerprintWith("2.1.0", "4.0.9", "2.3.0") should not be before
+      }
+
       "read project files by content" in {
           val dir    = project()
           val time   = Files.getLastModifiedTime((dir / "a.rb").path).toMillis

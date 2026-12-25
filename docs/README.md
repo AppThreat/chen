@@ -67,7 +67,7 @@ With it you can:
 | JavaScript and TypeScript | jssrc2cpg                                                                                   | JavaScript, TypeScript and Flow, Vue, Svelte and Astro components                                          | `astgen` from [atom-parsetools](https://github.com/AppThreat/atom-parsetools) 1.x or 2.x |
 | Python                    | pysrc2cpg                                                                                   | Python 3 up to 3.15                                                                                        |                                                                                          |
 | PHP                       | php2atom                                                                                    | PHP 7.0 to 8.5, limited 5.x                                                                                | PHP and nikic/php-parser                                                                 |
-| Ruby                      | ruby2atom                                                                                   | Ruby 1.8 to 4.0 syntax                                                                                     | `rbastgen` from atom-parsetools                                                          |
+| Ruby                      | ruby2atom                                                                                   | Ruby 1.8 to 4.1 syntax                                                                                     | `rbastgen` from atom-parsetools                                                          |
 
 [Frontends in chen 4.0](v4/frontends.md) describes each frontend's options, environment
 variables and the tools it looks for. The atom-parsetools commands run as standalone
@@ -86,8 +86,8 @@ resolvers += "GitHub Package Registry" at "https://maven.pkg.github.com/appthrea
 credentials += Credentials(
   "GitHub Package Registry", "maven.pkg.github.com", "appthreat", sys.env.getOrElse("GITHUB_TOKEN", ""))
 libraryDependencies ++= Seq(
-  "io.appthreat" %% "javasrc2cpg"       % "4.0.17",
-  "io.appthreat" %% "dataflowengineoss" % "4.0.17"
+  "io.appthreat" %% "javasrc2cpg"       % "4.0.18",
+  "io.appthreat" %% "dataflowengineoss" % "4.0.18"
 )
 ```
 

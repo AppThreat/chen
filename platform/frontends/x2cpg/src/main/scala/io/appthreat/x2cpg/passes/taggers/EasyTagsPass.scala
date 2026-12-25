@@ -364,7 +364,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         )
       ) ++ onReceivers(
         Seq("Dir"),
-        Seq("glob", "entries", "children", "each_child", "mkdir", "rmdir")
+        Seq("glob", "entries", "children", "each_child", "scan", "mkdir", "rmdir")
       )
           ++ onReceivers(
             Seq("YAML", "Psych"),
@@ -415,7 +415,8 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             "OpenSSL\\.Cipher(?:\\.[A-Za-z0-9_]+)*\\.(?:update|final|random_key|random_iv)|" +
             "OpenSSL\\.Digest(?:\\.[A-Za-z0-9_]+)*\\.(?:digest|hexdigest|base64digest|update)|" +
             "OpenSSL\\.HMAC\\.(?:digest|hexdigest|base64digest|update)|" +
-            "OpenSSL\\.PKey(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|sign|verify|sign_raw|verify_raw|derive|dh_compute_key|public_encrypt|private_decrypt|private_encrypt|public_decrypt)|" +
+            "OpenSSL\\.PKey(?:\\.[A-Za-z0-9_]+)*\\.(?:generate|sign|verify|sign_raw|verify_raw|derive|encapsulate|decapsulate|dh_compute_key|public_encrypt|private_decrypt|private_encrypt|public_decrypt)|" +
+            "OpenSSL\\.HPKE(?:\\.[A-Za-z0-9_]+)*\\.(?:encap|decap|seal|open|export)|" +
             "OpenSSL\\.KDF\\.(?:pbkdf2_hmac|scrypt|hkdf)|" +
             "OpenSSL\\.PKCS5\\.(?:pbkdf2_hmac|pbkdf2_hmac_sha1)|" +
             "OpenSSL\\.Random\\.random_bytes|" +
@@ -443,6 +444,7 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
           "hexdigest",
           "base64digest",
           "random_key",
+          "encapsulate",
           "random_iv"
         )
 

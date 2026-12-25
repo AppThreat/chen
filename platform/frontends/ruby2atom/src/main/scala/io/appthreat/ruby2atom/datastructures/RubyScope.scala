@@ -229,13 +229,10 @@ class RubyScope(summary: RubyProgramSummary, projectRoot: Option[String])
     * param
     */
   def useProcParam: Option[String] = updateSurrounding {
-      case ScopeElement(MethodScope(fullName, param, _), variables) =>
-          (ScopeElement(MethodScope(fullName, param, true), variables), param.fold(x => x, x => x))
-      case ScopeElement(ConstructorScope(fullName, param, _), variables) =>
-          (
-            ScopeElement(ConstructorScope(fullName, param, true), variables),
-            param.fold(x => x, x => x)
-          )
+      case ScopeElement(x: MethodScope, variables) =>
+          (ScopeElement(x.copy(hasYield = true), variables), x.procParam.fold(x => x, x => x))
+      case ScopeElement(x: ConstructorScope, variables) =>
+          (ScopeElement(x.copy(hasYield = true), variables), x.procParam.fold(x => x, x => x))
   }
 
   /** Get the name of the implicit or explicit proc param */
@@ -249,23 +246,28 @@ class RubyScope(summary: RubyProgramSummary, projectRoot: Option[String])
 
   /** Set the name of explicit proc param */
   def setProcParam(param: String, paramNode: NewMethodParameterIn): Unit = updateSurrounding {
-      case ScopeElement(MethodScope(fullName, _, _), variables) =>
+      case ScopeElement(x: MethodScope, variables) =>
           (
             ScopeElement(
-              MethodScope(fullName, Right(param), true),
+              x.copy(procParam = Right(param), hasYield = true),
               variables ++ Map(paramNode.name -> paramNode)
             ),
             ()
           )
-      case ScopeElement(ConstructorScope(fullName, _, _), variables) =>
+      case ScopeElement(x: ConstructorScope, variables) =>
           (
             ScopeElement(
-              ConstructorScope(fullName, Right(param), true),
+              x.copy(procParam = Right(param), hasYield = true),
               variables ++ Map(paramNode.name -> paramNode)
             ),
             ()
           )
   }
+
+  /** False where the surrounding method is declared with `&nil`, so that a yield has no block. */
+  def acceptsBlock: Boolean = stack
+      .collectFirst { case ScopeElement(x: MethodLikeScope, _) => x.acceptsBlock }
+      .getOrElse(true)
 
   /** If a proc param is used, provides the node to add to the AST.
     */
