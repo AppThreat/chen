@@ -19,9 +19,16 @@ class JavaScriptTypeRecoveryPass(cpg: Cpg, config: XTypeRecoveryConfig = XTypeRe
   private lazy val declarationPackageAliases: Map[String, String] =
       JavaScriptTypeRecovery.computeDeclarationPackageAliases(cpg)
   private val originalDeclarationTypes = new ConcurrentHashMap[Long, String]()
+  private val typeNames                = new ProjectTypeNames(cpg)
 
   override protected def generateRecoveryPass(state: XTypeRecoveryState): XTypeRecovery[File] =
-      new JavaScriptTypeRecovery(cpg, state, declarationPackageAliases, originalDeclarationTypes)
+      new JavaScriptTypeRecovery(
+        cpg,
+        state,
+        declarationPackageAliases,
+        originalDeclarationTypes,
+        typeNames
+      )
 
 private object JavaScriptTypeRecovery:
 
@@ -49,6 +56,9 @@ private object JavaScriptTypeRecovery:
     */
   def computeDeclarationPackageAliases(cpg: Cpg): Map[String, String] =
     val allImportedPackages = cpg.imports.importedEntity.flatMap(externalPackageOf).toSet
+    // a subpath the project imports (`@angular/material/dialog`) declares no types on behalf of
+    // another package
+    val importedModules = cpg.imports.importedEntity.map(ImportSpecifiers.modulePathOf).toSet
     if allImportedPackages.isEmpty then Map.empty
     else
       val candidates = mutable.HashMap.empty[String, mutable.Set[String]]
@@ -90,6 +100,7 @@ private object JavaScriptTypeRecovery:
                       val declPkg = tpe.substring(0, colon)
                       if declPkg.nonEmpty && declPkg != runtimePkg &&
                         !allImportedPackages.contains(declPkg) &&
+                        !importedModules.contains(declPkg) &&
                         !declPkg.startsWith("__") &&
                         !declPkg.startsWith(".") &&
                         !declPkg.startsWith("/") &&
@@ -113,10 +124,16 @@ private class JavaScriptTypeRecovery(
   cpg: Cpg,
   state: XTypeRecoveryState,
   declarationPackageAliases: Map[String, String],
-  originalDeclarationTypes: ConcurrentHashMap[Long, String]
+  originalDeclarationTypes: ConcurrentHashMap[Long, String],
+  typeNames: ProjectTypeNames
 ) extends XTypeRecovery[File](cpg, state):
 
   override def compilationUnit: Iterator[File] = cpg.file.iterator
+
+  /** The classes and interfaces of the graph: the types that have a constructor. */
+  private lazy val typesWithConstructor: Set[String] =
+    val suffix = s":${ConstructorMethodName}"
+    cpg.method.fullName(s".*$suffix").fullName.map(_.stripSuffix(suffix)).toSet
 
   /** TYPE_DECL full names grouped by their (short) name, computed once per recovery iteration and
     * shared by all per-file tasks. This replaces a `cpg.typeDecl.nameExact(...)` whole-graph scan
@@ -143,8 +160,10 @@ private class JavaScriptTypeRecovery(
       builder,
       state.copy(config = newConfig),
       typeDeclFullNamesByName,
+      typesWithConstructor,
       declarationPackageAliases,
-      originalDeclarationTypes
+      originalDeclarationTypes,
+      typeNames
     )
 end JavaScriptTypeRecovery
 
@@ -154,8 +173,10 @@ private class RecoverForJavaScriptFile(
   builder: DiffGraphBuilder,
   state: XTypeRecoveryState,
   typeDeclFullNamesByName: Map[String, Set[String]],
+  typesWithConstructor: Set[String],
   declarationPackageAliases: Map[String, String],
-  originalDeclarationTypes: ConcurrentHashMap[Long, String]
+  originalDeclarationTypes: ConcurrentHashMap[Long, String],
+  typeNames: ProjectTypeNames
 ) extends RecoverForXCompilationUnit[File](cpg, cu, builder, state):
 
   private lazy val exportedIdentifiers = cu.method
@@ -201,7 +222,34 @@ private class RecoverForJavaScriptFile(
             i.refsTo.headOption.collect { case p: MethodParameterIn => p }.flatMap(enclosingMethod)
         case _ => None
 
+  /** The class or interface `this` is the instance of in a node, where there is one: the one that
+    * declares the method the node is in, or the method its closure is written in. The symbol table
+    * is keyed by name for the whole file, so the `this` of a class's or an interface's constructor
+    * was also the `this` of the module, and a plain call `next()` became a call of that type.
+    */
+  private def thisScope(node: AstNode): Option[String] =
+      enclosingMethod(node).filterNot(_ => isReceiverOfPlainCall(node)).flatMap(method =>
+          Iterator.iterate(method)(name => name.substring(0, math.max(name.lastIndexOf(':'), 0)))
+              .takeWhile(_.nonEmpty)
+              .find(typesWithConstructor.contains)
+      )
+
+  /** `f()` has a `this` of its own among its arguments, which is not the instance: the call is on
+    * nothing, also where it is written in a method of a class.
+    */
+  private def isReceiverOfPlainCall(node: AstNode): Boolean = node match
+    case i: Identifier if i.argumentIndex == 0 =>
+        i.inCall.headOption.exists(call =>
+            call.name != "super" && !call._receiverOut.exists(_.isInstanceOf[Call])
+        )
+    case _ => false
+
+  private def thisKey(node: AstNode): Option[LocalKey] =
+      Some(LocalVar(thisScope(node).fold("this")(t => s"this@$t")))
+
   override protected def localKeyOf(node: AstNode): Option[LocalKey] = node match
+    case i: Identifier if i.name == "this"        => thisKey(i)
+    case p: MethodParameterIn if p.name == "this" => thisKey(p)
     case i: Identifier =>
         parameterScope(i).fold(super.localKeyOf(node))(m => Some(LocalVar(s"${i.name}@$m")))
     case p: MethodParameterIn =>
@@ -281,6 +329,48 @@ private class RecoverForJavaScriptFile(
           declarationPackageAliases.get(tpe.substring(0, colon)).map { runtimePkg =>
               (s"$runtimePkg${tpe.substring(colon)}", tpe)
           }
+
+  /** A name bound to something a project module passes on from a package (`export { LRUCache as Lru
+    * } from 'lru-cache'`, `export type Cache = LRUCache<K, V>`) is that package's name, not the
+    * project module's.
+    */
+  override protected def visitImport(i: Import): Unit =
+    val passedOn =
+        for
+          alias <- i.importedAs
+          named <- typeNames.packageTypeOf(cu.name, alias) if !i.importedEntity.contains(named)
+        yield alias -> named
+    passedOn match
+      case Some((alias, named)) =>
+          symbolTable.append(LocalVar(alias), named)
+          symbolTable.append(CallAlias(alias, Option("this")), named)
+      case None => super.visitImport(i)
+
+  /** What the methods return, one name per type: an instance is named by its class, not by the
+    * constructor, and a bare name beside its qualified form (`Store` and `lib.ts::program:Store`)
+    * says nothing more.
+    */
+  override protected def methodReturnValues(methodFullNames: Seq[String]): Set[String] =
+    val values = super.methodReturnValues(methodFullNames)
+        .map(_.stripSuffix(s"$pathSep$ConstructorMethodName"))
+    val qualified = values.filter(_.contains(pathSep)).map(_.split(pathSep).last)
+    values.filterNot(qualified.contains)
+
+  /** A member declared with a type of a package keeps it: what is assigned to it (a mock, `new
+    * UntypedFormControl()` typed as its constructor) says less than the declaration.
+    */
+  override protected def persistMemberWithTypeDecl(
+    typeFullName: String,
+    memberName: String,
+    types: Set[String]
+  ): Unit =
+    val typedByPackage = typeDeclIterator(typeFullName).member.nameExact(memberName).headOption
+        .map(_.typeFullName)
+        .exists(t =>
+            t.contains(':') && !XTypeRecovery.isDummyType(t) &&
+                JavaScriptTypeRecovery.externalPackageOf(t).isDefined
+        )
+    if !typedByPackage then super.persistMemberWithTypeDecl(typeFullName, memberName, types)
 
   /** The default export of a directly required package is what calling the binding invokes, so
     * `express()` resolves to `express:default` rather than to the package itself.
@@ -401,10 +491,15 @@ private class RecoverForJavaScriptFile(
       val newChildren = newOp.astChildren.l
       val possibleImportIdentifier = newChildren.isIdentifier.headOption match
         case Some(i) if GlobalBuiltins.builtins.contains(i.name) => Set(s"__ecma.${i.name}")
-        case Some(i) =>
-            val typs = symbolTable.get(CallAlias(i.name, Option("this")))
+        case Some(i)                                             =>
+            // the instance of an imported class has the class's name, whatever the checker
+            // called the type of the constructor value (`UntypedFormControlCtor`)
+            val imported = typeNames.packageTypeOf(cu.name, i.name).toSet
+            val typs =
+                if imported.nonEmpty then imported
+                else symbolTable.get(CallAlias(i.name, Option("this")))
             if typs.nonEmpty then newOp.foreach(symbolTable.put(_, typs))
-            symbolTable.get(i)
+            if imported.nonEmpty then imported else symbolTable.get(i)
         case None => Set.empty[String]
       lazy val possibleConstructorPointer =
           newChildren.astChildren.isFieldIdentifier.map(f =>

@@ -16,6 +16,7 @@ import io.appthreat.jssrc2cpg.passes.{
     JavaScriptTypeRecoveryPass,
     JsMetaDataPass,
     PrivateKeyFilePass,
+    TypeNamesByImportPass,
     TypeNodePass
 }
 import io.appthreat.jssrc2cpg.passes.*
@@ -84,6 +85,7 @@ object JsSrc2Cpg:
       new JavaScriptInheritanceNamePass(cpg),
       new ConstClosurePass(cpg),
       new ImportResolverPass(cpg),
+      new TypeNamesByImportPass(cpg),
       new JavaScriptTypeRecoveryPass(cpg, typeRecoveryConfig),
       new JavaScriptTypeHintCallLinker(cpg)
     )

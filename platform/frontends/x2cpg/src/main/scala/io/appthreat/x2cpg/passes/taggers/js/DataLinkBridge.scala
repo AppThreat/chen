@@ -4,6 +4,8 @@ import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 
+import scala.collection.mutable
+
 import JsShapes.*
 
 /** Data a framework hands from a producer to a consumer member by member.
@@ -102,22 +104,35 @@ object DataLinkBridge:
     * member holds nothing there.
     */
   def valueAt(value: Expression, path: List[String], depth: Int = 8): List[Expression] =
-      if depth <= 0 || path.isEmpty then List(value)
-      else
-        JsValues.origin(value) match
-          case c: Call if DataWrappers.contains(callName(c)) && !c.name.startsWith("<") =>
-              c.argument.filter(_.argumentIndex == DataWrappers(callName(c))).l
-                  .flatMap(valueAt(_, path, depth - 1))
-          case c: Call if c.name == "<operator>.await" =>
-              c.argument.l.flatMap(valueAt(_, path, depth - 1))
-          case c: Call if c.name == Operators.conditional =>
-              c.argument.filter(_.argumentIndex >= 2).l.flatMap(valueAt(_, path, depth - 1))
-          case b: Block if isObjectLiteral(b) =>
-              objectProperties(b) match
-                case Some(props) =>
-                    props.get(path.head).toList.flatMap(valueAt(_, path.tail, depth - 1))
-                case None => List(b)
-          case other => List(other)
+    // The path left is always a tail of `path`, so its length names it. A value that may be itself
+    // (`x = a ? x : b ? x : y`) is looked into again only with more depth left than before.
+    val explored                  = mutable.HashMap.empty[(Long, Int), Int]
+    val found                     = mutable.LinkedHashMap.empty[Long, Expression]
+    def hold(e: Expression): Unit = found.getOrElseUpdate(e.id(), e): Unit
+    def walk(value: Expression, path: List[String], depth: Int): Unit =
+        if depth <= 0 || path.isEmpty then hold(value)
+        else
+          val from = JsValues.origin(value)
+          val key  = (from.id(), path.size)
+          if explored.get(key).forall(_ < depth) then
+            explored.update(key, depth)
+            from match
+              case c: Call if DataWrappers.contains(callName(c)) && !c.name.startsWith("<") =>
+                  c.argument.filter(_.argumentIndex == DataWrappers(callName(c))).l
+                      .foreach(walk(_, path, depth - 1))
+              case c: Call if c.name == "<operator>.await" =>
+                  c.argument.l.foreach(walk(_, path, depth - 1))
+              case c: Call if c.name == Operators.conditional =>
+                  c.argument.filter(_.argumentIndex >= 2).l.foreach(walk(_, path, depth - 1))
+              case b: Block if isObjectLiteral(b) =>
+                  objectProperties(b) match
+                    case Some(props) =>
+                        props.get(path.head).foreach(walk(_, path.tail, depth - 1))
+                    case None => hold(b)
+              case other => hold(other)
+    walk(value, path, depth)
+    found.values.toList
+  end valueAt
 
   /** The first source behind what `values` hold under `path`, with the value it was found behind.
     */

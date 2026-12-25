@@ -14,6 +14,9 @@ final class JsContext(val cpg: Cpg, val modules: JsModules, val tagger: JsTagger
 
   lazy val project: JsProject = JsProject(cpg)
 
+  /** The declared types of values, shared by the recognizers and the package attribution. */
+  lazy val types: JsTypeResolver = JsTypeResolver(this)
+
   /** Methods holding a node tagged as a source - by this run so far, or by an earlier pass. Not
     * cached: the bridges consult it again after tagging more.
     */
@@ -164,9 +167,7 @@ object JsRecognizers:
       if VueRecognizer.applies(ctx) then VueRecognizer.bridgeOptionsApi(ctx)
     }
     // The npm package behind each sink, from the project's manifests - no SBOM needed.
-    val typeOf =
-        if AngularRecognizer.applies(ctx) then AngularRecognizer.injectedTypes(ctx)
-        else (_: io.shiftleft.codepropertygraph.generated.nodes.Expression) => None
+    val typeOf = ctx.types.typeOf
     // Calls into a package that no recognizer made a sink, so the purls below reach them too.
     val inherited = DependencyBoundary.run(ctx, typeOf)
     PackageAttribution.run(ctx, typeOf, inherited)

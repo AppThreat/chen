@@ -228,7 +228,8 @@ object DependencyBoundary:
         else
           val member = name.substring(split + 1)
           val owner  = name.substring(0, split).stripSuffix(":<init>")
-          if member.isEmpty || member.startsWith("<") then None
+          // a member is inherited by what it is called on: a bare `next()` calls a local value
+          if member.isEmpty || member.startsWith("<") || JsShapes.receiverOf(call).isEmpty then None
           else projectClass(owner, call.method.filename).flatMap(inheritedFrom(_, member))
       else if call.name.startsWith("<") then None
       else

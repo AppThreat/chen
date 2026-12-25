@@ -193,6 +193,14 @@ final class JsModules(cpg: Cpg):
     */
   private lazy val aliases = JsPathAliases(cpg)
 
+  /** A specifier as `file` writes it, with a path alias turned into the relative specifier it
+    * stands for.
+    */
+  def specifierFor(file: String, written: String): String =
+      if written.startsWith(".") then written
+      else
+        aliases.resolve(file, written).map(aliases.relativeSpecifier(file, _)).getOrElse(written)
+
   val imports: Seq[JsImport] =
       cpg.imports.l.flatMap { imp =>
         val entity = imp.importedEntity.getOrElse("")
@@ -205,12 +213,7 @@ final class JsModules(cpg: Cpg):
           // `const { exec } = require('child_process')` binds one export, like a named import
           val name =
               if specifier.isEmpty then JsModules.requiredName(imp.code, local) else specifier
-          val module =
-              if written.startsWith(".") then written
-              else
-                aliases.resolve(file, written)
-                    .map(aliases.relativeSpecifier(file, _))
-                    .getOrElse(written)
+          val module = specifierFor(file, written)
           val kind =
               // `import 'reflect-metadata'` binds nothing; `const axios = require('axios')` binds
               // the whole module, under the package's own name
@@ -220,7 +223,6 @@ final class JsModules(cpg: Cpg):
                 else ImportKind.Require
               else JsModules.kindOf(imp.code, local)
           Some(JsImport(file, if local.nonEmpty then local else name, module, name, kind))
-        end if
       }.distinct
 
   private val byFile: Map[String, Seq[JsImport]] = imports.groupBy(_.file)
@@ -622,14 +624,19 @@ object JsShapes:
 
   /** Looks through the temporaries the frontend introduces for chained receivers: `a.b().c` lowers
     * to `(_tmp_0 = a.b()).c`, so the receiver of `.c` is the assignment, or the bare `_tmp_0` read
-    * in a later statement.
+    * in a later statement. A variable of the project can have the name of a temporary and be
+    * assigned from itself, so a definition is looked through once.
     */
-  def unwrap(expr: Expression): Expression =
+  def unwrap(expr: Expression): Expression = unwrap(expr, Nil)
+
+  /** `followed` holds the ids of the definitions already looked through. */
+  private def unwrap(expr: Expression, followed: List[Long]): Expression =
       expr match
         case c: Call if c.name == Operators.assignment && c.argumentOption(1).exists(isTemp) =>
-            c.argumentOption(2).map(unwrap).getOrElse(expr)
+            c.argumentOption(2).map(unwrap(_, followed)).getOrElse(expr)
         case id: Identifier if isTemp(id) =>
-            tempDefinition(id).map(unwrap).getOrElse(expr)
+            tempDefinition(id).filterNot(d => followed.contains(d.id()))
+                .map(d => unwrap(d, d.id() :: followed)).getOrElse(expr)
         case _ => expr
 
   private def isTemp(e: Expression): Boolean =
@@ -663,13 +670,24 @@ object JsShapes:
   /** The dotted path of a pure member chain (`window.location.hash` -> Seq(window, location,
     * hash)), looking through temporaries. None when any link is a call or a computed index.
     */
-  def memberPath(expr: Expression): Option[List[String]] =
-      unwrap(expr) match
+  def memberPath(expr: Expression): Option[List[String]] = memberPath(expr, Nil)
+
+  /** Looks through temporaries as [[unwrap]] does, remembering the definitions across the links of
+    * the chain: `_tmp_0 = _tmp_0.next` leads back to itself through a field.
+    */
+  private def memberPath(expr: Expression, followed: List[Long]): Option[List[String]] =
+      expr match
+        case c: Call if c.name == Operators.assignment && c.argumentOption(1).exists(isTemp) =>
+            c.argumentOption(2).flatMap(memberPath(_, followed))
+        case id: Identifier if isTemp(id) =>
+            tempDefinition(id).filterNot(d => followed.contains(d.id())) match
+              case Some(d) => memberPath(d, d.id() :: followed)
+              case None    => Some(List(id.name))
         case id: Identifier => Some(List(id.name))
         case c: Call if c.name == Operators.fieldAccess =>
             for
               base  <- fieldBase(c)
-              path  <- memberPath(base)
+              path  <- memberPath(base, followed)
               field <- fieldName(c)
             yield path :+ field
         case _ => None
@@ -1460,7 +1478,20 @@ object JsValues:
     * carries the awaited value from the producer call itself.
     */
   def consumersOf(producer: Expression, depth: Int = 6): List[MethodParameterIn] =
-    if depth <= 0 then return Nil
+      consumersOf(producer, depth, mutable.HashMap.empty)
+
+  /** `explored` holds the greatest depth each producer was expanded with. Chains can lead back into
+    * each other (`a = merge(b, c)` with `b = merge(a)`), and expanding a producer again with no
+    * more depth than before only finds what is already collected.
+    */
+  private def consumersOf(
+    producer: Expression,
+    depth: Int,
+    explored: mutable.HashMap[Long, Int]
+  ): List[MethodParameterIn] =
+    if depth <= 0 || explored.get(producer.id()).exists(_ >= depth) then return Nil
+    explored.update(producer.id(), depth)
+    JsStats.visited("consumers")
     val method                               = producer.method
     val producerId                           = producer.id()
     def fromProducer(e: Expression): Boolean = origin(e).id() == producerId
@@ -1480,7 +1511,7 @@ object JsValues:
                   val derivedNext =
                       callbacks.isEmpty || callbacks.exists(callbackReturnsDerived)
                   callbacks.flatMap(JsShapes.firstParam) ++
-                      (if derivedNext then consumersOf(c, depth - 1) else Nil)
+                      (if derivedNext then consumersOf(c, depth - 1, explored) else Nil)
               case "subscribe" =>
                   c.argument.filter(_.argumentIndex == 1).l
                       .flatMap(a => JsShapes.callbacksIn(a, Set("next")))
@@ -1496,15 +1527,15 @@ object JsValues:
                     if ReplacingOperators.contains(opRN.name) && !returnsDerived(opRN) then
                       derived = false
                   }
-                  params.toList ++ (if derived then consumersOf(c, depth - 1) else Nil)
+                  params.toList ++ (if derived then consumersOf(c, depth - 1, explored) else Nil)
         }
     // `forkJoin([a, b])`, `combineLatest({ a, b })`: the array/object literal is lowered into a
     // block of pushes or property writes, so the producer is found among the argument's reads.
     val combined = calls
         .filter(c => Combinators.contains(c.name))
         .filter(_.argument.filter(_.argumentIndex >= 1).ast.isIdentifier.exists(fromProducer))
-        .flatMap(consumersOf(_, depth - 1))
-    (chained ++ combined ++ switchedInto(producer, depth)).distinctBy(_.id())
+        .flatMap(consumersOf(_, depth - 1, explored))
+    (chained ++ combined ++ switchedInto(producer, depth, explored)).distinctBy(_.id())
   end consumersOf
 
   /** The consumers a producer reaches by replacing the values of another chain: returned from a
@@ -1512,7 +1543,11 @@ object JsValues:
     * `firstValueFrom(...)` of it), or handed to `switchMapTo(...)`. What follows that operator in
     * its chain receives this producer's values.
     */
-  private def switchedInto(producer: Expression, depth: Int): List[MethodParameterIn] =
+  private def switchedInto(
+    producer: Expression,
+    depth: Int,
+    explored: mutable.HashMap[Long, Int]
+  ): List[MethodParameterIn] =
     val producerId = producer.id()
     def isProducer(e: Expression): Boolean =
         origin(e).id() == producerId || (e match
@@ -1536,7 +1571,7 @@ object JsValues:
                     case _ => None
                   )
     operator.toList.flatMap { op =>
-        if op.name == "then" then consumersOf(op, depth - 1)
+        if op.name == "then" then consumersOf(op, depth - 1, explored)
         else
           op.astParent match
             case pipe: Call if pipe.name == "pipe" =>
@@ -1551,7 +1586,7 @@ object JsValues:
                   if ReplacingOperators.contains(next.name) && !returnsDerived(next) then
                     derived = false
                 }
-                params.toList ++ (if derived then consumersOf(pipe, depth - 1) else Nil)
+                params.toList ++ (if derived then consumersOf(pipe, depth - 1, explored) else Nil)
             case _ => Nil
     }
   end switchedInto
