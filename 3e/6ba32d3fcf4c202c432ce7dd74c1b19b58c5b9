@@ -1,0 +1,21 @@
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsTaggerTerminationTest.scala
+  s_bb8eba3b7c24e4::t_441844668d9b18 298-351
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/AngularRecognizer.scala
+  s_bb8eba3b7c24e4::t_5a16ff4c7449b9 486-487,490-492,496,675-705
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e6ba32d3fcf4c202c432ce7dd74c1b19b58c5b9",
+  "prompts": {},
+  "sessions": {
+    "s_bb8eba3b7c24e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97122f98-9f19-408a-bf71-412b694e258d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
