@@ -84,8 +84,17 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     )
 
     val isSurroundedByProgramScope = scope.isSurroundedByProgramScope
-    if isConstructor then scope.pushNewScope(ConstructorScope(fullName, this.procParamGen.fresh))
-    else scope.pushNewScope(MethodScope(fullName, this.procParamGen.fresh))
+    // A yield in a block calls the block of the enclosing method, so a closure inherits from it
+    val acceptsBlock =
+        if isClosure then scope.acceptsBlock else !declaresNoBlock(node.parameters)
+    if isConstructor then
+      scope.pushNewScope(
+        ConstructorScope(fullName, this.procParamGen.fresh, acceptsBlock = acceptsBlock)
+      )
+    else
+      scope.pushNewScope(
+        MethodScope(fullName, this.procParamGen.fresh, acceptsBlock = acceptsBlock)
+      )
 
     val thisParameterNode = newThisParameterNode(
       name = Defines.Self,
@@ -318,6 +327,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
             )
             scope.addToScope(node.name, parameterIn)
             Ast(parameterIn)
+        case _: NoBlockParameter => Ast()
         case node: ProcParameter =>
             val parameterIn = parameterInNode(
               node = node,
@@ -436,7 +446,13 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
                           case None => (None, None, Defines.Self, false)
                     case None => (None, None, Defines.Self, false)
 
-            scope.pushNewScope(MethodScope(fullName, this.procParamGen.fresh))
+            scope.pushNewScope(
+              MethodScope(
+                fullName,
+                this.procParamGen.fresh,
+                acceptsBlock = !declaresNoBlock(node.parameters)
+              )
+            )
             val method = methodNode(
               node = node,
               name = node.methodName,
@@ -549,6 +565,9 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
         astForAssignment(methodRefIdent, methodRefNode, method.lineNumber, method.columnNumber)
       else
         Ast()
+
+  private def declaresNoBlock(parameters: List[RubyExpression]): Boolean =
+      parameters.exists(_.isInstanceOf[NoBlockParameter])
 
   private def astForParameters(parameters: List[RubyExpression]): List[Ast] =
       parameters.zipWithIndex.map { case (parameterNode, index) =>

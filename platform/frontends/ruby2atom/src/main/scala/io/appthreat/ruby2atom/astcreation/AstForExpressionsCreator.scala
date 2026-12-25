@@ -783,8 +783,7 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
         .methodFullName(getBuiltInType(callName))
         .dispatchType(DispatchTypes.STATIC_DISPATCH)
         .typeFullName(Defines.Any)
-    val arguments = astForExpression(node.argument) :: Nil
-    callAst(requireCallNode, arguments)
+    callAst(requireCallNode, node.arguments.map(astForExpression))
 
   protected def astForIncludeCall(node: IncludeCall): Ast =
     scope.addInclude(
@@ -801,24 +800,29 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
     * be lowered as block.call(), which is effectively how one invokes a proc parameter in any case.
     */
   protected def astForYield(node: YieldExpr): Ast =
-      scope.useProcParam match
-        case Some(param) =>
-            // We do not know if we necessarily have an explicit proc param here, or if we need to create a new one
-            if scope.lookupVariable(param).isEmpty then
-              scope.anonProcParam.map { param =>
-                val paramNode = ProcParameter(param)(node.span.spanStart(s"&$param"))
-                astForParameter(paramNode, -1)
-              }
-            val loweredCall =
-                MemberCall(
-                  SimpleIdentifier()(node.span.spanStart(param)),
-                  ".",
-                  "call",
-                  node.arguments
-                )(node.span)
-            astForExpression(loweredCall)
-        case None =>
-            astForUnknown(node)
+      if !scope.acceptsBlock then
+        // In a `&nil` method a yield evaluates its arguments and raises `LocalJumpError`
+        val throwNode = controlStructureNode(node, ControlStructureTypes.THROW, code(node))
+        Ast(throwNode).withChildren(node.arguments.map(astForExpression))
+      else
+        scope.useProcParam match
+          case Some(param) =>
+              // We do not know if we necessarily have an explicit proc param here, or if we need to create a new one
+              if scope.lookupVariable(param).isEmpty then
+                scope.anonProcParam.map { param =>
+                  val paramNode = ProcParameter(param)(node.span.spanStart(s"&$param"))
+                  astForParameter(paramNode, -1)
+                }
+              val loweredCall =
+                  MemberCall(
+                    SimpleIdentifier()(node.span.spanStart(param)),
+                    ".",
+                    "call",
+                    node.arguments
+                  )(node.span)
+              astForExpression(loweredCall)
+          case None =>
+              astForUnknown(node)
 
   protected def astForRange(node: RangeExpression): Ast =
     val lbAst = astForExpression(node.lowerBound)

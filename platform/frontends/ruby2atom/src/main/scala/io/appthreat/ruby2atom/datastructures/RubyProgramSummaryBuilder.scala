@@ -152,7 +152,8 @@ object RubyProgramSummaryBuilder:
                     case SimpleCall(target, _)
                         if target.text == "autoload" || target.text == "private_constant" =>
                         true
-                    case _ => false
+                    case call: RequireCall => call.constantName.isDefined
+                    case _                 => false
                 }
           if !onlyNests then
             solid += name

@@ -220,6 +220,9 @@ object RubyIntermediateAst:
   final case class ProcParameter(name: String)(span: TextSpan) extends RubyExpression(span)
       with MethodParameter
 
+  /** `&nil` declares that a method or block takes no block. It names no parameter. */
+  final case class NoBlockParameter()(span: TextSpan) extends RubyExpression(span)
+
   final case class SingleAssignment(lhs: RubyExpression, op: String, rhs: RubyExpression)(
     span: TextSpan
   ) extends RubyExpression(span)
@@ -552,11 +555,13 @@ object RubyIntermediateAst:
     target: RubyExpression,
     argument: RubyExpression,
     isRelative: Boolean = false,
-    isWildCard: Boolean = false
+    isWildCard: Boolean = false,
+    constantName: Option[RubyExpression] = None
   )(span: TextSpan)
       extends RubyExpression(span)
       with RubyCall:
-    def arguments: List[RubyExpression] = List(argument)
+    /** `autoload` and `autoload_relative` name a constant before the path. */
+    def arguments: List[RubyExpression] = constantName.toList :+ argument
     def asSimpleCall: SimpleCall        = SimpleCall(target, arguments)(span)
 
   final case class IncludeCall(target: RubyExpression, argument: RubyExpression)(span: TextSpan)

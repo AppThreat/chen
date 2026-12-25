@@ -26,6 +26,7 @@ object Constants:
     "at_exit",
     "autoload",
     "autoload?",
+    "autoload_relative",
     "binding",
     "block_given?",
     "callcc",

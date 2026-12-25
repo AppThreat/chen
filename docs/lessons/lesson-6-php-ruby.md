@@ -12,7 +12,7 @@ into a CPG: how PHP relies on an external `php-parser` and a local PHP runtime, 
 - SBT 1.10+
 - **PHP 7.1+** (8.3+ recommended), available on `PATH`, with the zip/xml extensions: required by
   `php2atom`.
-- **Ruby** 3.4.x or 4.0.x plus `@appthreat/atom-parsetools`, which provides `rbastgen`: required
+- **Ruby** 3.4.x, 4.0.x or 4.1.x plus `@appthreat/atom-parsetools`, which provides `rbastgen`: required
   by `ruby2atom`. A generator that cannot parse still exits 0, so an unusable `rbastgen` yields an
   _empty_ graph rather than an error: check `rbastgen --version` first if Ruby results come back
   empty.
@@ -95,8 +95,8 @@ When the executable itself has to change, `RubyAstGenRunner` resolves it in this
 2. the `RBASTGEN_PATH` environment variable;
 3. `rbastgen` from `PATH`.
 
-The resolved binary is also what the parse cache fingerprints, via `rbastgen --version`, so
-switching generators invalidates cached ASTs instead of silently reusing them.
+The parse cache fingerprints what the resolved binary prints for `--version` and `--parser-info`, so
+another generator, Ruby or prism invalidates cached ASTs instead of silently reusing them.
 
 ### Pass Pipeline (`Ruby2Atom.createCpg`)
 

@@ -56,16 +56,21 @@ trait MethodLikeScope extends TypedScopeElement:
   def procParam: Either[String, String]
   def hasYield: Boolean
 
+  /** False inside a method declared with `&nil`. */
+  def acceptsBlock: Boolean
+
 case class MethodScope(
   fullName: String,
   procParam: Either[String, String],
-  hasYield: Boolean = false
+  hasYield: Boolean = false,
+  acceptsBlock: Boolean = true
 ) extends MethodLikeScope
 
 case class ConstructorScope(
   fullName: String,
   procParam: Either[String, String],
-  hasYield: Boolean = false
+  hasYield: Boolean = false,
+  acceptsBlock: Boolean = true
 ) extends MethodLikeScope
 
 /** Represents scope objects that map to a block node.
