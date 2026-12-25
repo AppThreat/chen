@@ -1,0 +1,70 @@
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/Ruby41Tests.scala
+  s_faf38ef13e51b5::t_aea990953ef532 1-98
+  s_faf38ef13e51b5::t_591b1c2098543b 99-102
+README.md
+  s_faf38ef13e51b5::t_c6dfb627af9887 72
+build.sbt
+  s_faf38ef13e51b5::t_fe76ff67de562e 3
+codemeta.json
+  s_faf38ef13e51b5::t_d15689956298cc 10
+docs/README.md
+  s_faf38ef13e51b5::t_2fb867ab13bffb 70,89-90
+docs/lessons/lesson-6-php-ruby.md
+  s_faf38ef13e51b5::t_1ec2f3341f47bb 15,98-99
+docs/v4/api.md
+  s_faf38ef13e51b5::t_44c43f7b16af84 15,44
+docs/v4/cpg2.md
+  s_faf38ef13e51b5::t_e673aa578160ca 5
+docs/v4/frontends.md
+  s_faf38ef13e51b5::t_215c4632a9a68b 454-456
+docs/v4/overflowdb2.md
+  s_faf38ef13e51b5::t_ffe98e000e5df9 6
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForExpressionsCreator.scala
+  s_faf38ef13e51b5::t_597e536ddd56ec 786,803-825
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForFunctionsCreator.scala
+  s_faf38ef13e51b5::t_65f3d058e6965f 87-97,330,449-455,569-571
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/RubyIntermediateAst.scala
+  s_faf38ef13e51b5::t_5838e88ec4affe 223-225,558-559,563-564
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/datastructures/RubyProgramSummaryBuilder.scala
+  s_faf38ef13e51b5::t_1ca1808ce02bb5 155-156
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/datastructures/RubyScope.scala
+  s_faf38ef13e51b5::t_65ca8ca07d9309 232-235,249,252,257,260,267-271
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/datastructures/ScopeElement.scala
+  s_faf38ef13e51b5::t_9e84d6d16010cf 59-61,65-66,72-73
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyAstGenRunner.scala
+  s_faf38ef13e51b5::t_1954acf7f8e5e3 120,181-184,187-199,241-242
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonToNodeCreator.scala
+  s_faf38ef13e51b5::t_20199b973b7b84 10-13,1063,1065,1284-1291,1293,1295,1326-1330
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/passes/Defines.scala
+  s_faf38ef13e51b5::t_bc681b9b8fc027 58,219
+platform/frontends/ruby2atom/src/test/resources/ruby/README.md
+  s_faf38ef13e51b5::t_4770be73949a67 16-17
+platform/frontends/ruby2atom/src/test/resources/ruby/ruby41.rb
+  s_faf38ef13e51b5::t_d07d90da4e3d52 1-53
+platform/frontends/ruby2atom/src/test/resources/ruby/ruby41.rb.json
+  s_faf38ef13e51b5::t_3cc93552dd281a 1
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/AstGenCacheTests.scala
+  s_faf38ef13e51b5::t_d80f41c6ad1a44 101-126
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/Constants.scala
+  s_faf38ef13e51b5::t_acddb02e28d415 29
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/ImportsPass.scala
+  s_faf38ef13e51b5::t_b4481a2c9c3eb2 13-20,23-26,32,36-38
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_faf38ef13e51b5::t_179483f8de3838 367,418-419,447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "141b0e1f3b4f3ea922f659c9ccad59154b561d56",
+  "prompts": {},
+  "sessions": {
+    "s_faf38ef13e51b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27b01a50-5931-4608-a510-43671fe9bc26",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
