@@ -1,0 +1,29 @@
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/JsSrc2Cpg.scala
+  s_bb8eba3b7c24e4::t_3d7c3b006143dd 19,88
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/AstForTypesCreator.scala
+  s_bb8eba3b7c24e4::t_b276b23797f424 49-57,87-91
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/JavaScriptTypeRecovery.scala
+  s_bb8eba3b7c24e4::t_2784f9705a4c6c 22,25-31,59-61,103,127-128,133-137,163,165-166,176,178-179,225-249,251-252,333-374,494-500,502
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/ProjectTypeNames.scala
+  s_bb8eba3b7c24e4::t_b2b64b8974fcb6 1-226
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/TypeNamesByImportPass.scala
+  s_bb8eba3b7c24e4::t_8e2d11220eb342 1-32
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/types/ImportedTypeNamesTests.scala
+  s_bb8eba3b7c24e4::t_63e505a824754e 1-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eb340c36e3fd32f437a44d8c760a520688a94cc7",
+  "prompts": {},
+  "sessions": {
+    "s_bb8eba3b7c24e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97122f98-9f19-408a-bf71-412b694e258d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
