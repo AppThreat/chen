@@ -13,8 +13,11 @@ import scopt.OParser
 
 import java.nio.file.Paths
 
-final case class Config(downloadDependencies: Boolean = false, useTypeStubs: Boolean = true)
-    extends X2CpgConfig[Config]
+final case class Config(
+  downloadDependencies: Boolean = false,
+  useTypeStubs: Boolean = true,
+  cacheDir: String = ""
+) extends X2CpgConfig[Config]
     with TypeRecoveryParserConfig[Config]
     with TypeStubConfig[Config]
     with AstGenConfig[Config]:
@@ -32,6 +35,10 @@ final case class Config(downloadDependencies: Boolean = false, useTypeStubs: Boo
               )
       }
 
+  /** Directory for the rbastgen output cache; empty means `<input>/.chen`. */
+  def withCacheDir(value: String): Config =
+      copy(cacheDir = value).withInheritedFields(this)
+
   override def withTypeStubs(value: Boolean): Config =
       copy(useTypeStubs = value).withInheritedFields(this)
 end Config
@@ -45,6 +52,9 @@ private object Frontend:
     import builder.*
     OParser.sequence(
       programName("ruby2atom"),
+      opt[String]("cache-dir")
+          .action((x, c) => c.withCacheDir(x))
+          .text("Directory for the parse cache (default: <input>/.chen)."),
       TypeStubConfig.parserOptions
     )
 

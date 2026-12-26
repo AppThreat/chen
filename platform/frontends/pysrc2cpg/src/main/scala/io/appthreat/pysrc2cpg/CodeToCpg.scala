@@ -73,7 +73,14 @@ class CodeToCpg(
   private def cacheKey(provider: InputProvider): Option[CacheKey] =
       Try {
           val pair = provider()
-          CacheKey(pair.relFileName, pair.content.getBytes("UTF-8"))
+          // The module name is part of every full name in the AST, and it comes from the files
+          // around this one (the `__init__.py` chain), so two projects that share a cache
+          // directory can hold equal files under different module names.
+          val identity =
+              moduleNames.get(pair.relFileName).fold(pair.relFileName)(module =>
+                  s"${pair.relFileName}\u0000$module"
+              )
+          CacheKey(identity, pair.content.getBytes("UTF-8"))
       }.toOption
 
   private def createAst(provider: InputProvider): Option[ParsedUnit] =

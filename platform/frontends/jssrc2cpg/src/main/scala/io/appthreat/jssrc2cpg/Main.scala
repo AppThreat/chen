@@ -12,12 +12,17 @@ final case class Config(
   tsTypes: Boolean = true,
   flow: Boolean = false,
   astGenOutDir: Option[String] = None,
-  astGenTypes: Option[String] = None
+  astGenTypes: Option[String] = None,
+  cacheDir: String = ""
 ) extends X2CpgConfig[Config]
     with TypeRecoveryParserConfig[Config]:
 
   def withTsTypes(value: Boolean): Config =
       copy(tsTypes = value).withInheritedFields(this)
+
+  /** Directory for the astgen output cache and the AST fragments; empty means `<input>/.chen`. */
+  def withCacheDir(value: String): Config =
+      copy(cacheDir = value).withInheritedFields(this)
 
   def withFlow(value: Boolean): Config =
       copy(flow = value).withInheritedFields(this)
@@ -66,6 +71,9 @@ object Frontend:
           )
           .action((x, c) => c.withAstGenTypes(x))
           .text("type map engine for astgen: native or ts6 (sets ASTGEN_TYPES)"),
+      opt[String]("cache-dir")
+          .action((x, c) => c.withCacheDir(x))
+          .text("Directory for the parse and AST caches (default: <input>/.chen)."),
       opt[String]("astgen-out")
           .action((x, c) => c.withAstGenOutDir(x))
           .text("Configure a permanent directory for astgen output"),

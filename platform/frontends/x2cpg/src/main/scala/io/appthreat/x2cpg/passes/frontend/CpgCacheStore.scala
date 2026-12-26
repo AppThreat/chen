@@ -1,6 +1,6 @@
 package io.appthreat.x2cpg.passes.frontend
 
-import io.appthreat.x2cpg.utils.AtomicWrites
+import io.appthreat.x2cpg.utils.{AtomicWrites, CacheDirectories}
 import org.slf4j.LoggerFactory
 
 import java.io.OutputStream
@@ -264,11 +264,8 @@ class CpgCacheStore(
         )
     }
 
-  if enabled then
-    Try(Files.createDirectories(Paths.get(cacheDir))).fold(
-      e => logger.warn(s"Failed to create cache directory $cacheDir: ${e.getMessage}"),
-      dir => AtomicWrites.sweepStale(dir)
-    )
+  /** Whether entries can be stored; an unwritable directory is still restored from. */
+  private val writable: Boolean = enabled && CacheDirectories.prepare(Paths.get(cacheDir))
 
   private def cacheFile(fingerprint: String): Path =
       Paths.get(cacheDir, s"cpg-$fingerprint.atom")
@@ -301,7 +298,7 @@ class CpgCacheStore(
     * than written through.
     */
   def store(fingerprint: String, atomPath: String): Unit =
-      if enabled then
+      if writable && enabled then
         val source = Paths.get(atomPath)
         if Files.isRegularFile(source) then
           Try(AtomicWrites.copy(source, cacheFile(fingerprint))).failed.foreach { e =>

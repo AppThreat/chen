@@ -213,7 +213,10 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
     val pattern = RubyAstGenRunner.excludePattern(excludeRegex)
     CpgCacheStore.projectFingerprint(
       config.inputPath,
-      Seq(s"rbastgen-version=$astGenVersion", s"exclude=$excludeRegex"),
+      Seq(s"rbastgen-version=$astGenVersion", s"exclude=$excludeRegex") ++
+          // a configured cache directory can serve several projects, and rbastgen's output names
+          // the files it read by absolute path
+          Option.when(config.cacheDir.nonEmpty)(s"input=${input.toAbsolutePath.normalize}"),
       skipPath = path =>
           pattern.exists(
             _.matcher(input.relativize(path).toString.replace('\\', '/')).find()
@@ -244,8 +247,9 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
     // run that does not report.
     val cache =
         new ExternalParseCache(
-          resolveCacheDir(config.inputPath, ""),
+          resolveCacheDir(config.inputPath, config.cacheDir),
           CacheControl.Astgen,
+          trustedCacheDir = config.cacheDir.nonEmpty,
           cacheDirAnchor = Some(config.inputPath)
         )
     val result =

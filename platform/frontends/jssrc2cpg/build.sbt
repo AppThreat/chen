@@ -31,3 +31,6 @@ credentials +=
       "appthreat",
       sys.env.getOrElse("GITHUB_TOKEN", "N/A")
     )
+
+// the parse caches have JVM-wide switches that some suites turn off and on
+Test / parallelExecution := false
