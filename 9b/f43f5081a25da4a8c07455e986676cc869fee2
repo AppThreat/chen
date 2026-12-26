@@ -1,0 +1,50 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/summaries/FlowSummaryStore.scala
+  h_6a4cc5cdf68def 5,98,125
+platform/frontends/c2cpg/src/main/scala/io/appthreat/c2cpg/passes/AstCreationPass.scala
+  h_6a4cc5cdf68def 391
+platform/frontends/c2cpg/src/test/scala/io/appthreat/c2cpg/CReadOnlyInputTests.scala
+  h_6a4cc5cdf68def 1-38
+platform/frontends/jssrc2cpg/build.sbt
+  h_6a4cc5cdf68def 34-36
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/Main.scala
+  h_6a4cc5cdf68def 15-16,23-26,74-76
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/AstCreationPass.scala
+  h_6a4cc5cdf68def 23,39-40,45,47,64-66,71-73,76-95
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/utils/AstGenRunner.scala
+  h_6a4cc5cdf68def 250-258,321,323
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/JsCacheDirTests.scala
+  h_6a4cc5cdf68def 1-90
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/CodeToCpg.scala
+  h_6a4cc5cdf68def 76-83
+platform/frontends/pysrc2cpg/src/main/scala/io/appthreat/pysrc2cpg/PythonDependencyStubs.scala
+  h_6a4cc5cdf68def 13,15,84,161,183,314,754-756,793,795-800,803-804,815-816
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/Py2CpgCacheDirTests.scala
+  h_6a4cc5cdf68def 4-7,20-32,36,38,69-117,119-126
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/Main.scala
+  h_6a4cc5cdf68def 16-20,38-41,55-57
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyAstGenRunner.scala
+  h_6a4cc5cdf68def 216-219,250,252
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/RubyCacheDirTests.scala
+  h_6a4cc5cdf68def 1-66
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/AstCacheStore.scala
+  h_6a4cc5cdf68def 6,129-138,304,330
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/CpgCacheStore.scala
+  h_6a4cc5cdf68def 3,267-268,301
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/ExternalParseCache.scala
+  h_6a4cc5cdf68def 4,70-71,138
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/utils/CacheDirectories.scala
+  h_6a4cc5cdf68def 1-28
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/testfixtures/SourceTrees.scala
+  h_6a4cc5cdf68def 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9bf43f5081a25da4a8c07455e986676cc869fee2",
+  "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
