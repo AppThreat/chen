@@ -934,8 +934,69 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     val cryptodomeAlgoNew =
         "^(?:Crypto|Cryptodome)\\.(?:Cipher|Hash|Signature|PublicKey)\\.[A-Za-z0-9_]+\\.new$".r
     val cryptodomeModeAttr = "^MODE_[A-Z0-9_]+$".r
-    val cryptoSelfAlgoKeyGen =
-        "^cryptography\\.hazmat\\.primitives\\.asymmetric\\.[a-z0-9]+\\.(X25519|X448|Ed25519|Ed448)PrivateKey\\.generate$".r
+    // Calls that state their own algorithm although the called name is no class: key generation
+    // and key loading (`rsa.generate_private_key`, `X25519PublicKey.from_public_bytes`), key
+    // derivation and password hashing (`hashlib.scrypt`, `bcrypt.hashpw`), and the PyNaCl
+    // classes, whose names are outside the modules `cryptoAlgorithmRegex` lists. Matched on the
+    // whole full name. Every repeated part ends at a literal `.`, `Key` or the end of the name,
+    // so matching stays linear in practice.
+    val cryptoAsymmetric = "cryptography\\.hazmat\\.primitives\\.asymmetric\\."
+    val cryptoNamedCallRegex = PrefilteredRegex(
+      Seq(
+        cryptoAsymmetric + "(?:rsa|dsa|ec)\\.generate_private_key",
+        cryptoAsymmetric + "(?:rsa|dsa|dh)\\.generate_parameters",
+        cryptoAsymmetric + "ec\\.derive_private_key",
+        cryptoAsymmetric + "(?:x25519|x448|ed25519|ed448|mlkem|mldsa|slhdsa)\\.[A-Za-z0-9]+Key\\." +
+            "(?:generate|from_private_bytes|from_public_bytes|from_seed_bytes)",
+        "cryptography\\.hazmat\\.primitives\\.ciphers\\.aead\\.[A-Za-z0-9]+\\.generate_key",
+        "cryptography\\.fernet\\.Fernet\\.generate_key",
+        "cryptography\\.hazmat\\.primitives\\.keywrap\\.aes_key_(?:wrap|unwrap)(?:_with_padding)?",
+        "hashlib\\.(?:pbkdf2_hmac|scrypt)",
+        "nacl\\.secret\\.(?:SecretBox|Aead)",
+        "nacl\\.public\\.(?:Box|SealedBox|PrivateKey(?:\\.(?:generate|from_seed))?)",
+        "nacl\\.signing\\.(?:VerifyKey|SigningKey(?:\\.generate)?)",
+        "nacl\\.pwhash(?:\\.(?:argon2i|argon2id|scrypt))?\\.(?:kdf|str|verify)",
+        "nacl\\.hash\\.(?:sha256|sha512|blake2b|siphash24|siphashx24)",
+        "(?:Crypto|Cryptodome)\\.PublicKey\\.(?:RSA|DSA|ECC|ElGamal)\\." +
+            "(?:generate|construct|import_key|importKey)",
+        "(?:Crypto|Cryptodome)\\.Protocol\\.KDF\\.(?:PBKDF1|PBKDF2|scrypt|bcrypt|HKDF)",
+        "OpenSSL\\.crypto\\.PKey\\.generate_key",
+        "bcrypt\\.(?:hashpw|checkpw|kdf|gensalt)",
+        "argon2\\.(?:low_level\\.)?(?:hash_secret|hash_secret_raw|verify_secret|hash_password|" +
+            "hash_password_raw|verify_password)",
+        "passlib\\.hash\\.[a-z0-9_]+\\.(?:hash|verify|encrypt|using|genhash|genconfig)",
+        "ecdsa\\.(?:keys\\.)?(?:SigningKey|VerifyingKey)\\." +
+            "(?:generate|from_string|from_pem|from_der|from_secret_exponent)"
+      ).mkString("^(?:", "|", ")(?:\\.__init__)?$"),
+      cryptoLibLiterals
+    )
+    // Key derivations and key wraps whose names are not in `cryptoGenerateRegex`
+    val cryptoNamedOperationRegex = PrefilteredRegex(
+      Seq(
+        "cryptography\\.hazmat\\.primitives\\.keywrap\\.aes_key_(?:wrap|unwrap)(?:_with_padding)?",
+        "(?:Crypto|Cryptodome)\\.Protocol\\.KDF\\.(?:PBKDF1|PBKDF2|bcrypt|HKDF)",
+        "nacl\\.pwhash(?:\\.(?:argon2i|argon2id|scrypt))?\\.(?:kdf|str)",
+        "bcrypt\\.kdf",
+        "argon2\\.low_level\\.(?:hash_secret|hash_secret_raw)"
+      ).mkString("^(?:", "|", ")(?:\\.__init__)?$"),
+      cryptoLibLiterals
+    )
+    // Classes that wrap an algorithm given to them and name none themselves. A `Cipher` built
+    // from an algorithm or mode written in its arguments states it, see `statesItsChoice`.
+    val cryptoWrapperClass =
+        "^cryptography\\.hazmat\\.primitives\\.(?:ciphers\\.(?:Cipher|CipherContext)|hashes\\.(?:Hash|HashContext|HashAlgorithm))(?:\\.__init__)?$".r
+    val cryptoCipherClass =
+        "^cryptography\\.hazmat\\.primitives\\.ciphers\\.Cipher(?:\\.__init__)?$".r
+    val cryptoCipherPart =
+        "^cryptography\\.hazmat\\.(?:primitives\\.ciphers|decrepit\\.ciphers)\\.(?:algorithms|modes)\\.[A-Za-z0-9]+(?:\\.__init__)?$".r
+    // `Cipher(AES(key), CTR(iv))` and `CryptContext(schemes=[...])` are the one call that shows
+    // everything that was chosen together
+    def statesItsChoice(call: Call, methodFullName: String): Boolean =
+        if cryptoCipherClass.matches(methodFullName) then
+          call.argument.isCall.exists(a => cryptoCipherPart.matches(a.methodFullName))
+        else if methodFullName == "passlib.context.CryptContext.__init__" then
+          call.argument.argumentName("schemes").ast.isLiteral.nonEmpty
+        else false
 
     // Code-execution sinks. Covering only `eval`/`exec` would miss most realistic Python
     // taint results. Matched on methodFullName first (cross-module
@@ -1320,17 +1381,22 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         }
 
       // nacl.encoding only converts bytes to text (`HexEncoder.encode`)
-      if cryptoGenerateRegex.matches(methodFullName) && !methodFullName.startsWith("nacl.encoding.")
+      if (cryptoGenerateRegex.matches(methodFullName) &&
+            !methodFullName.startsWith("nacl.encoding.")) ||
+        cryptoNamedOperationRegex.matches(methodFullName)
       then addTag("crypto-generate", call)
 
       if name.nonEmpty && cryptoAlgoNameRegex.matches(name) &&
         !cryptoNonAlgoClass.matches(name) && !methodFullName.contains(".exceptions.") &&
+        !cryptoWrapperClass.matches(methodFullName) &&
         cryptoAlgorithmRegex.matches(methodFullName)
       then
         addTag("crypto-algorithm", call)
       else if methodFullName.startsWith("hashlib.") && cryptoHashlibAlgoName.matches(name) then
         addTag("crypto-algorithm", call)
-      else if cryptoSelfAlgoKeyGen.matches(methodFullName) then
+      else if cryptoNamedCallRegex.matches(methodFullName) ||
+        statesItsChoice(call, methodFullName)
+      then
         addTag("crypto-algorithm", call)
       else if name == "new" && methodFullName.startsWith("Crypto") &&
         cryptodomeAlgoNew.matches(methodFullName)
