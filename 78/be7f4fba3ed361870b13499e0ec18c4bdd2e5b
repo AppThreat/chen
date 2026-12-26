@@ -1,0 +1,16 @@
+platform/frontends/pysrc2cpg/src/test/scala/io/appthreat/pysrc2cpg/passes/PythonCryptoTagsTests.scala
+  h_6a4cc5cdf68def 191-368
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  h_6a4cc5cdf68def 937-999,1384-1386,1391,1397-1399
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "78be7f4fba3ed361870b13499e0ec18c4bdd2e5b",
+  "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
