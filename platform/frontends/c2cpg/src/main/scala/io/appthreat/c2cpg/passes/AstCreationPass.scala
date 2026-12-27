@@ -388,7 +388,7 @@ class AstCreationPass(
     * also sends the isolated run's exchange directory to a directory of the run's own, so every
     * unit still crosses the worker boundary and nothing is written through the link.
     */
-  private lazy val cacheOn: Boolean = cacheStore.isUsable
+  private lazy val cacheOn: Boolean = cacheStore.isWritable
 
   /** Where workers write the entries the run loads: the project's AST cache when the run caches, so
     * the entries serve later runs too, and otherwise a directory of this run's own, removed at the

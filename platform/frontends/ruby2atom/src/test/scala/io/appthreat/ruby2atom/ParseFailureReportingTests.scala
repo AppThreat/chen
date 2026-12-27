@@ -4,6 +4,7 @@ import better.files.File
 import io.appthreat.ruby2atom.astcreation.AstCreator
 import io.appthreat.ruby2atom.datastructures.RubyProgramSummary
 import io.appthreat.ruby2atom.passes.AstCreationPass
+import io.appthreat.ruby2atom.testfixtures.RbAstGenProgram
 import io.appthreat.x2cpg.ValidationMode
 import io.appthreat.x2cpg.X2Cpg.newEmptyCpg
 import io.appthreat.x2cpg.parse.ParseReporter
@@ -21,23 +22,6 @@ import overflowdb.BatchedUpdate.DiffGraphBuilder
   * dropped inside the pass. All three must be recorded, the first with the generator's own message.
   */
 class ParseFailureReportingTests extends AnyWordSpec with Matchers:
-
-  /** True when rbastgen really parses: it answers `--version` even without the Ruby 3.4+ it runs
-    * on, and then exits 0 having written nothing, so the check parses a one-line file.
-    */
-  private val rbastgenAvailable: Boolean =
-    val probe = File.newTemporaryDirectory("ruby-parse-report-probe")
-    try
-      ((probe / "src").createDirectoryIfNotExists() / "a.rb").writeText("x = 1\n")
-      val out = probe / "out"
-      io.appthreat.x2cpg.utils.ExternalCommand
-          .runProgram(
-            "rbastgen",
-            Seq("-i", (probe / "src").pathAsString, "-o", out.pathAsString),
-            probe.toString
-          )
-          .isSuccess && out.exists && out.list.exists(_.name.endsWith(".json"))
-    finally probe.delete(swallowIOExceptions = true)
 
   // the object's logger: LoggerFactory.getLogger(getClass) inside `object Ruby2Atom`
   private val FrontendLoggerName = "io.appthreat.ruby2atom.Ruby2Atom$"
@@ -66,8 +50,7 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
   "ruby2atom parse failure reporting" should {
 
       "record the file the generator failed, with the generator's own message" in {
-          if !rbastgenAvailable then
-            cancel("rbastgen 2.x is not on PATH or cannot run (it needs Ruby 3.4+)")
+          RbAstGenProgram.assumeAvailable()
           withReporterEnabled {
               val project = buildProject()
               val cpg     = buildCpg(project)
@@ -140,8 +123,7 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
       }
 
       "log nothing for the lost files at the default level" in {
-          if !rbastgenAvailable then
-            cancel("rbastgen 2.x is not on PATH or cannot run (it needs Ruby 3.4+)")
+          RbAstGenProgram.assumeAvailable()
           withReporterEnabled {
               val warnLines = LogCapture.withCapture(FrontendLoggerName, Level.WARN) { appender =>
                 val cpg = buildCpg(buildProject())
@@ -153,8 +135,7 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
       }
 
       "record nothing when the reporter is disabled" in {
-          if !rbastgenAvailable then
-            cancel("rbastgen 2.x is not on PATH or cannot run (it needs Ruby 3.4+)")
+          RbAstGenProgram.assumeAvailable()
           System.clearProperty("chen.parse.report")
           ParseReporter.reset()
           val cpg = buildCpg(buildProject())

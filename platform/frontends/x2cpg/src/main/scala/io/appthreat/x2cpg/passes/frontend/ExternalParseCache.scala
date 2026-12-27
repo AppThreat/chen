@@ -1,7 +1,7 @@
 package io.appthreat.x2cpg.passes.frontend
 
 import io.appthreat.x2cpg.parse.ParseReporter
-import io.appthreat.x2cpg.utils.AtomicWrites
+import io.appthreat.x2cpg.utils.{AtomicWrites, CacheDirectories}
 import org.slf4j.LoggerFactory
 
 import java.nio.file.{Files, LinkOption, Path, Paths, StandardCopyOption}
@@ -67,11 +67,8 @@ class ExternalParseCache(
         )
     }
 
-  if enabled then
-    Try(Files.createDirectories(entriesDir)).fold(
-      e => logger.warn(s"Failed to create cache directory $entriesDir: ${e.getMessage}"),
-      dir => AtomicWrites.sweepStale(dir)
-    )
+  /** Whether entries can be stored; an unwritable directory is still restored from. */
+  private val writable: Boolean = enabled && CacheDirectories.prepare(entriesDir)
 
   /** Whether this cache can restore or store anything right now: it has a directory it may create
     * and its kind is not switched off (`--cache none`, `--cache no-astgen`, `--no-ast-cache`,
@@ -138,7 +135,7 @@ class ExternalParseCache(
     * removed as part of the swap.
     */
   def store(fingerprint: String, outDir: Path): Unit =
-      if enabled && Files.isDirectory(outDir) && !holdsCacheDir(outDir, "store") then
+      if writable && enabled && Files.isDirectory(outDir) && !holdsCacheDir(outDir, "store") then
         Try {
             AtomicWrites.directory(entryDir(fingerprint)) { tmp =>
                 copyTree(outDir, tmp)

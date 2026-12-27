@@ -10,8 +10,9 @@ import io.appthreat.dataflowengineoss.queryengine.summaries.{
 import io.appthreat.pythonparser.ast
 import io.appthreat.x2cpg.X2Cpg
 import io.appthreat.x2cpg.SourceFiles
+import io.appthreat.x2cpg.passes.frontend.AstCacheStore.resolveCacheDir
 import io.appthreat.x2cpg.passes.frontend.CacheControl
-import io.appthreat.x2cpg.utils.AtomicWrites
+import io.appthreat.x2cpg.utils.{AtomicWrites, CacheDirectories}
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, EvaluationStrategies, PropertyNames}
 import io.shiftleft.codepropertygraph.generated.nodes.*
@@ -80,7 +81,7 @@ object PythonDependencyStubs:
   /** The cache fingerprint for `python-deps=full` fragments: bodies intact, so a fragment cached by
     * one mode can never be served to the other. The cache key is the source content hash, and the
     * per-package directory scopes it further; the fingerprint is what makes the two modes disjoint
-    * in a shared `.chen/pydeps` tree.
+    * in a shared `pydeps` tree.
     */
   val FullCacheFingerprint: String = "dependency-full-v1"
 
@@ -157,7 +158,7 @@ object PythonDependencyStubs:
     val ingested  = mutable.LinkedHashMap.empty[String, Path] // rel path -> absolute path
     val originsOf = mutable.HashMap.empty[String, Origin]     // rel path -> origin (for versions)
     val parsed    = mutable.LinkedHashSet.empty[String]       // top-level package names seen
-    val cacheRoot = Paths.get(inputPath.toString, ".chen", "pydeps")
+    val cacheRoot = dependencyCacheRoot(inputPath, config)
 
     def cacheDirFor(rel: String): String =
       val top    = rel.split('/').head
@@ -179,7 +180,7 @@ object PythonDependencyStubs:
       if resolved.isEmpty then frontier = Seq.empty
       else
         // Dependency fragments cache under their own `<pkg>-<version>` directory of the
-        // project's `.chen` AST cache. Signatures are immutable per version and the cache
+        // AST cache. Signatures are immutable per version and the cache
         // key is the file content hash, so a cache hit for the same package IS the same
         // version; the per-package subdirectory additionally scopes side-by-side projects.
         resolved.groupBy(f => cacheDirFor(f.rel)).foreach { case (cacheDir, files) =>
@@ -310,7 +311,7 @@ object PythonDependencyStubs:
     }
     val purlCounts = purlByRel.values.toSeq.groupBy(identity).view.mapValues(_.size).toMap
 
-    val cacheRoot = Paths.get(inputPath.toString, ".chen", "pydeps")
+    val cacheRoot = dependencyCacheRoot(inputPath, config)
     ingested.values.toSeq
         .groupBy(f => cacheDirForFull(f, origins, purlByRel, cacheRoot))
         .foreach { case (cacheDir, files) =>
@@ -750,6 +751,9 @@ object PythonDependencyStubs:
     * name (package-relative) is what makes every produced full name joinable: the import resolver
     * generates `requests/__init__.py:<module>...` candidates for `import requests`.
     */
+  private def dependencyCacheRoot(inputPath: Path, config: Py2CpgOnFileSystemConfig): Path =
+      Paths.get(resolveCacheDir(inputPath.toString, config.cacheDir), "pydeps")
+
   private def parseInto(
     target: Cpg,
     files: Seq[(String, Path)],
@@ -786,16 +790,18 @@ object PythonDependencyStubs:
         }.toMap
 
     // AstCacheStore self-disables when the cache directory's parent does not exist, so the
-    // `.chen/pydeps` root has to be materialised before the store is constructed, and the cache is
+    // `pydeps` root has to be materialised before the store is constructed, and the cache is
     // enabled for BOTH modes: a venv is immutable between installs, so full-mode fragments are
-    // exactly as reusable as signature fragments (the fingerprint keeps them disjoint). The root
-    // is only created after the same anchored link check the store runs passes, so a committed
-    // `.chen` link never has a directory created through it: the stubs then run uncached, on the
-    // assumption that a position the store refuses is a position nothing may write.
+    // exactly as reusable as signature fragments (the fingerprint keeps them disjoint). At the
+    // default position the root is only created after the same anchored link check the store runs
+    // passes, so a committed `.chen` link never has a directory created through it: the stubs then
+    // run uncached, on the assumption that a position the store refuses is a position nothing may
+    // write. A configured cache directory is taken as its user chose it.
+    val trusted = config.cacheDir.nonEmpty
     if cacheDir.nonEmpty then
       val cacheRoot = Paths.get(cacheDir).getParent
-      if AtomicWrites.checkCacheDirectory(cacheRoot, inputPath).isEmpty then
-        Files.createDirectories(cacheRoot)
+      if trusted || AtomicWrites.checkCacheDirectory(cacheRoot, inputPath).isEmpty then
+        CacheDirectories.prepare(cacheRoot)
     val codeToCpg = new CodeToCpg(
       target,
       providers,
@@ -806,7 +812,8 @@ object PythonDependencyStubs:
       strictParse = config.strictParse,
       moduleNames = moduleNames,
       transformAst = if truncate then truncateForSignatures else identity,
-      extraCacheFingerprint = cacheFingerprint
+      extraCacheFingerprint = cacheFingerprint,
+      trustedCacheDir = trusted
     )
     codeToCpg.createAndApply()
     val parseErrors = codeToCpg.getParseErrors

@@ -3,7 +3,7 @@ package io.appthreat.x2cpg.passes.frontend
 import io.appthreat.x2cpg.{AstCache, AstFragment}
 import io.appthreat.x2cpg.AstCache.AstBitcode
 import io.appthreat.x2cpg.parse.ParseReporter
-import io.appthreat.x2cpg.utils.AtomicWrites
+import io.appthreat.x2cpg.utils.{AtomicWrites, CacheDirectories}
 import org.slf4j.{Logger, LoggerFactory}
 import overflowdb.BatchedUpdate.DiffGraphBuilder
 import upickle.default.*
@@ -126,11 +126,16 @@ class AstCacheStore(
         )
     }
 
-  if enableAstCache then
-    Try(Files.createDirectories(Paths.get(cacheDir))).fold(
-      e => logger.warn(s"Failed to create cache directory $cacheDir: ${e.getMessage}"),
-      dir => AtomicWrites.sweepStale(dir)
-    )
+  /** Whether entries can be written. A directory that cannot be written (a read-only source) is
+    * still read.
+    */
+  private val writable: Boolean =
+      enableAstCache && CacheDirectories.prepare(Paths.get(cacheDir))
+
+  /** Whether this store writes entries right now. A caller that hands entries over through the
+    * cache directory (a worker process) asks this rather than [[isUsable]].
+    */
+  def isWritable: Boolean = writable
 
   /** Cache-aware processing of a single part.
     *
@@ -296,7 +301,7 @@ class AstCacheStore(
                     None
       }
 
-  private def saveToCache(bitcode: AstBitcode, hash: String): Unit =
+  private def saveToCache(bitcode: AstBitcode, hash: String): Unit = if writable then
     val finalPath = Paths.get(cacheDir, s"$hash.ast")
     try
       val bytes = writeBinary(bitcode)
@@ -322,7 +327,7 @@ class AstCacheStore(
           entryBytes(Paths.get(cacheDir, s"$hash.frag"))
       }
 
-  private def saveFragmentBytes(bytes: Array[Byte], hash: String): Unit =
+  private def saveFragmentBytes(bytes: Array[Byte], hash: String): Unit = if writable then
     val finalPath = Paths.get(cacheDir, s"$hash.frag")
     try
       // Same unpredictable-temporary rename as the classic entries: never open a name a checkout

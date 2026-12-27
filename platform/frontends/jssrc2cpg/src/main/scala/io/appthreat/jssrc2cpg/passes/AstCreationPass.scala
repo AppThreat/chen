@@ -20,7 +20,7 @@ import scala.util.{Failure, Success, Try}
 
 object AstCreationPass:
   // Folded into the AST cache key so an astcreator change invalidates cached JS mini-graphs.
-  private val Fingerprint = "jssrc-ast-v2"
+  private val Fingerprint = "jssrc-ast-v3"
   // Separator for the (typeName, typeFullName) usedTypes pairs in the cache sidecar.
   private val TypeSep = '\u0000'
 
@@ -36,15 +36,15 @@ class AstCreationPass(cpg: Cpg, astGenRunnerResult: AstGenRunnerResult, config: 
 
   /** Per-file JS AST caching is opt-in via the Flux fragment cache (atom `--flux` /
     * `-Dchen.cache.fragments=true`). AST creation for a single file is pure (cross-file resolution
-    * and type recovery happen in later passes), so a content-addressed per-file cache is sound; it
-    * is keyed on the astgen JSON path + content, which is stable across runs when a fixed
-    * `CHEN_ASTGEN_OUT` directory is used.
+    * and type recovery happen in later passes), so a content-addressed per-file cache is sound. See
+    * [[jsonCacheKey]] for what the key covers.
     */
   private val cacheStore =
       new AstCacheStore(
         CacheControl.useFragments,
-        resolveCacheDir(config.inputPath, ""),
+        resolveCacheDir(config.inputPath, config.cacheDir),
         onlyAstCache = false,
+        trustedCacheDir = config.cacheDir.nonEmpty,
         cacheDirAnchor = Some(config.inputPath)
       )
 
@@ -61,16 +61,38 @@ class AstCreationPass(cpg: Cpg, astGenRunnerResult: AstGenRunnerResult, config: 
       diffGraph,
       input,
       cacheKey = jsonCacheKey(jsonFilename),
-      fingerprint = Fingerprint,
+      // the engine that wrote the type maps decides how their types are read
+      fingerprint = s"$Fingerprint:${astGenRunnerResult.typeMapEngine
+              .getOrElse(config.effectiveAstGenTypes())}",
       registerUsedTypes = registerUsedTypes,
       createAst = createAst(rootPath, jsonFilename)
     )
 
-  /** Key on the astgen JSON (the deterministic parse input): identity = its path, content = its
-    * bytes. Stable across runs with a fixed astgen output directory.
+  /** Key on everything the AST of one file is built from: the astgen JSON, the type maps beside it
+    * and the source file. The identity is the JSON's path below the astgen output directory, which
+    * is a new temporary directory on every run.
     */
   private def jsonCacheKey(jsonFilename: String): Option[CacheKey] =
-      Try(CacheKey(jsonFilename, Files.readAllBytes(Paths.get(jsonFilename)))).toOption
+      Try {
+          val outDir   = astGenRunnerResult.astGenOutDir
+          val relative = jsonFilename.stripPrefix(outDir).dropWhile(c => c == '/' || c == '\\')
+          val stem     = jsonFilename.stripSuffix(".json")
+          val source   = Paths.get(config.inputPath, relative.stripSuffix(".json"))
+          val content  = new java.io.ByteArrayOutputStream()
+          Seq(
+            Paths.get(jsonFilename),
+            Paths.get(s"$stem.typemap"),
+            Paths.get(s"$stem.typespans"),
+            source
+          ).foreach { file =>
+            val bytes =
+                if Files.isRegularFile(file) then Files.readAllBytes(file) else Array.emptyByteArray
+            // the length keeps one file's bytes from running into the next one's
+            content.write(s"${bytes.length}:".getBytes("UTF-8"))
+            content.write(bytes)
+          }
+          CacheKey(relative, content.toByteArray)
+      }.toOption
 
   /** Re-register a cache hit's `usedTypes` (encoded `name\u0000fullName` pairs) into the shared
     * table, so a cached run produces the same TYPE nodes as a fresh parse.

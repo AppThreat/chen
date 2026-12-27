@@ -247,7 +247,15 @@ class AstGenRunner(config: Config):
         s"tsTypes=${config.tsTypes}",
         s"flow=${config.flow}",
         s"astgen-types=${config.effectiveAstGenTypes()}"
-      ) ++ inheritedAstGenSettings
+      ) ++ inheritedAstGenSettings ++ sharedCacheTerm
+
+  /** A configured cache directory can serve several projects, and astgen's output names the input
+    * it read (absolute paths in the JSON and in type names). The default directory lies inside its
+    * one project, so only a configured one needs the input in the key.
+    */
+  private def sharedCacheTerm: Seq[String] =
+      if config.cacheDir.isEmpty then Nil
+      else Seq(s"input=${Paths.get(config.inputPath).toAbsolutePath.normalize}")
 
   /** The environment astgen inherits. */
   private[utils] def astGenEnvironment: Map[String, String] = sys.env
@@ -310,8 +318,9 @@ class AstGenRunner(config: Config):
         else
           val cache =
               new ExternalParseCache(
-                resolveCacheDir(config.inputPath, ""),
+                resolveCacheDir(config.inputPath, config.cacheDir),
                 CacheControl.Astgen,
+                trustedCacheDir = config.cacheDir.nonEmpty,
                 cacheDirAnchor = Some(config.inputPath)
               )
           // With the cache off nothing is restored or stored, so neither the fingerprint walk nor

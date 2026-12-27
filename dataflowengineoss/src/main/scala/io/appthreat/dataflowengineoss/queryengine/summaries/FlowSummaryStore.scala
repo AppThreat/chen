@@ -2,7 +2,7 @@ package io.appthreat.dataflowengineoss.queryengine.summaries
 
 import io.appthreat.dataflowengineoss.semanticsloader.Semantics
 import io.appthreat.x2cpg.passes.frontend.CacheControl
-import io.appthreat.x2cpg.utils.AtomicWrites
+import io.appthreat.x2cpg.utils.{AtomicWrites, CacheDirectories}
 import io.circe.parser.decode
 import io.circe.syntax.EncoderOps
 import io.circe.{Decoder, Encoder}
@@ -95,10 +95,7 @@ class FlowSummaryStore(cacheDir: String):
   private def enabled: Boolean =
       cacheDir.nonEmpty && cacheDirParentExists && CacheControl.isEnabled(CacheControl.Summary)
 
-  if enabled then
-    Try(Files.createDirectories(Paths.get(cacheDir))).failed.foreach { e =>
-        logger.warn(s"Failed to create summary cache directory $cacheDir: ${e.getMessage}")
-    }
+  private val writable: Boolean = enabled && CacheDirectories.prepare(Paths.get(cacheDir))
 
   private def cacheFile(fingerprint: String): Path =
       Paths.get(cacheDir, s"flowsummary-$fingerprint.json")
@@ -125,7 +122,7 @@ class FlowSummaryStore(cacheDir: String):
     * rather than written through.
     */
   def store(fingerprint: String, summaries: Map[String, MethodFlowSummary]): Unit =
-      if enabled then
+      if writable && enabled then
         Try(AtomicWrites.text(cacheFile(fingerprint), FlowSummaryStore.serialize(summaries)))
             .failed.foreach { e =>
                 logger.warn(s"Failed to store summary cache: ${e.getMessage}")
