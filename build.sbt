@@ -1,9 +1,9 @@
 name                     := "chen"
 ThisBuild / organization := "io.appthreat"
-ThisBuild / version      := "4.0.19"
+ThisBuild / version      := "4.0.20"
 ThisBuild / scalaVersion := "3.10.1"
 
-val cpgVersion = "3.1.3"
+val cpgVersion = "3.1.4"
 
 // NB: named `platformProject`, not `platform`, to avoid ambiguity with sbt's
 // own Keys.platform; the project id itself stays "platform" (see Projects.scala)

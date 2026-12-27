@@ -328,6 +328,13 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
         .headOption
         .foreach(p => storeTag(Iterator(p), FRAMEWORK_INPUT, dstGraph))
 
+  // Only full names are indexed, so a lookup by name visits every method of the graph. The
+  // lookups made once per route or hook registration share one index, in graph order per name.
+  private lazy val methodsByName: Map[String, List[Method]] = atom.method.l.groupBy(_.name)
+
+  private def internalMethodNamed(name: String): Option[Method] =
+      methodsByName.getOrElse(name, Nil).find(!_.isExternal)
+
   /** Resolve a route-record's `component`/`element` value to the handler method it names.
     *
     * Function components reference the method directly. Failing that, the method is looked up by
@@ -337,9 +344,8 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
     */
   private def resolveComponentMethod(identifier: Identifier): Option[Method] =
       identifier.refsTo.collectFirst { case m: Method => m }.orElse {
-          val fileMethods = identifier.file.method.internal
-          fileMethods.nameExact(identifier.name).headOption
-              .orElse(atom.method.internal.nameExact(identifier.name).headOption)
+          identifier.file.method.internal.nameExact(identifier.name).headOption
+              .orElse(internalMethodNamed(identifier.name))
       }
 
   /** The tag name of a JSX element's code (`<Profile />` -> `Profile`), when it names a component.
@@ -448,7 +454,7 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
                             .map(_.code)
                             .flatMap(jsxComponentName)
                             .orElse(jsxComponentName(call.code))
-                            .flatMap(nm => atom.method.internal.nameExact(nm).headOption)
+                            .flatMap(internalMethodNamed)
                             .foreach(tagHandlerMethod(_, dstGraph))
               case _ => // not a handler-carrying key
           }
@@ -1681,7 +1687,11 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
 
   private def tagPhpRoutes(dstGraph: DiffGraphBuilder): Unit =
     PHP_ROUTES_METHODS_REGEXES.foreach { pattern =>
-      atom.method.fullName(pattern).parameter.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
+      atom.method.fullName(pattern)
+          .parameter
+          .filterNot(_.name == "this")
+          .newTagNode(FRAMEWORK_INPUT)
+          .store()(using dstGraph)
       atom.call
           .where(_.methodFullName(pattern))
           .argument
@@ -1717,8 +1727,7 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
         val handlerName = lit.code.trim.stripPrefix("'").stripSuffix("'").stripPrefix("\"")
             .stripSuffix("\"").trim
         if handlerName.nonEmpty then
-          atom.method
-              .nameExact(handlerName)
+          methodsByName.getOrElse(handlerName, Nil).iterator
               .parameter
               .filterNot(_.name == "this")
               .newTagNode(FRAMEWORK_INPUT)

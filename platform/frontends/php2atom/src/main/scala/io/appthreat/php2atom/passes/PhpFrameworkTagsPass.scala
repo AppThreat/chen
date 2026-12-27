@@ -2,10 +2,20 @@ package io.appthreat.php2atom.passes
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{Sinks, Sources, WordPress}
+import io.appthreat.php2atom.astcreation.AstCreator
+import io.appthreat.php2atom.parser.Domain.PhpOperators
 import io.appthreat.x2cpg.passes.taggers.ForwardedHeaders
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
-import io.shiftleft.codepropertygraph.generated.nodes.Call
+import io.shiftleft.codepropertygraph.generated.nodes.{
+    AstNode,
+    Block,
+    Call,
+    Expression,
+    Identifier,
+    Literal,
+    Method
+}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
 
@@ -57,6 +67,13 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
   private val FRAMEWORK_OUTPUT = "framework-output"
   private val SQL              = "sql"
 
+  private val NotReadingOperators = Set(
+    PhpOperators.unset,
+    PhpOperators.issetFunc,
+    PhpOperators.emptyFunc,
+    PhpOperators.global
+  )
+
   private val RequestReceiverPattern  = Pattern.compile(Sources.requestReceiverRegex)
   private val DatabaseReceiverPattern = Pattern.compile(Sinks.databaseReceiverRegex)
 
@@ -76,44 +93,178 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
         if isSqlSink(call) then sqlSinks += call
     }
 
+    val writes = new SuperglobalWrites
     sources.iterator.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
+    (superglobalReads ++ serverCopyReads).filterNot(writes.overwritten)
+        .newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
     sinks.iterator.newTagNode(FRAMEWORK_OUTPUT).store()(using dstGraph)
     sqlSinks.iterator.newTagNode(SQL).store()(using dstGraph)
 
     tagForwardedHeaders(dstGraph)
+  end run
 
   // --------------------------------------------------------------------------------------------
   // Sources
   // --------------------------------------------------------------------------------------------
 
   private def isSource(call: Call): Boolean =
-      if call.name == Operators.indexAccess then isSuperglobalRead(call)
-      else
-        matchesFullName(call, Sources.fullNames) ||
-        (Sources.receiverGatedCallNames.contains(call.name) &&
-            matchesReceiver(call, RequestReceiverPattern))
+      matchesFullName(call, Sources.fullNames) ||
+          (Sources.receiverGatedCallNames.contains(call.name) &&
+              matchesReceiver(call, RequestReceiverPattern))
 
-  /** `$_GET['q']` and friends: an `<operator>.indexAccess` whose base identifier is a superglobal.
-    * `$_SERVER` is filtered down to the attacker-controlled keys so that reads such as
-    * `$_SERVER['DOCUMENT_ROOT']` are not reported as web input.
+  // Reading a request superglobal. One rule covers them all: find each place the source names one,
+  // as `$_X` or `$GLOBALS['_X']`, take the element it reads there or else the whole array, and keep
+  // it when the value goes somewhere.
+
+  /** The superglobal an expression is as a whole. */
+  private def superglobalName(e: Expression): Option[String] =
+      e match
+        case i: Identifier => Option.when(Sources.superglobals.contains(i.name))(i.name)
+        case c: Call if c.name == Operators.indexAccess =>
+            c.argumentOption(1) match
+              case Some(base: Identifier) if base.name == "GLOBALS" =>
+                  literalKey(c).filter(Sources.superglobals.contains)
+              case _ => None
+        case _ => None
+
+  private def superglobalReferences: Iterator[(String, Expression)] =
+    val named      = atom.identifier.filter(i => Sources.superglobals.contains(i.name))
+    val viaGlobals = atom.call.nameExact(Operators.indexAccess).filter(superglobalName(_).isDefined)
+    (named ++ viaGlobals).flatMap(e => superglobalName(e).map(_ -> e))
+
+  /** The index access that reads from `e`, when `e` is its base. */
+  private def elementOf(e: Expression): Option[Call] =
+      Option.when(e.argumentIndex == 1)(e)
+          .flatMap(_.inCall.find(_.name == Operators.indexAccess))
+
+  private def literalKey(call: Call): Option[String] =
+      call.argument.argumentIndex(2).isLiteral.code.headOption.map(unquote)
+
+  /** The index access that reads furthest into `e`: `$a['u']['name']` for `$a['u']`. */
+  private def outermost(e: Call): Call = elementOf(e).fold(e)(outermost)
+
+  /** The nodes that carry request input: `$_GET['q']` or `$_GET['q']['id']`, or `$_GET` itself
+    * where the array is used as a whole, as in `f($_POST)`, `foreach ($_COOKIE as $v)` or a
+    * reference to it.
     */
-  private def isSuperglobalRead(call: Call): Boolean =
-    val base = call.argument.argumentIndex(1).isIdentifier.name.headOption
-    base.exists { name =>
-        Sources.superglobals.contains(name) &&
-        (name != "_SERVER" || isTaintedServerKey(call))
+  private def superglobalReads: Iterator[Expression] =
+      superglobalReferences.flatMap { (name, ref) =>
+        val element = elementOf(ref)
+        val read = name match
+          // as a whole `$_SERVER` is not input; which key is read decides
+          case "_SERVER" => element.filter(isTaintedServerKey).map(outermost)
+          case "_FILES" =>
+              element.fold(Some(ref))(entry =>
+                  Option.unless(readsServerFileKey(entry))(outermost(entry))
+              )
+          case _ => Some(element.fold(ref)(outermost))
+        read.filter(isRead)
+      }
+
+  /** `$_FILES['f']` read only for a key PHP sets itself. */
+  private def readsServerFileKey(entry: Call): Boolean =
+      elementOf(entry).flatMap(literalKey).exists(Sources.serverFileKeys.contains)
+
+  /** Whether the value of an expression goes anywhere. It does not when the expression is the
+    * target of a plain assignment or of `$a[] = v`, an argument of `unset`, `isset`, `empty` or
+    * `global`, or of a function that only counts or tests the array.
+    */
+  private def isRead(e: Expression): Boolean =
+      !e.inCall.exists { c =>
+          (c.name == Operators.assignment && e.argumentIndex == 1) ||
+          (c.name == "array_push" && e.argumentIndex == 1 && isSynthetic(c)) ||
+          NotReadingOperators.contains(c.name) ||
+          (Sources.arrayTestNames.contains(c.name) && c.methodFullName == c.name)
+      }
+
+  private def isSynthetic(call: Call): Boolean =
+      call.tag.nameExact(AstCreator.SyntheticCallTag).hasNext
+
+  private def enclosingMethod(node: AstNode): Option[Method] =
+      Iterator.iterate(Option(node))(_.flatMap(n => Option(n.astParent)))
+          .takeWhile(_.isDefined).flatten.collectFirst { case m: Method => m }
+
+  /** `$s = $_SERVER; $s['HTTP_USER_AGENT']`: a read of an attacker-controlled literal key from a
+    * variable that is only ever assigned the whole `$_SERVER`, in the same method.
+    */
+  private def serverCopyReads: Iterator[Expression] =
+    val copies = atom.call.nameExact(Operators.assignment).filter(
+      _.argumentOption(2).exists(superglobalName(_).contains("_SERVER"))
+    ).l
+    copies.flatMap { copy =>
+        copy.argumentOption(1).collect { case i: Identifier => i.name }
+            .flatMap(name => enclosingMethod(copy).map(_ -> name))
+    }.distinct.iterator.flatMap { (method, name) =>
+      val uses = method.ast.isIdentifier.nameExact(name).l
+      val assignedOtherwise = method.parameter.name.l.contains(name) || uses.exists(u =>
+          u.argumentIndex == 1 && u.inCall.exists(c =>
+              c.name.startsWith(Operators.assignment) &&
+                  !c.argumentOption(2).exists(superglobalName(_).contains("_SERVER"))
+          )
+      )
+      if assignedOtherwise then Nil
+      else
+        uses.flatMap(elementOf).filter(access =>
+            literalKey(access).isDefined && isTaintedServerKey(access)
+        ).map(outermost).filter(isRead)
     }
+  end serverCopyReads
+
+  /** Reads of a superglobal that the script has replaced with constants before them: `$_POST =
+    * array("q" => "ls"); system($_POST["q"]);`. Only an assignment that is a statement of the
+    * method's own body counts, so no path goes around it.
+    */
+  private class SuperglobalWrites:
+
+    private val replaced: Map[(Long, String), (Int, Int)] =
+        atom.call.nameExact(Operators.assignment).l.flatMap { assignment =>
+            for
+              target <- assignment.argumentOption(1).collect { case i: Identifier => i }
+              if Sources.superglobals.contains(target.name)
+              value <- assignment.argumentOption(2)
+              if isConstant(value)
+              body   <- Option(assignment.astParent).collect { case b: Block => b }
+              method <- Option(body.astParent).collect { case m: Method => m }
+              at     <- position(assignment)
+            yield (method.id(), target.name) -> at
+        }.groupMapReduce(_._1)(_._2)(Ordering[(Int, Int)].min)
+
+    private def position(e: Expression): Option[(Int, Int)] =
+        e.lineNumber.map(line => (line.intValue, e.columnNumber.fold(0)(_.intValue)))
+
+    /** A literal, or an array of literals. */
+    private def isConstant(value: Expression): Boolean =
+        value match
+          case _: Literal => true
+          case block: Block =>
+              block.ast.isCall.forall(c =>
+                  c.name == Operators.assignment || c.name == Operators.indexAccess
+              ) && block.ast.isIdentifier.name.toSetImmutable.size <= 1
+          case _ => false
+
+    def overwritten(e: Expression): Boolean =
+      val name = superglobalName(e).orElse(e match
+        case c: Call => c.argumentOption(1).flatMap(superglobalName)
+        case _       => None
+      )
+      replaced.nonEmpty && name.exists(n =>
+          enclosingMethod(e).exists(m =>
+              replaced.get((m.id(), n)).exists(at =>
+                  position(e).exists(Ordering[(Int, Int)].gt(_, at))
+              )
+          )
+      )
+  end SuperglobalWrites
 
   private def isTaintedServerKey(call: Call): Boolean =
-    val literalKey = call.argument.argumentIndex(2).isLiteral.code.headOption.map(unquote)
-    literalKey match
-      // A dynamically computed key can be anything - treat it as a source.
-      case None => true
-      case Some(key) =>
-          WordPress.taintedServerKeys.exists(_.equalsIgnoreCase(key)) ||
-          WordPress.taintedServerKeyPrefixes.exists(p =>
-              key.regionMatches(true, 0, p, 0, p.length)
-          )
+      literalKey(call) match
+        // A dynamically computed key can be anything - treat it as a source.
+        case None => true
+        case Some(key) =>
+            WordPress.taintedServerKeys.exists(_.equalsIgnoreCase(key)) ||
+            WordPress.taintedServerKeyPrefixes.exists(p =>
+                key.regionMatches(true, 0, p, 0, p.length)
+            )
 
   // --------------------------------------------------------------------------------------------
   // Sinks

@@ -7,6 +7,7 @@ import io.appthreat.php2atom.parser.Domain.PhpModifiers.containsAccessModifier
 import io.appthreat.php2atom.utils.{Scope, VariableTypes}
 import io.appthreat.x2cpg.Ast.storeInDiffGraph
 import io.appthreat.x2cpg.Defines.{StaticInitMethodName, UnresolvedNamespace, UnresolvedSignature}
+import io.appthreat.x2cpg.passes.callgraph.PhpCallLinker
 import io.appthreat.x2cpg.utils.AstPropertiesUtil.RootProperties
 import io.appthreat.x2cpg.utils.NodeBuilders.*
 import io.appthreat.x2cpg.{Ast, AstCreatorBase, AstNodeBuilder, ValidationMode}
@@ -686,27 +687,27 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     val imports     = stmt.uses.map(astForUseUse(_, groupPrefix))
     wrapMultipleInBlock(imports, line(stmt), column(stmt))
 
-  private def astForKeyValPair(
-    key: PhpExpr,
-    value: PhpExpr,
-    lineNo: Option[Integer],
-    colNo: Option[Integer]
-  ): Ast =
-    val keyAst   = astForExpr(key)
-    val valueAst = astForExpr(value)
-
-    val code = s"${keyAst.rootCodeOrEmpty} => ${valueAst.rootCodeOrEmpty}"
-    val callNode =
-        newOperatorCallNode(PhpOperators.doubleArrow, code, line = lineNo, column = colNo)
-    callAst(callNode, keyAst :: valueAst :: Nil)
-
   private def astForForeachStmt(stmt: PhpForeachStmt): Ast =
     val iteratorAst    = astForExpr(stmt.iterExpr)
     val iterIdentifier = getTmpIdentifier(stmt, maybeTypeFullName = None, prefix = "iter_")
 
-    val assignItemTargetAst = stmt.keyVar match
-      case Some(key) => astForKeyValPair(key, stmt.valueVar, line(stmt), column(stmt))
-      case None      => astForExpr(stmt.valueVar)
+    // `foreach ($x as [$a, $b])` reads each element into a temporary and takes it apart from there
+    val elementName = destructuringItems(stmt.valueVar).map(_ => s"list_${getNewTmpName()}")
+
+    // `$k => $v` binds two targets, each from a call of its own on the iterator. The call for the
+    // key is made on the whole iterator, so a key counts as derived from everything the array
+    // holds: nothing in the graph tells the keys of an array apart from its values.
+    def bindKey(): Option[(String, List[Ast])] = stmt.keyVar.map { key =>
+        astForBinding(key, iteratorCall(stmt, iterIdentifier, "key"), byRef = false, stmt)
+    }
+    def bindValue(): (String, List[Ast]) =
+        astForBinding(
+          stmt.valueVar,
+          iteratorCall(stmt, iterIdentifier, "current"),
+          stmt.assignByRef,
+          stmt,
+          elementName
+        )
 
     // Initializer asts
     // - Iterator assign
@@ -714,12 +715,15 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     val iteratorAssignAst =
         simpleAssignAst(Ast(iterIdentifier), iterValue, line(stmt), column(stmt))
 
-    // - Assigned item assign
-    val itemInitAst = getItemAssignAstForForeach(stmt, assignItemTargetAst, iterIdentifier.copy)
+    // - Key and value bindings
+    val keyInit                    = bindKey()
+    val (valueCode, valueInitAsts) = bindValue()
 
     // Condition ast
     val isNullName = PhpOperators.isNull
-    val valueAst   = astForExpr(stmt.valueVar)
+    val valueAst = astForExpr(elementName.fold(stmt.valueVar)(name =>
+        PhpVariable(PhpNameExpr(name, stmt.valueVar.attributes), stmt.valueVar.attributes)
+    ))
     val isNullCode = s"$isNullName(${valueAst.rootCodeOrEmpty})"
     val isNullCall =
         newOperatorCallNode(
@@ -755,33 +759,26 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       Some(TypeConstants.Any)
     )
     tagSynthetic(nextCallNode)
-    val nextCallAst = callAst(nextCallNode, base = Option(nextIterIdent))
-    val itemUpdateAst = itemInitAst.root match
-      case Some(initRoot: AstNodeNew) => itemInitAst.subTreeCopy(initRoot)
-      case _ =>
-          logger.debug(s"Could not copy foreach init ast in $filename")
-          Ast()
-
-    // the copy of the item assignment holds a copy of the `current` call
-    itemUpdateAst.nodes.collect {
-        case c: NewCall if c.methodFullName == "Iterator.current" => tagSynthetic(c)
-    }
+    val nextCallAst  = callAst(nextCallNode, base = Option(nextIterIdent))
+    val updateKey    = bindKey().toList.flatMap(_._2)
+    val updateValues = bindValue()._2
 
     val bodyAst = stmtBodyBlockAst(stmt)
 
+    val keyCode   = keyInit.map((code, _) => s"$code => ").getOrElse("")
     val ampPrefix = if stmt.assignByRef then "&" else ""
     val foreachCode =
-        s"foreach (${iteratorAst.rootCodeOrEmpty} as $ampPrefix${assignItemTargetAst.rootCodeOrEmpty})"
+        s"foreach (${iteratorAst.rootCodeOrEmpty} as $keyCode$ampPrefix$valueCode)"
     val foreachNode = controlStructureNode(stmt, ControlStructureTypes.FOR, foreachCode)
     Ast(foreachNode)
         .withChild(wrapMultipleInBlock(
-          iteratorAssignAst :: itemInitAst :: Nil,
+          iteratorAssignAst :: keyInit.toList.flatMap(_._2) ::: valueInitAsts,
           line(stmt),
           column(stmt)
         ))
         .withChild(conditionAst)
         .withChild(wrapMultipleInBlock(
-          nextCallAst :: itemUpdateAst :: Nil,
+          nextCallAst :: updateKey ::: updateValues,
           line(stmt),
           column(stmt)
         ))
@@ -789,41 +786,120 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         .withConditionEdges(foreachNode, conditionAst.root.toList)
   end astForForeachStmt
 
-  private def getItemAssignAstForForeach(
+  /** `$iter->key()` or `$iter->current()`, a call the lowering of `foreach` makes up. */
+  private def iteratorCall(
     stmt: PhpForeachStmt,
-    assignItemTargetAst: Ast,
-    iteratorIdentifier: NewIdentifier
+    iterator: NewIdentifier,
+    name: String
   ): Ast =
-    val iteratorIdentifierAst = Ast(iteratorIdentifier)
-    val currentCallSignature  = s"$UnresolvedSignature(0)"
-    val currentCallCode       = s"${iteratorIdentifierAst.rootCodeOrEmpty}->current()"
-    val currentCallNode = callNode(
+    val iteratorAst = Ast(iterator.copy)
+    val call = callNode(
       stmt,
-      currentCallCode,
-      "current",
-      "Iterator.current",
+      s"${iteratorAst.rootCodeOrEmpty}->$name()",
+      name,
+      s"Iterator.$name",
       DispatchTypes.DYNAMIC_DISPATCH,
-      Some(currentCallSignature),
+      Some(s"$UnresolvedSignature(0)"),
       Some(TypeConstants.Any)
-    );
-    tagSynthetic(currentCallNode)
-    val currentCallAst = callAst(currentCallNode, base = Option(iteratorIdentifierAst))
+    )
+    tagSynthetic(call)
+    callAst(call, base = Option(iteratorAst))
 
-    val valueAst = if stmt.assignByRef then
-      val addressOfCode = s"&${currentCallAst.rootCodeOrEmpty}"
-      val addressOfCall =
-          newOperatorCallNode(
+  /** Binds `target` to `value`: one assignment, or, when the target is a `list(...)` or `[...]`
+    * pattern, `$list_tmp = value` and the binding of each element from `$list_tmp[key]`, the key
+    * being the written one or the element's position, skipped slots counted. Assignments and
+    * `foreach` bind their targets here. Returns the target as the source writes it, and the
+    * assignments in order.
+    */
+  private def astForBinding(
+    target: PhpExpr,
+    value: Ast,
+    byRef: Boolean,
+    at: PhpNode,
+    temporary: Option[String] = None
+  ): (String, List[Ast]) =
+    val source =
+        if byRef then
+          val addressOf = newOperatorCallNode(
             Operators.addressOf,
-            addressOfCode,
-            line = line(stmt),
-            column = column(stmt)
+            s"&${value.rootCodeOrEmpty}",
+            line = line(at),
+            column = column(at)
           )
-      callAst(addressOfCall, currentCallAst :: Nil)
-    else
-      currentCallAst
+          callAst(addressOf, value :: Nil)
+        else value
+    destructuringItems(target) match
+      case None =>
+          target match
+            case append: PhpArrayDimFetchExpr if append.dimension.isEmpty =>
+                val arrayAst = astForExpr(append.variable)
+                val code     = s"${arrayAst.rootCodeOrEmpty}[]"
+                val push = callNode(
+                  at,
+                  s"$code = ${source.rootCodeOrEmpty}",
+                  "array_push",
+                  "array_push",
+                  DispatchTypes.STATIC_DISPATCH,
+                  Some(s"$UnresolvedSignature(2)"),
+                  Some(TypeConstants.Any)
+                )
+                tagSynthetic(push)
+                (code, List(callAst(push, arrayAst :: source :: Nil)))
+            case _ =>
+                val targetAst = astForExpr(target)
+                (
+                  targetAst.rootCodeOrEmpty,
+                  List(simpleAssignAst(targetAst, source, line(at), column(at)))
+                )
+      case Some(items) =>
+          val name = temporary.getOrElse(s"list_${getNewTmpName()}")
+          val tmp =
+              identifierNode(at, name, s"$$$name", TypeConstants.Any)
+          val variable = PhpVariable(PhpNameExpr(name, at.attributes), at.attributes)
+          val elements = items.zipWithIndex.map {
+              case (Some(item), position) =>
+                  val key   = item.key.getOrElse(PhpInt(position.toString, item.attributes))
+                  val fetch = PhpArrayDimFetchExpr(variable, Some(key), item.attributes)
+                  val (code, asts) =
+                      astForBinding(item.value, astForExpr(fetch), item.byRef, item)
+                  val written = item.key.map(_ => s"${keyCodeOf(key)} => ").getOrElse("")
+                  (s"$written${if item.byRef then "&" else ""}$code", asts)
+              case (None, _) => ("", Nil)
+          }
+          (
+            s"[${elements.map(_._1).mkString(", ")}]",
+            simpleAssignAst(Ast(tmp), source, line(at), column(at)) :: elements.flatMap(_._2)
+          )
+    end match
+  end astForBinding
 
-    simpleAssignAst(assignItemTargetAst, valueAst, line(stmt), column(stmt))
-  end getItemAssignAstForForeach
+  private def keyCodeOf(key: PhpExpr): String = key match
+    case scalar: PhpSimpleScalar                 => scalar.value
+    case PhpVariable(PhpNameExpr(name, _, _), _) => s"$$$name"
+    case _                                       => "..."
+
+  /** The items of `list(...)` or `[...]` written where a value is bound. */
+  private def destructuringItems(target: PhpExpr): Option[List[Option[PhpArrayItem]]] =
+      target match
+        case list: PhpListExpr   => Some(list.items)
+        case array: PhpArrayExpr => Some(array.items)
+        case _                   => None
+
+  /** `[$a, $b] = $source` is the block of its bindings with the temporary as its value. The source
+    * is evaluated once and before any target is written, so `[$a, $b] = [$b, $a]` swaps.
+    */
+  private def astForDestructuringAssign(assignment: PhpAssignment): Ast =
+    val name = s"list_${getNewTmpName()}"
+    val (_, bindings) = astForBinding(
+      assignment.target,
+      astForExpr(assignment.source),
+      byRef = false,
+      assignment,
+      Some(name)
+    )
+    Ast(blockNode(assignment))
+        .withChildren(bindings)
+        .withChild(Ast(identifierNode(assignment, name, s"$$$name", TypeConstants.Any)))
 
   private def simpleAssignAst(
     target: Ast,
@@ -935,6 +1011,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       tagWrittenNames(method, stmt.extendsNames, "extends")
       tagWrittenNames(method, stmt.implementedInterfaces, "implements")
       tagWrittenNames(method, traitNames, "use")
+      tagTraitAdaptations(method, fullName, stmt)
     }
 
     val createDefaultConstructor = stmt.hasConstructor
@@ -953,6 +1030,39 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         .withChildren(annotationAsts)
         .withChildren(bodyStmts)
   end astForNamedClass
+
+  /** The `as` and `insteadof` of a class's trait uses, which create no node: the call linker reads
+    * them from tags to resolve a method by its alias.
+    */
+  private def tagTraitAdaptations(
+    node: NewMethod,
+    className: String,
+    stmt: PhpClassLikeStmt
+  ): Unit =
+      stmt.stmts.collect { case use: PhpTraitUseStmt => use.adaptations }.flatten.foreach {
+          adaptation =>
+            val fields = adaptation match
+              case alias: PhpAliasAdaptation =>
+                  List(
+                    alias.traitName.map(_.name).getOrElse(""),
+                    alias.methodName.name,
+                    alias.newName.map(_.name).getOrElse(""),
+                    alias.newModifier.getOrElse(""),
+                    ""
+                  )
+              case precedence: PhpPrecedenceAdaptation =>
+                  List(
+                    precedence.traitName.name,
+                    precedence.methodName.name,
+                    "",
+                    "",
+                    precedence.insteadOf.map(_.name).mkString(",")
+                  )
+            val tag = NewTag().name(PhpCallLinker.TraitAdaptationTag)
+                .value((className :: fields).mkString(PhpCallLinker.AdaptationSeparator))
+            diffGraph.addNode(tag)
+            diffGraph.addEdge(node, tag, EdgeTypes.TAGGED_BY)
+      }
 
   /** The class each typed property of `stmt` declares, with the constructor's promoted parameters.
     */
@@ -1501,6 +1611,9 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         case arrayDimFetch: PhpArrayDimFetchExpr if arrayDimFetch.dimension.isEmpty =>
             // Rewrite `$xs[] = <value_expr>` as `array_push($xs, <value_expr>)` to simplify finding dataflows.
             astForEmptyArrayDimAssign(assignment, arrayDimFetch)
+
+        case target if destructuringItems(target).isDefined =>
+            astForDestructuringAssign(assignment)
 
         case _ =>
             val operatorName = assignment.assignOp

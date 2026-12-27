@@ -116,17 +116,20 @@ class HeldTaskCompletion(
 
   /** NB: true when the path has NO repeated element - the name has it backwards.
     *
-    * Two elements can only be equal when their nodes are, so a path whose nodes are all distinct -
-    * nearly every path - is answered from node ids alone, without building and hashing a tuple of
-    * (node, call-site stack, ...) per element.
+    * Two elements can only be equal when their nodes are, so an element is compared only with the
+    * earlier ones at the same node. Nothing is hashed but the node id: hashing an element walks its
+    * whole call-site stack, and long paths pass through the same nodes many times.
     */
   private def containsCycle(tableEntry: TableEntry): Boolean =
-    val path    = tableEntry.path
-    val nodeIds = new java.util.HashSet[java.lang.Long](path.size * 2)
-    if path.forall(x => nodeIds.add(x.node.id())) then true
-    else
-      val pathSeq = path.map(x => (x.node, x.callSiteStack, x.isOutputArg, x.outEdgeLabel))
-      pathSeq.distinct.size == pathSeq.size
+    val seen = new java.util.HashMap[Long, List[PathElement]](tableEntry.path.size * 2)
+    tableEntry.path.forall { x =>
+      val sameNode = seen.getOrDefault(x.node.id(), Nil)
+      seen.put(x.node.id(), x :: sameNode)
+      !sameNode.exists(y =>
+          x.isOutputArg == y.isOutputArg && x.outEdgeLabel == y.outEdgeLabel &&
+              x.callSiteStack == y.callSiteStack
+      )
+    }
 
   private def addCompletedTasksToMainTable(results: List[(TaskFingerprint, TableEntry)]): Unit =
       results.groupBy(_._1).foreach { case (fingerprint, resultList) =>

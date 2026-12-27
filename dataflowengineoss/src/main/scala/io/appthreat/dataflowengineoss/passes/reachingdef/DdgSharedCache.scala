@@ -59,8 +59,9 @@ final class DdgSharedCache(sharedAcrossMethods: Boolean = true):
   @volatile private var javaScriptGraph: Option[Boolean] = None
 
   /** True when the graph is JavaScript/TypeScript, where member chains (`route.query.next`) are the
-    * everyday way to reach a value and nested container reads need edges of their own (see
-    * `UsageAnalyzer`). Answered once per graph.
+    * everyday way to reach a value, so a member read is matched against every base under it (see
+    * `UsageAnalyzer`), and where every read of a captured variable sees the outer value. Answered
+    * once per graph.
     */
   def isJavaScript(method: Method): Boolean =
       javaScriptGraph.getOrElse {

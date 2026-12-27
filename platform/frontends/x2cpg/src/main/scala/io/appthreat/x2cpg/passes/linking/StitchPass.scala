@@ -2,7 +2,11 @@ package io.appthreat.x2cpg.passes.linking
 
 import io.appthreat.x2cpg.Defines
 import io.appthreat.x2cpg.passes.base.MethodStubCreator.createMethodStub
-import io.appthreat.x2cpg.passes.callgraph.{DynamicCallLinker, FunctionPointerCallLinker}
+import io.appthreat.x2cpg.passes.callgraph.{
+    DynamicCallLinker,
+    FunctionPointerCallLinker,
+    PhpCallLinker
+}
 import io.appthreat.x2cpg.passes.frontend.Dereference
 import io.appthreat.x2cpg.utils.LinkingUtil
 import io.shiftleft.codepropertygraph.Cpg
@@ -14,7 +18,13 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Type,
     TypeDecl
 }
-import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, NodeTypes, PropertyNames}
+import io.shiftleft.codepropertygraph.generated.{
+    DispatchTypes,
+    EdgeTypes,
+    Languages,
+    NodeTypes,
+    PropertyNames
+}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
 import overflowdb.BatchedUpdate.DiffGraphBuilder
@@ -81,7 +91,9 @@ class StitchPass(cpg: Cpg, dirtyUnits: Option[Set[String]] = None):
     // Phase 3: virtual dispatch. Its cost is hierarchy traversal, but it still consumes the shared
     // index for its type/method maps, avoiding two more whole-graph scans. Full stitch only.
     if dirtyUnits.isEmpty then
-      new DynamicCallLinker(cpg, Some(index)).createAndApply()
+      if cpg.metaData.language.headOption.contains(Languages.PHP) then
+        new PhpCallLinker(cpg).createAndApply()
+      else new DynamicCallLinker(cpg, Some(index)).createAndApply()
       new FunctionPointerCallLinker(cpg).createAndApply()
   end createAndApply
 end StitchPass

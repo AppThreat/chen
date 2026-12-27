@@ -1,11 +1,14 @@
 package io.appthreat.x2cpg.layers
 
 import io.shiftleft.codepropertygraph.Cpg
+import io.shiftleft.codepropertygraph.generated.Languages
 import io.shiftleft.passes.CpgPassBase
+import io.shiftleft.semanticcpg.language.*
 import io.appthreat.x2cpg.passes.callgraph.{
     DynamicCallLinker,
     FunctionPointerCallLinker,
     MethodRefLinker,
+    PhpCallLinker,
     StaticCallLinker
 }
 import io.shiftleft.semanticcpg.layers.{LayerCreator, LayerCreatorContext, LayerCreatorOptions}
@@ -19,7 +22,9 @@ object CallGraph:
       Iterator(
         new MethodRefLinker(cpg),
         new StaticCallLinker(cpg),
-        new DynamicCallLinker(cpg),
+        // PHP resolves methods by its own rules
+        if cpg.metaData.language.headOption.contains(Languages.PHP) then new PhpCallLinker(cpg)
+        else new DynamicCallLinker(cpg),
         new FunctionPointerCallLinker(cpg)
       )
 
