@@ -242,7 +242,9 @@ class JsDomRecognizerTest extends DataFlowCodeToCpgSuite:
           ))
           val outputs = cpg.tag.name("framework-output").call.code.l
           outputs should contain("res.send(name)")
-          outputs should contain("db.query('select ' + slug)")
+          // a database call sends nothing to the client: it is a sink of its own kind
+          outputs should not contain "db.query('select ' + slug)"
+          cpg.tag.name("library-call").call.code.l should contain("db.query('select ' + slug)")
           outputs.filter(_.contains("feedbackService")) shouldBe empty
           outputs.filter(_.contains("setFullYear")) shouldBe empty
           outputs should not contain "res.json()"

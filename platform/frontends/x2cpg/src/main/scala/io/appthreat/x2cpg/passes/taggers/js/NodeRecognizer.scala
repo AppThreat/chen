@@ -12,12 +12,13 @@ import JsTags.*
   * the same core modules and database clients.
   *
   * Sinks: commands (`child_process`), files (`fs`, `fs/promises`, `fs-extra`), code (`vm`, a
-  * computed `require`), SQL strings (`pg`, `mysql2`, `better-sqlite3`, `sqlite3`, `knex.raw`,
-  * `sequelize.query`, prisma's `$queryRawUnsafe`, db0's `exec`/`prepare`, `postgres`'s `unsafe`)
-  * outgoing requests (`http.request`, `got`, `undici`, `node-fetch`), and credential handling
-  * (`jsonwebtoken`'s `sign`, `bcrypt`/`bcryptjs`/`argon2` hashing). A tagged template (`` sql`...
-  * ${x}` ``, `` db.sql`...` ``) binds its values as parameters and is no SQL sink. `path.basename`
-  * keeps a file name inside its directory.
+  * computed `require`), template sources (`pug`, `ejs`, `handlebars`, `nunjucks`), SQL strings
+  * (`pg`, `mysql2`, `better-sqlite3`, `sqlite3`, `knex.raw`, `sequelize.query`, prisma's
+  * `$queryRawUnsafe`, db0's `exec`/`prepare`, `postgres`'s `unsafe`) outgoing requests
+  * (`http.request`, `got`, `undici`, `node-fetch`), and credential handling (`jsonwebtoken`'s
+  * `sign`, `bcrypt`/`bcryptjs`/`argon2` hashing). A tagged template (`` sql`... ${x}` ``, ``
+  * db.sql`...` ``) binds its values as parameters and is no SQL sink. `path.basename` keeps a file
+  * name inside its directory.
   *
   * Bindings are resolved through each file's imports and `require`s, including renames and
   * namespace imports (`import * as cp from 'node:child_process'`).
@@ -65,8 +66,9 @@ object NodeRecognizer extends JsFrameworkRecognizer:
   def applies(ctx: JsContext): Boolean =
       ctx.modules.uses(
         (Seq(CommandModule, CodeModule, "path", "http", "https", TokenModule) ++
-            FileModules ++ PasswordModules ++ SqlPackages ++ ServerRequestPackages)*
-      ) || NitroRecognizer.isNitroProject(ctx)
+            FileModules ++ PasswordModules ++ SqlPackages ++ ServerRequestPackages ++
+            TemplateEngines.keys)*
+      ) || NitroRecognizer.isNitroProject(ctx) || usesDynamicEngine(ctx)
 
   private val CommandFunctions =
       Set("exec", "execSync", "spawn", "spawnSync", "execFile", "execFileSync", "fork")
@@ -105,6 +107,22 @@ object NodeRecognizer extends JsFrameworkRecognizer:
   private val CodeFunctions =
       Set("runInNewContext", "runInThisContext", "runInContext", "compileFunction")
 
+  /** These run the code against a context object given second, which the code reads its values
+    * from: `runInContext('safeEval(lines)', { safeEval, lines })` evaluates `lines`.
+    */
+  private val ContextFunctions = Set("runInNewContext", "runInContext")
+
+  /** Template engines, and the functions that take the source of a template, which the engine
+    * compiles to code.
+    */
+  private val TemplateEngines: Map[String, Set[String]] = Map(
+    "pug"        -> Set("compile", "render"),
+    "jade"       -> Set("compile", "render"),
+    "ejs"        -> Set("compile", "render"),
+    "handlebars" -> Set("compile"),
+    "nunjucks"   -> Set("renderString")
+  )
+
   private val SqlMethods = Set(
     "query",
     "execute",
@@ -139,12 +157,13 @@ object NodeRecognizer extends JsFrameworkRecognizer:
   def run(ctx: JsContext): Unit =
     tagModuleCalls(ctx, Seq(CommandModule), CommandFunctions, Seq("shell-exec"))
     tagModuleCalls(ctx, FileModules, FileFunctions, Seq("file-io"))
-    tagModuleCalls(ctx, Seq(CodeModule), CodeFunctions, CodeSink)
+    tagModuleCalls(ctx, Seq(CodeModule), CodeFunctions, CodeSink, runsComputedCode)
     tagModuleCalls(ctx, Seq(TokenModule), Set("sign"), Seq("library-call"))
     tagModuleCalls(ctx, PasswordModules, Set("hash", "compare", "verify"), Seq("library-call"))
     tagScriptConstructors(ctx)
     tagDynamicRequire(ctx)
     tagSql(ctx)
+    tagTemplateSources(ctx)
     tagServerRequests(ctx)
     tagPathSanitizers(ctx)
 
@@ -156,7 +175,8 @@ object NodeRecognizer extends JsFrameworkRecognizer:
     ctx: JsContext,
     modules: Seq[String],
     functions: Set[String],
-    tags: Seq[String]
+    tags: Seq[String],
+    carriesInput: Call => Boolean = hasComputedArgument
   ): Unit =
     val files = ctx.modules.filesImporting(modules*)
     if files.isEmpty then return
@@ -179,7 +199,7 @@ object NodeRecognizer extends JsFrameworkRecognizer:
           files.contains(file) && moduleFunction(ctx, c, file, modules, functions)
         }
     // Only a computed argument can carry anything in; a constant command or path is no finding.
-    ctx.tagger.tag(calls.filter(hasComputedArgument), tags*)
+    ctx.tagger.tag(calls.filter(carriesInput), tags*)
   end tagModuleCalls
 
   private[js] def moduleFunction(
@@ -249,15 +269,74 @@ object NodeRecognizer extends JsFrameworkRecognizer:
           case _          => true
       }
 
-  /** `new vm.Script(code)` */
+  private val Evaluates = java.util.regex.Pattern.compile("(?i)eval\\w*\\s*\\(|\\bFunction\\s*\\(")
+
+  /** Computed code, or constant code that evaluates a value of its context object. Other constant
+    * code only reads the context as data, and an empty object literal holds nothing.
+    */
+  private def runsComputedCode(c: Call): Boolean =
+      hasComputedArgument(c) || ContextFunctions.contains(callName(c)) &&
+          c.argument.filter(_.argumentIndex == 1).exists(a => Evaluates.matcher(a.code).find()) &&
+          c.argument.filter(_.argumentIndex == 2).headOption.exists {
+              case _: Literal => false
+              case b: Block   => b.astChildren.isCall.nonEmpty
+              case _          => true
+          }
+
+  /** `new vm.Script(code)`, and `new Script(code)` with `Script` imported from `vm`. */
   private def tagScriptConstructors(ctx: JsContext): Unit =
     val files = ctx.modules.filesImporting(CodeModule)
     if files.isEmpty then return
-    val scripts = ctx.cpg.call.nameExact("<operator>.new", Operators.alloc)
+    val scripts = ctx.cpg.call.nameExact("<operator>.new")
         .filter(c => files.contains(c.method.filename))
-        .filter(c => c.code.matches("(?s)new\\s+([\\w$]+\\.)?Script\\(.*"))
+        .filter { c =>
+            constructedName(c).exists {
+                case List(local) =>
+                    ctx.modules.localNamesOf(c.method.filename, CodeModule, "Script")
+                        .contains(local)
+                case List(binding, "Script") =>
+                    ctx.modules.moduleBindingsOf(c.method.filename, CodeModule).contains(binding)
+                case _ => false
+            }
+        }
         .filter(hasComputedArgument)
     ctx.tagger.tag(scripts, CodeSink*)
+
+  private val ConstructorName = "(?s)new\\s+([\\w$]+(?:\\.[\\w$]+)*)\\s*\\(.*".r
+
+  /** The dotted name a `new` expression constructs: `vm.Script` of `new vm.Script(code)`. */
+  private def constructedName(c: Call): Option[List[String]] =
+      c.code match
+        case ConstructorName(name) => Some(name.split('.').toList)
+        case _                     => None
+
+  private val DynamicImport =
+      "(?s)^\\(?\\s*(?:await\\s+)?(?:import|require)\\(\\s*[\"']([^\"']+)[\"']\\s*\\)\\s*\\)?(?:\\.default)?$".r
+
+  /** `await import('pug')` binds nothing in the import index. */
+  private def usesDynamicEngine(ctx: JsContext): Boolean =
+      ctx.cpg.call.nameExact("import").argument.isLiteral.code.exists(code =>
+          TemplateEngines.contains(code.drop(1).dropRight(1))
+      )
+
+  /** `pug.compile(source)`: the engine turns the source of a template into code and runs it. The
+    * engine is bound by an import, a `require` or an awaited `import()`.
+    */
+  private def tagTemplateSources(ctx: JsContext): Unit =
+    val functions = TemplateEngines.values.flatten.toSet
+    val calls = ctx.cpg.call.filter(c => functions.contains(callName(c))).filter { c =>
+      val file    = c.method.filename
+      val engines = TemplateEngines.collect { case (p, fs) if fs.contains(callName(c)) => p }
+      hasComputedArgument(c) && (
+        moduleFunction(ctx, c, file, engines.toSeq, Set(callName(c))) ||
+            receiverOf(c).exists(r =>
+                JsValues.origin(r).code match
+                  case DynamicImport(module) => engines.exists(_ == module)
+                  case _                     => false
+            )
+      )
+    }
+    ctx.tagger.tag(calls, "template-injection")
 
   /** `require(name)` with a computed name loads and runs whatever module it names. */
   private def tagDynamicRequire(ctx: JsContext): Unit =

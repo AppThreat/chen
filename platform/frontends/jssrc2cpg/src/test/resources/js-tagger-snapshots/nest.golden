@@ -16,8 +16,8 @@ framework-input=	app.controller.ts:12	METHOD_PARAMETER_IN	body: any
 framework-input=	app.controller.ts:17	METHOD_PARAMETER_IN	x: string
 framework-input=	app.controller.ts:7	METHOD_PARAMETER_IN	id: string
 framework-input=	app.controller.ts:7	METHOD_PARAMETER_IN	q: string
-framework-output=	app.controller.ts:8	CALL	this.db.query('select * from items where id = ' + id + q)
 framework-route=	app.controller.ts:11	METHOD	@Create()   add(@Body() body: any) {     exec(body.cmd);     return body;   }
 framework-route=	app.controller.ts:6	METHOD	@Get(':id')   find(@Param('id') id: string, @Query('q') q: string) {     return this.db.query('select * from items where id = ' + id + q);   }
+library-call=	app.controller.ts:8	CALL	this.db.query('select * from items where id = ' + id + q)
 node:child_process=	app.controller.ts:13	CALL	exec(body.cmd)
 shell-exec=	app.controller.ts:13	CALL	exec(body.cmd)

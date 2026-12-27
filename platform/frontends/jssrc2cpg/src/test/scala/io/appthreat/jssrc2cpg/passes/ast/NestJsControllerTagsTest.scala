@@ -148,7 +148,7 @@ class NestJsControllerTagsTest extends DataFlowCodeToCpgSuite:
             "article.service.ts"
           ))
 
-          cpg.call.nameExact("save").where(_.tag.name("framework-output")).code.l shouldBe List(
+          cpg.call.nameExact("save").where(_.tag.name("library-call")).code.l shouldBe List(
             "this.articleRepository.save(articleData)"
           )
           // a call whose first argument is a constant - the query-builder alias - binds its
