@@ -1,11 +1,16 @@
 package io.appthreat.x2cpg.passes.linking
 
 import io.appthreat.x2cpg.passes.base.MethodStubCreator
-import io.appthreat.x2cpg.passes.callgraph.{DynamicCallLinker, MethodRefLinker, StaticCallLinker}
+import io.appthreat.x2cpg.passes.callgraph.{
+    DynamicCallLinker,
+    MethodRefLinker,
+    PhpCallLinker,
+    StaticCallLinker
+}
 import io.appthreat.x2cpg.passes.typerelations.{AliasLinkerPass, TypeHierarchyPass}
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.nodes.*
-import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, PropertyNames}
+import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, Languages, PropertyNames}
 import io.shiftleft.semanticcpg.language.*
 import overflowdb.BatchedUpdate.DiffGraphBuilder
 import overflowdb.util.DiffTool
@@ -102,6 +107,43 @@ class StitchPassTests extends AnyWordSpec with Matchers:
       val viaStitch = buildBase()
       new StitchPass(viaStitch).createAndApply()
 
+      val diff = DiffTool.compare(viaPasses.graph, viaStitch.graph).asScala.toList
+      withClue(diff.mkString("\n")) {
+          diff shouldBe empty
+      }
+
+    "link an inherited PHP method as the whole-graph linking passes do" in:
+      def buildPhp(): Cpg =
+        val cpg  = buildBase()
+        val diff = new DiffGraphBuilder
+        diff.addNode(NewMetaData().language(Languages.PHP).version("0.1"))
+        val parent = NewTypeDecl().name("P").fullName("P").code("class P").filename("p.php")
+        val child = NewTypeDecl().name("C").fullName("C").code("class C extends P")
+            .filename("p.php").inheritsFromTypeFullName(Seq("P"))
+        val run = NewMethod().name("run").fullName("P->run").signature("sig_run")
+            .filename("p.php").order(1)
+        val call = NewCall().name("run").methodFullName("C->run").signature("sig_run")
+            .dispatchType(DispatchTypes.DYNAMIC_DISPATCH).code("$c->run()").order(3)
+        List(parent, child, run, call, NewType().name("P").fullName("P")).foreach(diff.addNode(_))
+        diff.addEdge(parent, run, EdgeTypes.AST)
+        diff.addEdge(cpg.method.nameExact("foo").head, call, EdgeTypes.CONTAINS)
+        overflowdb.BatchedUpdate.applyDiff(cpg.graph, diff)
+        cpg
+
+      val viaPasses = buildPhp()
+      viaPasses.graph.indexManager.createNodePropertyIndex(PropertyNames.FULL_NAME)
+      new MethodStubCreator(viaPasses).createAndApply()
+      new TypeHierarchyPass(viaPasses).createAndApply()
+      new AliasLinkerPass(viaPasses).createAndApply()
+      new MethodRefLinker(viaPasses).createAndApply()
+      new StaticCallLinker(viaPasses).createAndApply()
+      new PhpCallLinker(viaPasses).createAndApply()
+
+      val viaStitch = buildPhp()
+      new StitchPass(viaStitch).createAndApply()
+
+      viaStitch.call.methodFullNameExact("C->run").callee(using NoResolve).fullName.l shouldBe
+          List("P->run")
       val diff = DiffTool.compare(viaPasses.graph, viaStitch.graph).asScala.toList
       withClue(diff.mkString("\n")) {
           diff shouldBe empty

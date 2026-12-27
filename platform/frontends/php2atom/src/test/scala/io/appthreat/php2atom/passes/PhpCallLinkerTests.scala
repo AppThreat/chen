@@ -1,0 +1,99 @@
+package io.appthreat.php2atom.passes
+
+import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
+import io.appthreat.x2cpg.passes.callgraph.PhpCallLinker
+import io.shiftleft.codepropertygraph.Cpg
+import io.shiftleft.semanticcpg.language.*
+
+class PhpCallLinkerTests extends PhpCode2CpgFixture:
+
+  private def targets(cpg: Cpg, callCode: String): List[String] =
+      cpg.call.codeExact(callCode).callee.fullName.l.sorted
+
+  "static:: and $this-> reach overrides, self:: and parent:: do not" in {
+      val cpg = code("""<?php
+        |class P { function run() {} }
+        |class C extends P {
+        |  function run() {}
+        |  function go() { $this->run(1); static::run(2); self::run(3); parent::run(4); }
+        |}
+        |class D extends C { function run() {} }
+        |""".stripMargin)
+
+      targets(cpg, "$this->run(1)") shouldBe List("C->run", "D->run")
+      targets(cpg, "static::run(2)") shouldBe List("C->run", "D->run")
+      targets(cpg, "self::run(3)") shouldBe List("C->run")
+      targets(cpg, "parent::run(4)") shouldBe List("P->run")
+  }
+
+  "a declared receiver reaches the overrides, a new one only its class" in {
+      val cpg = code("""<?php
+        |class P { function run() {} }
+        |class C extends P { function run() {} }
+        |function f(P $p) { $p->run(1); $o = new P(); $o->run(2); }
+        |""".stripMargin)
+
+      targets(cpg, "$p->run(1)") shouldBe List("C->run", "P->run")
+      targets(cpg, "$o->run(2)") shouldBe List("P->run")
+  }
+
+  "a method the project does not declare keeps its stub, and the call keeps its name" in {
+      val cpg = code("""<?php
+        |class P extends \Vendor\Base { function go() { $this->loadHtml(1); $this->run(2); }
+        |  function run() {} }
+        |""".stripMargin)
+
+      def external = cpg.call.codeExact("$this->loadHtml(1)")
+      external.methodFullName.l shouldBe List("<unresolvedNamespace>\\$this->loadHtml")
+      external.callee.isExternal.l shouldBe List(true)
+      def own = cpg.call.codeExact("$this->run(2)")
+      own.methodFullName.l shouldBe List("<unresolvedNamespace>\\$this->run")
+      own.callee.fullName.l shouldBe List("P->run")
+  }
+
+  "a library class's method overridden in a subclass keeps the stub beside the override" in {
+      val cpg = code("""<?php
+        |class P extends \Vendor\Base { function go() { $this->load(1); } }
+        |class C extends P { function load() {} }
+        |""".stripMargin)
+
+      targets(cpg, "$this->load(1)") shouldBe
+          List("<unresolvedNamespace>\\$this->load", "C->load")
+  }
+
+  "trait precedence, aliases and visibility decide the method" in {
+      val cpg = code("""<?php
+        |trait A { function run() {} }
+        |trait B { function run() {} }
+        |class C {
+        |  use A, B { A::run insteadof B; B::run as other; }
+        |  function go() { $this->run(1); $this->Other(2); }
+        |}
+        |""".stripMargin)
+
+      targets(cpg, "$this->run(1)") shouldBe List("A->run")
+      targets(cpg, "$this->Other(2)") shouldBe List("B->run")
+  }
+
+  "one call reaches at most the capped number of methods" in {
+      val subclasses =
+          (1 to PhpCallLinker.MaxTargets + 5).map(i => s"class C$i extends P { function run() {} }")
+      val cpg = code(
+        s"<?php\nclass P { function run() {} function go() { $$this->run(1); } }\n${subclasses.mkString("\n")}\n"
+      )
+
+      targets(cpg, "$this->run(1)") shouldBe List("P->run")
+  }
+
+  "no call has two edges to one method" in {
+      val cpg = code("""<?php
+        |class P { static function run() {} function go() { self::run(1); $this->run(2); P::run(3); } }
+        |""".stripMargin)
+
+      cpg.call.name("run").l.foreach { call =>
+        val callees = call.callee.id.l
+        callees shouldBe callees.distinct
+        callees.size shouldBe 1
+      }
+  }
+end PhpCallLinkerTests

@@ -20,9 +20,11 @@ import io.shiftleft.semanticcpg.language.NoResolve
 import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import org.slf4j.{Logger, LoggerFactory}
 
+import scala.collection.concurrent.TrieMap
+
 /** Creation of new tasks from results of completed tasks.
   */
-class TaskCreator(context: EngineContext):
+class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments):
 
   private val logger: Logger = LoggerFactory.getLogger(this.getClass)
 
@@ -69,8 +71,8 @@ class TaskCreator(context: EngineContext):
           ArgumentBinding.isKeywordVariadic(param) &&
               !inCallee.exists(_.isInstanceOf[MethodParameterOut])
         )(inCallee.headOption.flatMap(ArgumentBinding.keyRead(_, inCallee.lift(1)))).flatten
-        def paramToArgs(param: MethodParameterIn): List[Expression] =
-            this.paramToArgs(param).filter(arg =>
+        def readByKey(args: List[Expression]): List[Expression] =
+            args.filter(arg =>
                 key.forall(k =>
                     arg.argumentName.forall(n => n == k || n == ArgumentBinding.MappingUnpackName)
                 )
@@ -78,7 +80,7 @@ class TaskCreator(context: EngineContext):
         result.callSiteStack match
           case callSite :: tail =>
               // Case 1
-              paramToArgs(param).filter(x => x.inCall.exists(c => c == callSite)).map { arg =>
+              readByKey(parameterArguments.atCallSite(param, callSite)).map { arg =>
                   ReachableByTask(
                     result.taskStack :+ TaskFingerprint(arg, tail, result.callDepth - 1),
                     result.path
@@ -86,7 +88,7 @@ class TaskCreator(context: EngineContext):
               }
           case _ =>
               // Case 2
-              paramToArgs(param).map { arg =>
+              readByKey(parameterArguments.atAllCallSites(param)).map { arg =>
                   ReachableByTask(
                     result.taskStack :+ TaskFingerprint(arg, List(), result.callDepth + 1),
                     result.path
@@ -100,44 +102,6 @@ class TaskCreator(context: EngineContext):
       results.collect {
           case r: ReachableByResult if r.path.head.node.isInstanceOf[MethodParameterIn] => r
       }
-
-  /** For a given parameter of a method, determine all corresponding arguments at all call sites to
-    * the method.
-    */
-  private def paramToArgs(param: MethodParameterIn): List[Expression] =
-    val args = paramToArgsOfCallers(param) ++ paramToMethodRefCallReceivers(param)
-    if args.size > context.config.maxArgsToAllow then
-      List()
-    else
-      args
-
-  // Named and unpacked arguments bind by name, not by index (see ArgumentBinding).
-  private def paramToArgsOfCallers(param: MethodParameterIn): List[Expression] =
-      NoResolve
-          .getMethodCallsites(param.method)
-          .collectAll[Call]
-          .flatMap(ArgumentBinding.argumentsBinding(_, param))
-          .filterNot(ImplicitReceiver.matches)
-          .l
-
-  /** Expand to receiver objects of calls that reference the method of the parameter, e.g., if
-    * `param` is a parameter of `m`, return `foo` in `foo.bar(m)`. A JavaScript callback's own
-    * `this` receives nothing this way: an arrow function's is its definer's, a function's whatever
-    * the caller binds. A plain call (`watch(source, (v) => ...)`, `exec(cmd, (err, out) => ...)`)
-    * has no receiver to hand on - its callback gets what the call was given.
-    */
-  private def paramToMethodRefCallReceivers(param: MethodParameterIn): List[Expression] =
-      if param.name == "this" && ImplicitReceiver.isJs(param.graph()) then Nil
-      else
-        MethodRefIndex.referencing(param.graph(), param.method.fullName).iterator.inCall.l
-            .flatMap { call =>
-                call.argument.filter(_.argumentIndex == 0).l match
-                  case List(receiver) if ImplicitReceiver.matches(receiver) =>
-                      call.argument.filter(a =>
-                          a.argumentIndex > 0 && !a.isInstanceOf[MethodRef]
-                      ).l
-                  case receivers => receivers
-            }
 
   /** Create new tasks from all results that end in an output argument, including return arguments.
     * In this case, we want to traverse to corresponding method output parameters and method return
@@ -157,7 +121,7 @@ class TaskCreator(context: EngineContext):
                     .flatMap(x => NoResolve.getCalledMethods(x).methodReturn.map(y => (x, y)))
                     .iterator
 
-                methodReturns.flatMap { case (call, methodReturn) =>
+                val byCallee = methodReturns.map { case (call, methodReturn) =>
                     val method = methodReturn.method
                     val returnStatements =
                         methodReturn._reachingDefIn.toList.collect { case r: Return => r }
@@ -168,18 +132,19 @@ class TaskCreator(context: EngineContext):
                     // default in which every argument and the receiver taint the call result.
                     if !MethodExplorability.isExplorable(method) then
                       val newPath = path
-                      (call.receiver.l ++ call.argument.l).map { arg =>
-                        val taskStack = result.taskStack :+ TaskFingerprint(
-                          arg,
-                          result.callSiteStack,
-                          callDepth
-                        )
-                        ReachableByTask(taskStack, newPath)
-                      }
+                      withinExpansionLimit((call.receiver.l ++ call.argument.l).toVector.map {
+                          arg =>
+                            val taskStack = result.taskStack :+ TaskFingerprint(
+                              arg,
+                              result.callSiteStack,
+                              callDepth
+                            )
+                            ReachableByTask(taskStack, newPath)
+                      })
                     else if summaryProvesUntaintableReturn(method) then
                       Vector.empty
                     else
-                      returnStatements.map { returnStatement =>
+                      returnStatements.toVector.map { returnStatement =>
                         val newPath =
                             Vector(PathElement(methodReturn, result.callSiteStack)) ++ path
                         val taskStack =
@@ -191,7 +156,8 @@ class TaskCreator(context: EngineContext):
                         ReachableByTask(taskStack, newPath)
                       }
                     end if
-                }
+                }.toVector
+                calleesWithinExpansionLimit(byCallee)
             case _ => Vector.empty
         }
     }
@@ -199,11 +165,16 @@ class TaskCreator(context: EngineContext):
     val forArgs = outArgsAndCalls.flatMap { case (result, args, path, callDepth) =>
         args.toList.flatMap {
             case arg: Expression =>
-                val outParams = if result.callSiteStack.nonEmpty then
-                  List[MethodParameterOut]()
-                else
-                  argToOutputParams(arg).l
-                outParams
+                val outParams = result.callSiteStack match
+                  case Nil => argToOutputParams(arg).l
+                  // The walk is inside a callee that hands the object on to another method, as
+                  // a constructor does that calls a setter. That method is followed when it
+                  // writes the object. Following every nested callee would walk through most
+                  // of a class for each method called on `$this`.
+                  case List(callSite) if !arg.inCall.contains(callSite) =>
+                      argToOutputParams(arg).filter(isWritten).l
+                  case _ => List[MethodParameterOut]()
+                withinExpansionLimit(outParams.toVector
                     // Only callees the engine can explore have output parameters worth
                     // expanding into; a bodyless external method's "out parameter" is the
                     // permissive default's fiction, not a place taint can pass through.
@@ -223,7 +194,7 @@ class TaskCreator(context: EngineContext):
                         ),
                         path
                       )
-                    }
+                    })
             case _ => Vector.empty
         }
     }
@@ -250,8 +221,18 @@ class TaskCreator(context: EngineContext):
             case _ => Vector.empty
         }
     }
-    restrictSize(forCalls) ++ restrictSize(forArgs) ++ restrictSize(forMethodRefs)
+    forCalls ++ forArgs ++ forMethodRefs
   end tasksForUnresolvedOutArgs
+
+  /** Whether the method itself assigns to the parameter or to a part of it. */
+  private def isWritten(param: MethodParameterOut): Boolean =
+      param._reachingDefIn.exists {
+          case written: Expression =>
+              written.argumentIndex == 1 && written.inCall.exists(c =>
+                  c.name.startsWith(Operators.assignment) || c.name == "array_push"
+              )
+          case _ => false
+      }
 
   /** When method flow summaries are enabled, an output parameter whose summary proves it carries no
     * taint from any origin can be skipped: exploring the callee for a flow into it would find
@@ -293,12 +274,108 @@ class TaskCreator(context: EngineContext):
         }
         .flatten
 
-  private def restrictSize(l: Vector[ReachableByTask]): Vector[ReachableByTask] =
-      if l.size <= context.config.maxOutputArgsExpansion then
-        l
-      else
-        Vector()
+  // `maxOutputArgsExpansion` bounds how many alternatives one step of the walk may fan out to: the
+  // arguments of one opaque call, the out parameters behind one argument, the callees of one call.
+  // It is applied to each step on its own, so that a step over the limit costs no other step its
+  // tasks. The return statements of a callee are not alternatives to choose between, they are that
+  // method's body, and are all followed.
+  private def withinExpansionLimit(tasks: Vector[ReachableByTask]): Vector[ReachableByTask] =
+      if tasks.sizeIs <= context.config.maxOutputArgsExpansion then tasks
+      else overExpansionLimit(tasks.size)
+
+  private def calleesWithinExpansionLimit(
+    byCallee: Vector[Vector[ReachableByTask]]
+  ): Vector[ReachableByTask] =
+    val callees = byCallee.count(_.nonEmpty)
+    if callees <= context.config.maxOutputArgsExpansion then byCallee.flatten
+    else overExpansionLimit(callees)
+
+  private def overExpansionLimit(alternatives: Int): Vector[ReachableByTask] =
+    logger.debug(
+      s"Not following a step with $alternatives alternatives, over the limit of " +
+          context.config.maxOutputArgsExpansion
+    )
+    Vector.empty
 end TaskCreator
+
+/** The expressions that supply a method's parameter from outside the method: an argument of a call
+  * to the method, or, where a call is handed a reference to the method (a callback), what that call
+  * passes on to it.
+  *
+  * A walk that entered the method through a call site asks about that call alone. The answer is
+  * bounded by the arguments of one call, so it has no limit. A walk that has no call site to return
+  * to asks about every caller. That is the fan-out `maxArgsToAllow` bounds, and a parameter with
+  * more arguments than that over all its callers is not followed. The answer over all callers does
+  * not depend on the task that asks, so it is computed once per parameter and kept for the query.
+  * The graph must not change while the instance is in use.
+  */
+class ParameterArguments(maxArgsToAllow: Int):
+
+  private val logger: Logger = LoggerFactory.getLogger(this.getClass)
+
+  private val overAllCallers = TrieMap.empty[Long, List[Expression]]
+
+  def atCallSite(param: MethodParameterIn, callSite: Call): List[Expression] =
+    val passed =
+        if callSite._callOut.contains(param.method) then argumentsOfCall(param, callSite).toList
+        else Nil
+    // once for each reference to the method among the call's arguments
+    val handedOn =
+        if receivesNothingFromCallbacks(param) then Nil
+        else
+          callSite.argument.iterator
+              .collect {
+                  case ref: MethodRef if ref.methodFullName == param.method.fullName => ref
+              }
+              .flatMap(_ => handedToCallback(callSite))
+              .toList
+    passed ++ handedOn
+
+  def atAllCallSites(param: MethodParameterIn): List[Expression] =
+      overAllCallers.getOrElseUpdate(param.id(), argumentsOfAllCallers(param))
+
+  private def argumentsOfAllCallers(param: MethodParameterIn): List[Expression] =
+    val direct = param.method._callIn.distinct
+        .collectAll[Call]
+        .flatMap(argumentsOfCall(param, _))
+    // `++` evaluates its right side only once the left one is exhausted, and `take` stops both
+    // at the first argument over the limit
+    val oneOver = math.min(maxArgsToAllow, Int.MaxValue - 1) + 1
+    val args    = (direct ++ argumentsOfReferences(param)).take(oneOver).toList
+    if args.sizeIs > maxArgsToAllow then
+      logger.debug(
+        s"Not following parameter ${param.name} of ${param.method.fullName} into its callers: " +
+            s"they pass more than $maxArgsToAllow arguments"
+      )
+      Nil
+    else args
+
+  // Named and unpacked arguments bind by name, not by index (see ArgumentBinding).
+  private def argumentsOfCall(param: MethodParameterIn, call: Call): Iterator[Expression] =
+      ArgumentBinding.argumentsBinding(call, param).filterNot(ImplicitReceiver.matches)
+
+  private def argumentsOfReferences(param: MethodParameterIn): Iterator[Expression] =
+      if receivesNothingFromCallbacks(param) then Iterator.empty
+      else
+        MethodRefIndex.referencing(param.graph(), param.method.fullName).iterator.inCall
+            .flatMap(handedToCallback)
+
+  /** A JavaScript callback's own `this` receives nothing from the call it is handed to: an arrow
+    * function's is its definer's, a function's whatever the caller binds.
+    */
+  private def receivesNothingFromCallbacks(param: MethodParameterIn): Boolean =
+      param.name == "this" && ImplicitReceiver.isJs(param.graph())
+
+  /** What a call that is handed a reference to a method passes on to it: the receiver, `foo` in
+    * `foo.bar(m)`. A plain call (`watch(source, (v) => ...)`, `exec(cmd, (err, out) => ...)`) has
+    * no receiver to hand on - its callback gets what the call was given.
+    */
+  private def handedToCallback(call: Call): List[Expression] =
+      call.argument.filter(_.argumentIndex == 0).l match
+        case List(receiver) if ImplicitReceiver.matches(receiver) =>
+            call.argument.filter(a => a.argumentIndex > 0 && !a.isInstanceOf[MethodRef]).l
+        case receivers => receivers
+end ParameterArguments
 
 /** METHOD_REF nodes by the method full name they reference, per graph.
   *

@@ -1897,11 +1897,6 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         .newTagNode("framework-output")
         .store()(using dstGraph)
 
-    atom.call.code("\\$_(GET|POST|FILES|REQUEST|COOKIE|SESSION|ENV).*")
-        .argument
-        .newTagNode("framework-input")
-        .store()(using dstGraph)
-
     // WordPress patterns
     atom.method.name("add_action").parameter.newTagNode("framework-input").store()(using dstGraph)
     atom.method.name("add_filter").parameter.newTagNode("framework-input").store()(using dstGraph)

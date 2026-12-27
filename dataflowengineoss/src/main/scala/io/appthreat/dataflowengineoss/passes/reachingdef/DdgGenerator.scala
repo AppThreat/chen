@@ -46,9 +46,10 @@ class DdgGenerator(
     val gen = solution.problem.transferFunction.asInstanceOf[ReachingDefTransferFunction].gen
 
     val allNodes = in.keys.toList
-    // JavaScript-only refinements of the def-use edges: nested member reads and closure captures.
-    val nestedContainers = sharedCache.isJavaScript(method)
-    val usageAnalyzer    = new UsageAnalyzer(problem, in, nestedContainers)
+    // two refinements of the def-use edges are for JavaScript only: the whole base chain of a
+    // member read, and closure captures
+    val javaScript    = sharedCache.isJavaScript(method)
+    val usageAnalyzer = new UsageAnalyzer(problem, in, matchBaseChain = javaScript)
 
     /** Add an edge from the entry node to each node that does not have other incoming definitions.
       */
@@ -106,17 +107,15 @@ class DdgGenerator(
           }
       }
 
-      // JavaScript: a read of a read (`route.query.next`, `e.data[k]`, `path.split('#')[1]`) takes
-      // its value from the inner expression. Field and index accesses generate no definition of
-      // their own, so that taint passes through them unharmed, and that also left the inner
-      // expression with no edge into the access on its result: a value tagged at `route.query`
-      // never reached `route.query.next`, and a walk that starts AT the access (`data.motd`, the
-      // `{@html data.motd}` sink) found no incoming edge at all when the base was a plain
-      // identifier.
-      if nestedContainers && usageAnalyzer.isContainerAccess(call) then
+      // An access to a part of a value (`v["k"]`, `v.f`, `*v`) defines nothing, so that taint
+      // passes through it unharmed, and it is reached by the definitions that name the variable
+      // it reads. A value that is computed has no such name: a call's result
+      // (`explode(",", $s)[1]`, `f().k`), another access (`$a["b"]["c"]`, `route.query.next`),
+      // a coalesce, a conditional or a cast. The access takes its value from that expression.
+      if usageAnalyzer.isContainerAccess(call) then
         call.argument.headOption.foreach {
-            case inner: Call => addEdge(inner, call, nodeToEdgeLabel(inner))
-            case _           =>
+            case operand: Call => addEdge(operand, call, nodeToEdgeLabel(operand))
+            case _             =>
         }
 
       // This handles `foo(new Bar())`, which is lowered to
@@ -217,7 +216,7 @@ class DdgGenerator(
       // location.href = next })`), and a use in the closure defines nothing for a later use to be
       // reached from, so an edge to the first read alone (the `if (next)` test) left the read in
       // the sink unconnected.
-      if nestedContainers then
+      if javaScript then
         method._identifierViaContainsOut.foreach { identifier =>
             firstUsages(identifier).foreach { usage =>
                 if usage.method != method &&
@@ -334,7 +333,7 @@ end DdgGenerator
 private class UsageAnalyzer(
   problem: DataFlowProblem[StoredNode, mutable.BitSet],
   in: Map[StoredNode, Set[Definition]],
-  nestedContainers: Boolean = false
+  matchBaseChain: Boolean = false
 ):
 
   val numberToNode: Map[Definition, StoredNode] =
@@ -445,7 +444,7 @@ private class UsageAnalyzer(
     */
   private def baseChain(base: Expression): List[Expression] =
       base match
-        case inner: Call if nestedContainers && containerSet.contains(inner.name) =>
+        case inner: Call if matchBaseChain && containerSet.contains(inner.name) =>
             base :: inner.argument.headOption.toList.flatMap(baseChain)
         case _ => List(base)
 

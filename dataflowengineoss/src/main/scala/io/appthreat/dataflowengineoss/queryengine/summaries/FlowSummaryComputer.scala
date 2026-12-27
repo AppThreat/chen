@@ -156,6 +156,8 @@ object FlowSummaryComputer:
         inDegree(to) -= 1
         if inDegree(to) == 0 then queue.enqueue(to)
       }
-    callerFirst.reverse.map(components).toSeq
+    // the components are addressed by position, which a linear sequence answers by walking it
+    val byPosition = components.toVector
+    callerFirst.reverse.map(byPosition).toSeq
   end calleeFirstOrder
 end FlowSummaryComputer

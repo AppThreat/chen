@@ -45,6 +45,8 @@ class Engine(context: EngineContext):
   private var numberOfTasksRunning: Int                                       = 0
   private val started: mutable.HashSet[TaskFingerprint] = mutable.HashSet[TaskFingerprint]()
   private val held: mutable.Buffer[ReachableByTask]     = mutable.Buffer()
+  private var parameterArguments: ParameterArguments =
+      new ParameterArguments(context.config.maxArgsToAllow)
 
   /** Determine flows from sources to sinks by exploring the graph backwards from sinks to sources.
     * Returns the list of results along with a ResultTable, a cache of known paths created during
@@ -61,6 +63,7 @@ class Engine(context: EngineContext):
     numberOfTasksRunning = 0
     started.clear()
     held.clear()
+    parameterArguments = new ParameterArguments(context.config.maxArgsToAllow)
 
   private def createOneTaskPerSink(sinks: List[CfgNode]) =
       sinks.map(sink => ReachableByTask(List(TaskFingerprint(sink, List(), 0)), Vector()))
@@ -149,7 +152,7 @@ class Engine(context: EngineContext):
     sources: Set[CfgNode]
   ) extends Callable[TaskSummary]:
     override def call(): TaskSummary =
-        try new TaskSolver(task, context, sources).call()
+        try new TaskSolver(task, context, sources, parameterArguments).call()
         catch
           case NonFatal(first) =>
               // Logged at debug, not warn: a retry that then SUCCEEDS costs nothing and is
@@ -159,7 +162,7 @@ class Engine(context: EngineContext):
               logger.debug(
                 s"Data flow task failed; retrying once synchronously: $first"
               )
-              new TaskSolver(task, context, sources).call()
+              new TaskSolver(task, context, sources, parameterArguments).call()
 
   private def extractResultsFromTable(sinks: List[CfgNode]): List[TableEntry] =
       sinks.flatMap { sink =>
@@ -350,7 +353,8 @@ case class EngineContext(
   * @param maxArgsToAllow
   *   max limit to determine all corresponding arguments at all call sites to the method
   * @param maxOutputArgsExpansion
-  *   max limit on number arguments for which tasks will be created for unresolved arguments
+  *   max number of alternatives one step of the walk fans out to: the arguments of an opaque call,
+  *   the out parameters behind an argument, or the callees of a call
   */
 case class EngineConfig(
   var maxCallDepth: Int = 3,

@@ -461,25 +461,17 @@ class OperatorTests extends PhpCode2CpgFixture:
       }
   }
 
-  "temporary list implementation should work" in {
-      // TODO This is a simple placeholder implementation that represents most of the useful information
-      //  in the AST, while being pretty much unusable for dataflow. A better implementation needs to follow.
+  "list() in an assignment binds each element to its target" in {
       val cpg = code("<?php\nlist($a, $b) = $arr;")
 
-      inside(cpg.call.nameExact("list").l) { case List(listCall: Call) =>
-          listCall.methodFullName shouldBe PhpOperators.listFunc
-          listCall.code shouldBe "list($a,$b)"
-          listCall.lineNumber shouldBe Some(2)
-          inside(listCall.argument.l) { case List(aArg: Identifier, bArg: Identifier) =>
-              aArg.name shouldBe "a"
-              aArg.code shouldBe "$a"
-              aArg.lineNumber shouldBe Some(2)
-
-              bArg.name shouldBe "b"
-              bArg.code shouldBe "$b"
-              bArg.lineNumber shouldBe Some(2)
-          }
-      }
+      val bindings = cpg.call.nameExact(Operators.assignment).l
+      bindings.code.l shouldBe List(
+        "$list_tmp0 = $arr",
+        "$a = $list_tmp0[0]",
+        "$b = $list_tmp0[1]"
+      )
+      bindings.lineNumber.l.distinct shouldBe List(Int.box(2))
+      cpg.call.nameExact("list").size shouldBe 0
   }
 
   "include calls" should {

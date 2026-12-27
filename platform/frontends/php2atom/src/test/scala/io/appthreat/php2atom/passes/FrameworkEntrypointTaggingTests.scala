@@ -22,6 +22,24 @@ class FrameworkEntrypointTaggingTests extends PhpCode2CpgFixture:
   private val FrameworkRoute = "framework-route"
   private val FrameworkInput = "framework-input"
 
+  "methods named like a route registration" should {
+
+      "have their parameters tagged as framework-input, but not the object itself" in {
+          val cpg = code("""<?php
+          |class PostsController {
+          |  public function get_post($id) {
+          |    return $this->find($id);
+          |  }
+          |}
+          |""".stripMargin)
+          new ChennaiTagsPass(cpg).createAndApply()
+
+          cpg.method.name("get_post").parameter.where(
+            _.tag.nameExact(FrameworkInput)
+          ).name.l shouldBe List("id")
+      }
+  }
+
   "attribute routes" should {
 
       "tag a controller method annotated #[Route(\"/users\")] as framework-route and its params as framework-input" in {
