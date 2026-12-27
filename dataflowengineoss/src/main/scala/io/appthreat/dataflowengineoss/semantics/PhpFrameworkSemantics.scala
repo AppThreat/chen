@@ -81,12 +81,30 @@ object PhpFrameworkSemantics:
 
   /** WordPress. */
   object WordPress:
-    /** Superglobal sources: access is `<operator>.indexAccess` over these identifier names.
-      * `_SERVER` is included because `HTTP_REFERER`, `REQUEST_URI`, `QUERY_STRING` and friends are
-      * attacker controlled and are real XSS / SQLi vectors.
+    /** The superglobals whose reads are sources. `_SESSION` holds what earlier requests stored.
+      * `$_ENV` is the process environment, not request data, and is left out. `_SERVER` is included
+      * because `HTTP_REFERER`, `REQUEST_URI`, `QUERY_STRING` and friends are attacker controlled
+      * and are real XSS / SQLi vectors.
       */
     val sourceSuperglobals: Set[String] =
-        Set("_GET", "_POST", "_REQUEST", "_COOKIE", "_SERVER")
+        Set("_GET", "_POST", "_REQUEST", "_COOKIE", "_FILES", "_SESSION", "_SERVER")
+
+    /** Keys of a `$_FILES` entry that PHP sets itself; `name`, `type` and `full_path` come from the
+      * client.
+      */
+    val serverFileKeys: Set[String] = Set("tmp_name", "error", "size")
+
+    /** Calls that tell something about an array without handing on any of its values. */
+    val arrayTestNames: Set[String] = Set(
+      "count",
+      "sizeof",
+      "is_array",
+      "is_countable",
+      "is_iterable",
+      "array_key_exists",
+      "key_exists",
+      "in_array"
+    )
 
     /** `$_SERVER` keys that are attacker controlled. `$_SERVER` as a whole is not tainted (e.g.
       * `DOCUMENT_ROOT` is not), so a literal-keyed `$_SERVER[...]` read is only a source when the
@@ -163,6 +181,10 @@ object PhpFrameworkSemantics:
     val receiverGatedCallNames: Set[String] = Laravel.sourceCallNames ++ Symfony.sourceCallNames
 
     val superglobals: Set[String] = WordPress.sourceSuperglobals
+
+    val serverFileKeys: Set[String] = WordPress.serverFileKeys
+
+    val arrayTestNames: Set[String] = WordPress.arrayTestNames
 
     /** Matches a receiver that denotes an HTTP request: `$request`, `Request`, `request()`,
       * `$this->request`, `$httpRequest`, `$req`. Anchored on word boundaries so `$myrequests` or

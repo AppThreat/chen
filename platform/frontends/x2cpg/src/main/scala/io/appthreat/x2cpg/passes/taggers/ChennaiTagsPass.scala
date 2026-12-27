@@ -1687,7 +1687,11 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
 
   private def tagPhpRoutes(dstGraph: DiffGraphBuilder): Unit =
     PHP_ROUTES_METHODS_REGEXES.foreach { pattern =>
-      atom.method.fullName(pattern).parameter.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
+      atom.method.fullName(pattern)
+          .parameter
+          .filterNot(_.name == "this")
+          .newTagNode(FRAMEWORK_INPUT)
+          .store()(using dstGraph)
       atom.call
           .where(_.methodFullName(pattern))
           .argument
