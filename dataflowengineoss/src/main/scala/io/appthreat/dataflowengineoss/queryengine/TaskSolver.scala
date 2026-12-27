@@ -24,9 +24,15 @@ import scala.collection.mutable
   *   state of the data flow engine
   * @param sources
   *   the set of sources that we are looking to reach.
+  * @param parameterArguments
+  *   the caller lookup shared by the tasks of one query.
   */
-class TaskSolver(task: ReachableByTask, context: EngineContext, sources: Set[CfgNode])
-    extends Callable[TaskSummary]:
+class TaskSolver(
+  task: ReachableByTask,
+  context: EngineContext,
+  sources: Set[CfgNode],
+  parameterArguments: ParameterArguments
+) extends Callable[TaskSummary]:
 
   import Engine.*
 
@@ -48,7 +54,7 @@ class TaskSolver(task: ReachableByTask, context: EngineContext, sources: Set[Cfg
         )
     }
     val (partial, complete) = finalResults.partition(_.partial)
-    val newTasks            = new TaskCreator(context).createFromResults(partial)
+    val newTasks = new TaskCreator(context, parameterArguments).createFromResults(partial)
     TaskSummary(complete.flatMap(r => resultToTableEntries(r)), newTasks)
 
   private def resultToTableEntries(r: ReachableByResult): List[(TaskFingerprint, TableEntry)] =

@@ -39,8 +39,18 @@ class PythonContainerFlowTests extends PySrc2CpgFixture(withOssDataflow = true):
       val sink   = cpg.call.name("sink").argument
       sink.reachableByFlows(source).size should be >= 1
 
-  // Recorded, not asserted: `name = spec["table"][-1]; sink(name)` finds no flow at HEAD
-  // either - the dataflow engine loses taint across chained indexAccess operator calls
-  // (pre-existing, reproduced with a clean tree). The *typing* half of this shape is
-  // asserted in PythonTypeInferenceTests.
+  "taint through a read of a read" should:
+    "reach the sink" in:
+      val cpg = code(
+        """
+            |import helpers
+            |def handle(spec: dict) -> None:
+            |    name = spec["table"][-1]
+            |    helpers.sink(name)
+            |""".stripMargin,
+        "nestedread.py"
+      )
+      val source = cpg.parameter.name("spec")
+      val sink   = cpg.call.name("sink").argument
+      sink.reachableByFlows(source).size should be >= 1
 end PythonContainerFlowTests
