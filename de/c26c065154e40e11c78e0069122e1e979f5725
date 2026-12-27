@@ -1,0 +1,49 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFrameworkSemantics.scala
+  s_6d9b79d23cc192::t_08d80b96bd8670 84-87,90-107,185-188
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/astcreation/AstCreator.scala
+  s_6d9b79d23cc192::t_f444e52b53f834 10,694-710,718-720,724-726,762-764,768,771,775,781,789-790,792-793,795-796,798-800,802,804-823,825-827,829-902,1014,1034-1066,1615-1617
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/AstCreationPass.scala
+  s_6d9b79d23cc192::t_caf3d123b0bed8 188
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/PhpFrameworkTagsPass.scala
+  s_6d9b79d23cc192::t_02646bf726a7dd 5-6,10-18,70-76,96,98-99,104,111-141,143-170,172-209,211,213-254,256-267
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpBindingDataflowTests.scala
+  s_6d9b79d23cc192::t_bccb49b6a93e0c 1-56
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpMethodResolutionDataflowTests.scala
+  s_6d9b79d23cc192::t_1358a274e33457 1-102
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpRequestInputDataflowTests.scala
+  s_6d9b79d23cc192::t_b06dc7372b97f8 1-86
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/FrameworkEntrypointTaggingTests.scala
+  s_6d9b79d23cc192::t_98071e18f2a31d 25-42
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpCallLinkerTests.scala
+  s_6d9b79d23cc192::t_6949932b612ca4 1-99
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/ControlStructureTests.scala
+  s_6d9b79d23cc192::t_8d667f4e786b52 1216-1224,1226-1228,1240-1241,1243
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/DestructuringTests.scala
+  s_6d9b79d23cc192::t_04a1e889536bf6 1-45
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/OperatorTests.scala
+  s_6d9b79d23cc192::t_f84bb70c6befff 464,467-474
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/layers/CallGraph.scala
+  s_6d9b79d23cc192::t_f8646de2a18d8d 4,6,11,25-27
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpCallLinker.scala
+  s_6d9b79d23cc192::t_75d8d4fb8354e2 1-376
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/linking/StitchPass.scala
+  s_6d9b79d23cc192::t_562cdb7129db72 5-9,21-27,94-96
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/passes/linking/StitchPassTests.scala
+  s_6d9b79d23cc192::t_bdb55174c2fdd2 4-9,13,115-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dec26c065154e40e11c78e0069122e1e979f5725",
+  "prompts": {},
+  "sessions": {
+    "s_6d9b79d23cc192": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8d1701a-3470-493a-83d2-bf94a6da4961",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
