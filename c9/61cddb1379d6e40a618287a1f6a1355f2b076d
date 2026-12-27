@@ -1,0 +1,40 @@
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsDomRecognizerTest.scala
+  s_7bc4d839f93d80::t_b823d2c7a29f46 245-247
+platform/frontends/jssrc2cpg/src/test/resources/js-tagger-snapshots/nest.golden
+  s_7bc4d839f93d80::t_31dc26e546fb39 21
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/NestJsControllerTagsTest.scala
+  s_7bc4d839f93d80::t_f783f1deed6dd8 151
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/JsSinkTagsTest.scala
+  s_7bc4d839f93d80::t_d6be6ef7002b1d 1-164
+docs/lessons/lesson-20-security-tagger-vocabulary.md
+  s_7bc4d839f93d80::t_9146b148e5ae0a 32
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/ExpressOrmSinkTagsTest.scala
+  s_7bc4d839f93d80::t_1dd93def81b310 74,98,116
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DependencyBoundary.scala
+  s_7bc4d839f93d80::t_3c14e53862ad07 44,64,251-290
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsRecognizers.scala
+  s_7bc4d839f93d80::t_f2ccf7832c9890 171-172
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/NodeRecognizer.scala
+  s_7bc4d839f93d80::t_f88e68ed2e8643 272-275,279
+  s_7bc4d839f93d80::t_44b2090b75ac39 15-21,69-71,110-125,160,166,178-179,202,276-278,280-286,290,292-301,305-340
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_7bc4d839f93d80::t_8d92d402cff4ca 578-581
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DomRecognizer.scala
+  s_7bc4d839f93d80::t_b60eead9354106 278-279,602-606
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c961cddb1379d6e40a618287a1f6a1355f2b076d",
+  "prompts": {},
+  "sessions": {
+    "s_7bc4d839f93d80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3951d8ee-38cf-44ac-b0ac-4df10bd2ff0a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    }
+  }
+}
