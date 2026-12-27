@@ -41,7 +41,7 @@ object DependencyBoundary:
   private val LIBRARY_CALL = "library-call"
 
   /** The tags that make a JavaScript call a sink already. */
-  private val ExistingSinkTags = Seq(
+  private[js] val ExistingSinkTags = Seq(
     LIBRARY_CALL,
     HTTP_CLIENT,
     OUTPUT,
@@ -61,7 +61,7 @@ object DependencyBoundary:
     * they resolve to the package through their receiver, but what they are handed is a callback,
     * not data for the package: the call before them is the sink.
     */
-  private val PromiseContinuations = Set("then", "catch", "finally")
+  private[js] val PromiseContinuations = Set("then", "catch", "finally")
 
   /** Tags the calls into packages and returns the package of each one found through inheritance, by
     * call id.
@@ -248,3 +248,43 @@ object DependencyBoundary:
     end packageOf
   end Inheritance
 end DependencyBoundary
+
+/** Calls on what is by its name a database handle: `db.users.findOne(q)`, `this.db.collection('x')
+  * .find(q)`, an ORM's handle (`prisma.user.create(data)`), TypeORM's
+  * `this.userRepository.findOne(q)` and `getRepository(X).createQueryBuilder(...)`. They send a
+  * request to a database, not a response to a client, so they are `library-call` sinks like other
+  * calls into a client library. A call that a recognizer made a sink (an SQL statement) keeps that
+  * tag alone. A tagged template (`` db.sql`...${x}` ``) and a call given a constant statement bind
+  * their values as parameters and are no sinks.
+  */
+object DatabaseHandleCalls:
+
+  private val HandleCall = java.util.regex.Pattern.compile(
+    "(?s)(?i)((this\\.)?(db|dao|mongo|mongoclient|prisma)|this\\.[\\w$]*repository|getRepository\\([^)]*\\))\\s*\\.[\\w$]+(\\.[\\w$]+|\\([^)]*\\))*\\s*\\(.*"
+  )
+
+  def run(ctx: JsContext): Unit =
+    val sunk = ctx.tagger.taggedIds(DependencyBoundary.ExistingSinkTags*).toSet ++
+        ctx.cpg.tag.nameExact(DependencyBoundary.ExistingSinkTags*)._taggedByIn.collect {
+            case c: Call => c.id()
+        }
+    val calls = ctx.cpg.call.filter { c =>
+        !c.name.startsWith("<operator>") &&
+        !DependencyBoundary.PromiseContinuations.contains(c.name) &&
+        HandleCall.matcher(c.code).matches() && !sunk.contains(c.id()) &&
+        !JsShapes.isTaggedTemplateCall(c) && !bindsParameters(c)
+    }
+    ctx.tagger.tag(calls, "library-call")
+
+  /** A statement that is constant, so that what else the call is given is bound as parameters:
+    * `db.query("SELECT ... WHERE id = $1", [id])`, and a statement prepared from a constant run
+    * with arguments - `db.prepare("... LIKE ?").all(term)`.
+    */
+  private def bindsParameters(c: Call): Boolean =
+    def constantFirstArgument(call: Call): Boolean =
+        call.argument.filter(_.argumentIndex == 1).headOption.exists(_.isInstanceOf[Literal])
+    constantFirstArgument(c) || JsShapes.receiverOf(c).exists {
+        case p: Call => JsShapes.callName(p) == "prepare" && constantFirstArgument(p)
+        case _       => false
+    }
+end DatabaseHandleCalls

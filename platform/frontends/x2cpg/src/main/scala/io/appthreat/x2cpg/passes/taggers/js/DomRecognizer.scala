@@ -275,6 +275,8 @@ object DomRecognizer extends JsFrameworkRecognizer:
     (globalFetch ++ clientCalls ++ directCalls).dedup.cast[Call]
   end requestCalls
 
+  private val ServerFrameworks = Seq("express", "fastify", "koa", "@hapi/hapi", "restify")
+
   private val HttpClientPackages = Seq("axios", "ky", "ofetch", "superagent", "redaxios", "wretch")
   private val HttpClientMethods =
       Set("get", "post", "put", "patch", "delete", "head", "options", "request", "fetch")
@@ -597,7 +599,11 @@ object DomRecognizer extends JsFrameworkRecognizer:
           None
         else c.argument.filter(_.argumentIndex == 1).headOption
     val requests = requestCalls(ctx).flatMap(c => urlArg(c).toList.flatMap(requestSinksFor(c, _))).l
-    val (server, browser) = requests.partition(n => isServerFile(n.method.filename))
+    // A module of a Node server framework runs on the server wherever it lies in the project.
+    val (server, browser) = requests.partition(n =>
+        isServerFile(n.method.filename) ||
+            ctx.modules.importsAny(n.method.filename, ServerFrameworks)
+    )
     ctx.tagger.tag(browser.iterator, RequestSink*)
     ctx.tagger.tag(server.iterator, (RequestSink :+ SSRF)*)
 

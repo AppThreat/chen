@@ -71,7 +71,7 @@ class ExpressOrmSinkTagsTest extends DataFlowCodeToCpgSuite:
             "auth.service.ts"
           ))
 
-          cpg.call.nameExact("create", "findUnique").where(_.tag.name("framework-output")).code.l
+          cpg.call.nameExact("create", "findUnique").where(_.tag.name("library-call")).code.l
               .sorted shouldBe List(
             "prisma.user.create({\n    data: { username, email }\n  })",
             "prisma.user.findUnique({ where: { email } })"
@@ -95,7 +95,7 @@ class ExpressOrmSinkTagsTest extends DataFlowCodeToCpgSuite:
             "article.service.ts"
           ))
 
-          cpg.call.nameExact("findOne").where(_.tag.name("framework-output")).code.l shouldBe List(
+          cpg.call.nameExact("findOne").where(_.tag.name("library-call")).code.l shouldBe List(
             "this.userRepository.findOne({ username: author })"
           )
           // the builder call's first argument is the constant alias: it binds its
@@ -113,7 +113,7 @@ class ExpressOrmSinkTagsTest extends DataFlowCodeToCpgSuite:
             "misc.ts"
           ))
 
-          cpg.call.nameExact("find").where(_.tag.name("framework-output")).l shouldBe empty
+          cpg.call.nameExact("find").where(_.tag.name("library-call")).l shouldBe empty
       }
   }
 

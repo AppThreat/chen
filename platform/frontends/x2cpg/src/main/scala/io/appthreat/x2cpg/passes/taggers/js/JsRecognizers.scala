@@ -168,6 +168,8 @@ object JsRecognizers:
     }
     // The npm package behind each sink, from the project's manifests - no SBOM needed.
     val typeOf = ctx.types.typeOf
+    // Calls on a database handle that no recognizer made a sink.
+    DatabaseHandleCalls.run(ctx)
     // Calls into a package that no recognizer made a sink, so the purls below reach them too.
     val inherited = DependencyBoundary.run(ctx, typeOf)
     PackageAttribution.run(ctx, typeOf, inherited)
