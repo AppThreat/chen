@@ -1,6 +1,7 @@
 package io.appthreat.ruby2atom
 
 import better.files.File
+import io.appthreat.ruby2atom.testfixtures.RbAstGenProgram
 import io.appthreat.x2cpg.testfixtures.SourceTrees
 import io.shiftleft.semanticcpg.language.*
 import org.scalatest.matchers.should.Matchers
@@ -10,6 +11,7 @@ import org.scalatest.wordspec.AnyWordSpec
 class RubyCacheDirTests extends AnyWordSpec with Matchers:
 
   private def build(input: File, cacheDir: Option[File]): List[String] =
+    RbAstGenProgram.assumeAvailable()
     val out  = File.newTemporaryFile("rbcachedir", ".atom")
     val base = Config().withInputPath(input.pathAsString).withOutputPath(out.pathAsString)
     try

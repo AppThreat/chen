@@ -36,7 +36,8 @@ class JsCacheDirTests extends AnyWordSpec with Matchers:
     dir
 
   private def files(dir: File): Set[String] =
-      dir.listRecursively.filter(_.isRegularFile).map(f => dir.relativize(f).toString).toSet
+      dir.listRecursively.filter(_.isRegularFile)
+          .map(f => dir.relativize(f).toString.replace('\\', '/')).toSet
 
   "jssrc2cpg with a cache directory" should {
 
