@@ -1,0 +1,79 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/language/nodemethods/ExpressionMethods.scala
+  s_6d9b79d23cc192::t_0494c3757c215a 3,12,102-103,105-106
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/layers/dataflows/OssDataFlow.scala
+  s_6d9b79d23cc192::t_f52f9b15576071 9,69-70
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/DdgGenerator.scala
+  s_6d9b79d23cc192::t_a04a2bc51cddc7 7,52-58,91-102,112,115-118,162,168,171-184,200-242,293,299,306-312,348-353,356,425-426,445,456,468-470,556-558
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/DdgSharedCache.scala
+  s_6d9b79d23cc192::t_a62c7153f5a218 76-89
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/EdgeValidator.scala
+  s_6d9b79d23cc192::t_eadc5b8d83fca1 5,13-20,30-32,51-65,80-87
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpDefUse.scala
+  s_6d9b79d23cc192::t_ce0b9972bd51b2 1-443
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_6d9b79d23cc192::t_92a395b413340a 1-404
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/ReachingDefProblem.scala
+  s_6d9b79d23cc192::t_3ca199a2747512 259-264,290-292,393
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CallSemantics.scala
+  s_6d9b79d23cc192::t_f9ff52aa2793c0 1-55
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/Engine.scala
+  s_6d9b79d23cc192::t_3ee31f97e7f338 329
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldReadContext.scala
+  s_6d9b79d23cc192::t_dab8b4499208a4 1-28
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_6d9b79d23cc192::t_0e8ad96f1a9720 4,6,16,20,39,44-46,120-134,136,139,146,149-152,167-170,203,218,291-336
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_6d9b79d23cc192::t_bf5b3d0aa0bd43 9-10,13,149-154,267-271,283-285,290-297,316-326
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/summaries/MethodFlowSummary.scala
+  s_6d9b79d23cc192::t_f90d92b5dee60d 226
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/astcreation/AstCreator.scala
+  s_6d9b79d23cc192::t_66d2c775684e6e 3-9,20,369-372,1346,1349-1355,1558-1559,1561-1564,1989-2019,2024-2025,2105-2107,2352-2353,2479-2481
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/Domain.scala
+  s_6d9b79d23cc192::t_fdacec14c62037 1008,1067-1071
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/AstCreationPass.scala
+  s_6d9b79d23cc192::t_03bed7d65acb31 188
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/PhpFrameworkTagsPass.scala
+  s_6d9b79d23cc192::t_f4ef4f39a7f506 187-189,192-226,277-284
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/ServerArrayCopies.scala
+  s_6d9b79d23cc192::t_f4bc6391083a47 1-250
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_6d9b79d23cc192::t_9589746dfc6803 1-366
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/IntraMethodDataflowTests.scala
+  s_6d9b79d23cc192::t_547c3b3231d1e9 122-128
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpRequestToSystemDataflowTests.scala
+  s_6d9b79d23cc192::t_058a604991535f 1-39
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpCallLinkerTests.scala
+  s_6d9b79d23cc192::t_7600d41996f808 7,100-125
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/CfgTests.scala
+  s_6d9b79d23cc192::t_78de7bf997462c 5-6,289-303
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/FieldAccessTests.scala
+  s_6d9b79d23cc192::t_5ba710b4f46b81 86,91
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpCallLinker.scala
+  s_6d9b79d23cc192::t_499010b71bc79d 5-11,14,36-50,223-224,227-243,275-277,283,285-287,292-544,547-548,550,553,576-586,625-636
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_6d9b79d23cc192::t_2cc896226280bb 1-486
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/controlflow/cfgcreation/CfgCreator.scala
+  s_6d9b79d23cc192::t_c6706e84054467 184-189
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/language/GeneratorYield.scala
+  s_6d9b79d23cc192::t_db1ec2530e7a37 1-25
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/ArgumentBinding.scala
+  s_6d9b79d23cc192::t_e48c56d080feda 59-63,141-153,158-169,270-271
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/PhpCallbacks.scala
+  s_6d9b79d23cc192::t_318053d6a26e5a 1-268
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbcd46fa454b2d7f1653ca461088a3d36cec1c09",
+  "prompts": {},
+  "sessions": {
+    "s_6d9b79d23cc192": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8d1701a-3470-493a-83d2-bf94a6da4961",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
