@@ -425,6 +425,32 @@ A struct that two headers define differently keeps one layout per header (header
 one), and a member access sees the layout of a header its file includes, directly or through other
 includes, by the resolved include paths.
 
+## Parsing the Same Code with EDG
+
+The `edg2atom` frontend builds the same graph shapes from the EDG C/C++ front end, which it runs
+through [edga](https://github.com/AppThreat/edga) 0.4.2, one translation unit at a time. Use it when
+overloads, templates or implicit conversions matter to the query. It takes the c2cpg `Config`, and
+atom selects it with `--c-frontend edg`:
+
+```scala
+import io.appthreat.c2cpg.Config
+import io.appthreat.edg2atom.Edg2Atom
+
+val config = Config().withInputPath("/path/to/project").withOutputPath("app.atom")
+val cpg    = new Edg2Atom(fallbackToCdt = true).createCpg(config).get
+```
+
+edga reports a status for each unit. A unit with status `ok` or `errors` goes into the graph; only
+`failed`, which is what an `#include` that cannot be opened gives, leaves the unit out, or hands it
+to CDT when `fallbackToCdt` is set. An error in one statement loses that statement's expression, not
+the file. From edga 0.4.2, for example, a C++ unit in the GNU or Clang modes that passes a `char **`
+as a `const char **` has status `errors`, because g++ and clang++ reject that conversion: the call
+is missing from the graph, and the statements and functions around it are there.
+
+`FILE` nodes are tagged `frontend` with `edg` or `cdt`, so a query can tell which parser read a
+file. The [frontends reference](../v4/frontends.md#edg2atom-c-and-c-with-the-edg-front-end-new)
+covers how edga is found and how the project's compiler is emulated.
+
 ## Notes for Security Analysts
 
 - `parseInactiveCode = true` can reveal code that is compiled only under specific build
