@@ -645,17 +645,23 @@ private class RecoverForJavaScriptFile(
         else None
     origDecl match
       case Some(declType) =>
-          val cleaned = types.filterNot(_ == declType)
+          // The graph has the runtime package's names only once the iteration that renamed them
+          // ends, so in a first and only iteration `types` still hold the declared names. Written
+          // back as they are, they would undo the rename; they stay as hints.
+          val declared = types.filter(remapDeclarationType(_).isDefined)
+          val cleaned = types.map(t => remapDeclarationType(t).fold(t)(_._1)).distinct
+              .filterNot(_ == declType)
           val primary = cleaned
               .find(t => !XTypeRecovery.isDummyType(t) && t != Defines.Any)
               .orElse(cleaned.headOption)
           primary match
             case Some(p) =>
-                val hints = (cleaned.filterNot(_ == p) :+ declType).distinct
+                val hints = (cleaned.filterNot(_ == p) ++ declared :+ declType).distinct
                 builder.setNodeProperty(n, PropertyNames.TYPE_FULL_NAME, p)
                 builder.setNodeProperty(n, PropertyNames.DYNAMIC_TYPE_HINT_FULL_NAME, hints)
             case None => super.setTypes(n, types)
       case None => super.setTypes(n, types)
+  end setTypes
 
   override protected def postSetTypeInformation(): Unit =
     // often there are "this" identifiers with type hints but this can be set to a type hint if they meet the criteria
