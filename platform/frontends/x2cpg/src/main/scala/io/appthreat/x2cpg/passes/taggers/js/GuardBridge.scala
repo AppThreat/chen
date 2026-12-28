@@ -196,7 +196,8 @@ object GuardBridge:
     JsStats.computed("predicateFunction")
     JsIndexes.methodsInFile(ctx.cpg.graph, file, name).headOption.orElse(
       ctx.modules.resolve(file, name).filter(_.module.startsWith(".")).flatMap { imp =>
-        val base = JsModules.resolveRelative(file, imp.module)
+        val base =
+            JsModules.withoutScriptExtension(JsModules.resolveRelative(file, imp.module))
         JsIndexes.internalMethodsByName(ctx.cpg.graph, imp.imported)
             .find(m => m.filename == base || m.filename.startsWith(base + "."))
       }

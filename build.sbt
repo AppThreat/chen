@@ -1,6 +1,6 @@
 name                     := "chen"
 ThisBuild / organization := "io.appthreat"
-ThisBuild / version      := "4.0.20"
+ThisBuild / version      := "4.0.21"
 ThisBuild / scalaVersion := "3.10.1"
 
 val cpgVersion = "3.1.4"

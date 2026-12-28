@@ -189,7 +189,9 @@ object DependencyBoundary:
           // the frontend keeps `../` but drops a leading `./` (`./order` is `order`)
           val (raw, exported) = owner.splitAt(owner.indexOf(':'))
           val specifier       = if raw.startsWith(".") then raw else s"./$raw"
-          val target          = JsModules.resolveRelative(callerFile, specifier).stripPrefix("./")
+          val target = JsModules.withoutScriptExtension(
+            JsModules.resolveRelative(callerFile, specifier)
+          ).stripPrefix("./")
           val file = filesByStem.getOrElse(target, filesByStem.getOrElse(s"$target/index", ""))
           if file.isEmpty then None else exportedClass(file, exported.drop(1))
         else None

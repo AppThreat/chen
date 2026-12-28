@@ -71,7 +71,9 @@ object RegistryBridge:
         val file = c.method.filename
         file == fn.filename || ctx.modules.resolve(file, fn.name).exists(i =>
             i.module.startsWith(".") &&
-                fn.filename.startsWith(JsModules.resolveRelative(file, i.module))
+                fn.filename.startsWith(
+                  JsModules.withoutScriptExtension(JsModules.resolveRelative(file, i.module))
+                )
         )
       }
 

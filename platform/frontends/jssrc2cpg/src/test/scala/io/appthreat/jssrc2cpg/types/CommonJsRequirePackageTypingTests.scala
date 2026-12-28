@@ -67,6 +67,7 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
     source: String,
     withTypings: Boolean,
     disableDummyTypes: Boolean = true,
+    iterations: Int = 2,
     extraSetup: File => Unit = _ => ()
   )(f: Cpg => Unit): Unit =
       File.usingTemporaryDirectory("jssrc2cpgCjsExpress") { dir =>
@@ -78,6 +79,7 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
                 .withInputPath(dir.toString)
                 .withOutputPath(dir.toString)
                 .withDisableDummyTypes(disableDummyTypes)
+                .withTypePropagationIterations(iterations)
             val cpg    = newEmptyCpg()
             val result = new AstGenRunner(config).execute(outDir)
             val pass   = new AstCreationPass(cpg, result, config)
@@ -179,6 +181,41 @@ class CommonJsRequirePackageTypingTests extends AbstractPassTest:
 
             val List(sendCall) = cpg.call.nameExact("send").l
             sendCall.methodFullName shouldBe "express:Response:send"
+          }
+      }
+
+      "keep the express names of handler parameters when recovery runs one iteration" in {
+          val src =
+              """const express = require("express");
+                |
+                |const app = express();
+                |const router = express.Router();
+                |app.get("/", (req, res) => {
+                |  res.send(req.body);
+                |});
+                |router.get("/r", (request, response) => {
+                |  response.send(request.body);
+                |});
+                |app.listen(3000);
+                |""".stripMargin
+          runRecovered(src, withTypings = true, iterations = 1) { cpg =>
+            def parameter(name: String) =
+              val List(p) = cpg.parameter.nameExact(name).l
+              (p.typeFullName, p.dynamicTypeHintFullName)
+
+            for (name, tpe) <- List(
+                "req"      -> "Request",
+                "res"      -> "Response",
+                "request"  -> "Request",
+                "response" -> "Response"
+              )
+            do
+              val (typeFullName, hints) = parameter(name)
+              typeFullName shouldBe s"express:$tpe"
+              // the declared name stays beside it
+              hints should contain(s"express-serve-static-core:$tpe")
+            cpg.local.nameExact("app").typeFullName.l shouldBe List("express:Express")
+            cpg.local.nameExact("router").typeFullName.l shouldBe List("express:Router")
           }
       }
 

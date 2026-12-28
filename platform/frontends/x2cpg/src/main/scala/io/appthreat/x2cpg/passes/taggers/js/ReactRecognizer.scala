@@ -667,7 +667,9 @@ object ReactRecognizer extends JsFrameworkRecognizer:
         JsIndexes.callsNamed(ctx.cpg.graph, name).filter { c =>
           val f = c.method.filename
           f == file || ctx.modules.resolve(f, name).exists(i =>
-              i.module.startsWith(".") && file.startsWith(JsModules.resolveRelative(f, i.module))
+              i.module.startsWith(".") && file.startsWith(
+                JsModules.withoutScriptExtension(JsModules.resolveRelative(f, i.module))
+              )
           )
         }.foreach(c => ctx.tagger.resolveCall(c, cb))
     }

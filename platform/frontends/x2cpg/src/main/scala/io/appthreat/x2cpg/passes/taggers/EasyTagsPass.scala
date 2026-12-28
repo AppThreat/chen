@@ -688,54 +688,27 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
   end tagJavaScriptPatterns
 
   private def tagJsCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
-    val jsCryptoFullName =
-        "^(?:(?:node:)?crypto:|jsonwebtoken:|jose:|bcryptjs?:|argon2:).*".r
-    val jsCryptoFullNameLiterals =
-        Seq("crypto:", "jsonwebtoken:", "jose:", "bcrypt", "argon2:")
-    // A path segment may be a dummy type (`createCipheriv:<returnValue>:update`,
-    // `<member>(subtle):digest`), so the operation on a returned cipher or hash is still a sink.
-    val jsCryptoGenerate =
-        ("^(?:" +
-            "(?:node:)?crypto:(?:[^:]+:)*(?:createCipheriv|createDecipheriv|createHash|createHmac|createSign|createVerify|" +
-            "pbkdf2|pbkdf2Sync|scrypt|scryptSync|hkdf|hkdfSync|generateKey|generateKeySync|generateKeyPair|generateKeyPairSync|" +
-            "diffieHellman|sign|verify|publicEncrypt|privateDecrypt|privateEncrypt|publicDecrypt|randomBytes|randomFillSync|" +
-            "update|final|digest)|" +
-            "jsonwebtoken:(?:[^:]+:)*(?:sign|verify)|" +
-            "jose:(?:[^:]+:)*(?:sign|encrypt|decrypt|verify|compactVerify|jwtVerify|generalVerify|flattenedVerify|generateKeyPair|generateSecret)|" +
-            "bcryptjs?:(?:[^:]+:)*(?:hash|hashSync|compare|compareSync|genSalt|genSaltSync)|" +
-            "argon2:(?:[^:]+:)*(?:hash|verify)" +
-            ")$").r
-    val jsSubtleOps = Set(
-      "encrypt",
-      "decrypt",
-      "sign",
-      "verify",
-      "digest",
-      "deriveBits",
-      "deriveKey",
-      "generateKey",
-      "wrapKey",
-      "unwrapKey"
-    )
-    val jsSubtleCode = "^(?:(?:globalThis|window|self)\\.)?crypto\\.subtle\\.[a-zA-Z]+\\(.*".r
-
+    val rules = JsCryptoRules(atom)
     atom.call.foreach { call =>
-      val fullName = Option(call.methodFullName).getOrElse("")
-      val code     = Option(call.code).getOrElse("")
+      val fullName  = Option(call.methodFullName).getOrElse("")
+      val webCrypto = rules.webCrypto(call)
+      val isBuilder = rules.isJoseBuilder(call)
       // the cheap substring tests keep the regexes off every call that names no crypto module
-      val isSubtle =
-          jsSubtleOps.contains(call.name) && code.contains("crypto.subtle") &&
-              jsSubtleCode.matches(code)
-      val isCrypto = isSubtle || (jsCryptoFullNameLiterals.exists(fullName.contains) &&
-          jsCryptoFullName.matches(fullName))
-      if isCrypto then
+      val isLibrary = JsCryptoRules.FullNameLiterals.exists(fullName.contains) &&
+          JsCryptoRules.Library.matches(fullName)
+      if isLibrary || isBuilder || webCrypto.isDefined then
         tagNode(call, "crypto")(using dstGraph)
-        if isSubtle || jsCryptoGenerate.matches(fullName) then
-          tagNode(call, "crypto-generate")(using dstGraph)
+        val generates = isBuilder || webCrypto.contains(true) ||
+            (isLibrary && JsCryptoRules.Generate.matches(fullName))
+        if generates then tagNode(call, "crypto-generate")(using dstGraph)
         // an algorithm is passed as a literal or in an options object, which is lowered to a
-        // block of property assignments (`{ algorithm: "HS256" }`, `{ name: "AES-GCM" }`)
+        // block of property assignments (`{ algorithm: "HS256" }`, `{ name: "AES-GCM" }`), or
+        // as a constant of the file
+        val options = call.argument.isBlock.astChildren.isCall.argument.l
+        val values  = call.argument.l ++ options
         tagNodes(
-          (call.argument.isLiteral ++ call.argument.isBlock.astChildren.isCall.argument.isLiteral)
+          (values.iterator.collect { case l: Literal => l } ++
+              values.iterator.collect { case i: Identifier => i }.flatMap(rules.constantOf))
               .filter(lit => EasyTagsPass.isCryptoAlgorithmLiteral(lit.code, anyCase = true)),
           "crypto-algorithm"
         )(using dstGraph)

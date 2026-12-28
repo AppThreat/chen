@@ -47,9 +47,11 @@ vocabulary. One dispatch per language emits the three tags:
   `Cipher.doFinal`, `Signature.sign`, `KeyGenerator.generateKey`, `KEM.encapsulate`, ...)
   decide `crypto-generate`; algorithm literals (`"AES/GCM/NoPadding"`, `"SHA-256"`,
   `"HmacSHA512/256"`, curve and protocol names) are `crypto-algorithm`.
-- **JavaScript/TypeScript**: `node:crypto`, WebCrypto `crypto.subtle`, `jsonwebtoken`, `jose`,
-  `bcrypt`/`bcryptjs`, `argon2`; an algorithm rides on a literal or inside the options object,
-  whose lowered property assignments are searched too.
+- **JavaScript/TypeScript**: `node:crypto`, WebCrypto `crypto.subtle` under any name the file
+  binds it to, `jsonwebtoken`, `jose`, `bcrypt`/`bcryptjs`/`bcrypt-ts`, `argon2`, `@node-rs/bcrypt`,
+  `@node-rs/argon2`, `crypto-js`, `node-forge`, `tweetnacl` and `@noble/*`; an algorithm rides on a
+  literal, a constant of the same file or inside the options object, whose lowered property
+  assignments are searched too.
 - **Python**: `cryptography`, PyCryptodome, `ecdsa`, `nacl`, `OpenSSL`, `hashlib`, `hmac`,
   `secrets`, `jwt`, `jose`, `bcrypt`, `argon2`, `passlib`. Sources come from type recovery, so
   `hashlib.md5(data)` is caught on the call name without a literal anywhere.
