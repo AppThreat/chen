@@ -2,13 +2,25 @@ package io.appthreat.jssrc2cpg.passes
 
 import io.appthreat.x2cpg.passes.frontend.ImportsPass.*
 import io.appthreat.x2cpg.passes.frontend.XImportResolverPass
+import io.appthreat.x2cpg.passes.taggers.js.{JsExport, JsExports, JsModules}
 import io.appthreat.x2cpg.{Defines as XDefines}
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.nodes.{Call, Identifier, Method, MethodRef}
+import io.shiftleft.codepropertygraph.generated.Operators
+import io.shiftleft.codepropertygraph.generated.nodes.{
+    Block,
+    Call,
+    Expression,
+    Identifier,
+    Method,
+    MethodRef
+}
 import io.shiftleft.semanticcpg.language.*
 
 import java.io.{File as JFile}
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
+import scala.collection.concurrent.TrieMap
+import scala.collection.mutable
 import scala.util.{Failure, Success, Try}
 
 class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
@@ -45,6 +57,151 @@ class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
         pathAliases.resolve(fileName, entity)
       )
 
+  private lazy val projectFiles: Map[String, String] =
+      cpg.file.name.l.map(name => name.replace('\\', '/') -> name).toMap
+
+  /** The `:program` methods of a module path that [[JsModules.moduleFile]] finds no file for. It
+    * can still name platform variants (`x.ios.js`) or a directory without an `index` file.
+    */
+  private def unnamedPrograms(path: String): Iterator[Method] =
+      if path.isEmpty then Iterator.empty
+      else
+        cpg.file.name(s"${Pattern.quote(path)}(\\.[^/\\\\]*|[/\\\\].*)").method
+            .nameExact(":program")
+
+  /** `import * as h from './hash'` binds the module itself, as `require` does, although its entity
+    * has the `specifier:name` shape of a named import.
+    */
+  private def isNamespaceImport(importCall: Call, alias: String): Boolean =
+      importStatements(importCall, alias)
+          .exists(_.matches(s"(?s).*\\*\\s*as\\s+${Pattern.quote(alias)}(?![\\w$$]).*"))
+
+  /** `import h from './hash'`, alone or followed by named or namespace bindings. */
+  private def isDefaultImport(importCall: Call, alias: String): Boolean =
+      importStatements(importCall, alias)
+          .exists(_.matches(s"(?s)import\\s+${Pattern.quote(alias)}\\s*(,|from\\b).*"))
+
+  private def importStatements(importCall: Call, alias: String): Iterator[String] =
+      importCall.referencedImports.filter(_.importedAs.contains(alias)).code
+
+  /** The functions of a default exported object, as members of the binding of a default import. */
+  private def defaultObjectMembers(
+    file: String,
+    alias: String,
+    diffGraph: DiffGraphBuilder
+  ): Set[ResolvedImport] =
+    val assignments = cpg.file.nameExact(file).method.nameExact(":program")
+        .flatMap(_._callViaContainsOut).nameExact(Operators.assignment).l
+        .flatMap(a => a.argumentOption(1).zip(a.argumentOption(2)))
+    // an object literal is lowered to `_tmp_0.mac = mac` beside the export of `_tmp_0`, and one
+    // held in a local to the same writes on the local's name
+    def memberWrites(value: Expression): List[(String, Expression)] = value match
+      case local: Identifier =>
+          val inLiteral = assignments.flatMap {
+              case (target: Identifier, block: Block) if target.name == local.name =>
+                  block.astChildren.isCall.nameExact(Operators.assignment).l
+                      .flatMap(a => a.argumentOption(1).zip(a.argumentOption(2)))
+              case _ => Nil
+          }
+          val written = assignments.collect {
+              case (access: Call, assigned)
+                  if access.name == Operators.fieldAccess &&
+                      access.argumentOption(1).exists(_.code == local.name) =>
+                  access -> assigned
+          }
+          (written ++ inLiteral).collect { case (access: Call, assigned) =>
+              access.argument(2).code -> assigned
+          }
+      case _ => Nil
+    def functionsOf(value: Expression): List[Method] = value match
+      case ref: MethodRef => cpg.method.fullNameExact(ref.methodFullName).l
+      case id: Identifier => methodsOf(file).filter(_.name == id.name)
+      case _              => Nil
+    assignments.iterator
+        .collect {
+            case (target, value) if target.code.matches("""exports\[["']default["']\]""") =>
+                value
+        }
+        .flatMap(memberWrites)
+        .flatMap { (member, value) =>
+            functionsOf(value).map { method =>
+              markExported(method, diffGraph)
+              ResolvedMethod(method.fullName, member, Option(alias)): ResolvedImport
+            }
+        }.toSet
+  end defaultObjectMembers
+
+  private val moduleExports = JsExports(cpg)
+
+  /** The project file that `specifier`, as written in `file`, names. */
+  private def importedFile(file: String, specifier: String): Option[String] =
+    val path =
+        if specifier.startsWith(".") then Some(JsModules.resolveRelative(file, specifier))
+        else resolveAlias(file, specifier)
+    path.flatMap(JsModules.moduleFile(_, projectFiles.contains)).map(projectFiles)
+
+  /** Where the export `name` of `file` is declared: barrels pass names on, by `export { a } from`
+    * and `export * from`.
+    */
+  private def declaredExport(
+    file: String,
+    name: String,
+    seen: mutable.HashSet[(String, String)] = mutable.HashSet.empty
+  ): Option[(String, String)] =
+      if !seen.add(file -> name) then None
+      else
+        val exports = moduleExports.of(file)
+        exports.named.get(name) match
+          case Some(JsExport.Local(local)) => Some(file -> local)
+          case Some(JsExport.From(specifier, imported)) =>
+              importedFile(file, specifier).flatMap(declaredExport(_, imported, seen))
+          case None =>
+              exports.stars.iterator.flatMap(importedFile(file, _))
+                  .flatMap(declaredExport(_, name, seen)).nextOption()
+
+  /** The names `file` exports, those it passes on from project modules included. */
+  private def exportNames(
+    file: String,
+    seen: mutable.HashSet[String] = mutable.HashSet.empty
+  ): Set[String] =
+      if !seen.add(file) then Set.empty
+      else
+        val exports = moduleExports.of(file)
+        exports.named.keySet ++
+            exports.stars.flatMap(importedFile(file, _)).flatMap(exportNames(_, seen))
+
+  private val methodsByFile = TrieMap.empty[String, List[Method]]
+
+  private def methodsOf(file: String): List[Method] = methodsByFile.getOrElseUpdate(
+    file,
+    cpg.file.nameExact(file).method.nameExact(":program").repeat(_.astChildren.isMethod)(using
+    _.emit).l
+  )
+
+  // many files import one module: its members are marked exported once
+  private val markedExported = ConcurrentHashMap.newKeySet[Long]()
+
+  private def markExported(method: Method, diffGraph: DiffGraphBuilder): Unit =
+      if markedExported.add(method.id()) then
+        method.start.newTagNode("exported").store()(using diffGraph)
+
+  /** The functions a binding of the whole module reaches as its members (`h.mac()` after `import *
+    * as h from './hash'` or `const h = require('./hash')`).
+    */
+  private def moduleMembers(
+    file: String,
+    alias: String,
+    diffGraph: DiffGraphBuilder
+  ): Set[ResolvedImport] =
+      exportNames(file).flatMap { name =>
+          declaredExport(file, name).toList.flatMap { (declaring, local) =>
+              methodsOf(declaring).filter(_.name == local).map { method =>
+                markExported(method, diffGraph)
+                ResolvedMethod(method.fullName, name, Option(alias)): ResolvedImport
+              }
+          }
+      }
+
   override protected def optionalResolveImport(
     fileName: String,
     importCall: Call,
@@ -80,7 +237,9 @@ class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
           better.files
               .File(currentDir, modulePath)
               .pathAsString
-              .stripPrefix(root)
+              // `..` of a file in a top folder is the root itself
+              .stripPrefix(root.stripSuffix(JFile.separator))
+              .stripPrefix(JFile.separator)
               .replace('\\', '/')
         ).toOption
             .orElse {
@@ -89,19 +248,26 @@ class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
             }
     )
 
-    val isImportingModule = !entity.contains(pathSep)
+    val isImportingModule =
+        !entity.contains(pathSep) || (isLocalImport && isNamespaceImport(importCall, alias))
+
+    val targetPath = resolvedPath.filter(_ => isLocalImport)
+    val targetFile = targetPath
+        .flatMap(JsModules.moduleFile(_, projectFiles.contains)).map(projectFiles)
+
+    // a name a barrel passes on is looked up where it is declared
+    val passedOn =
+        for
+          file               <- targetFile if !isImportingModule
+          (declaring, local) <- declaredExport(file, importedEntity.drop(modulePath.length + 1))
+          if declaring != file
+        yield declaring -> local
+    val exportedName = passedOn.map(_._2).getOrElse(alias)
 
     def targetModule = Try(
-      if isLocalImport then
-        resolvedPath match
-          case Some(path) =>
-              cpg
-                  .file(s"${Pattern.quote(path)}\\.?.*")
-                  .method
-                  .nameExact(":program")
-          case None => Iterator.empty
-      else
-        Iterator.empty
+      passedOn.map(_._1).orElse(targetFile) match
+        case Some(file) => cpg.file.nameExact(file).method.nameExact(":program")
+        case None       => targetPath.iterator.flatMap(unnamedPrograms)
     ) match
       case Failure(_) =>
           logger.warn(s"Unable to resolve import due to irregular regex at '$importedEntity'")
@@ -123,15 +289,22 @@ class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
       // If we are importing a specific entity, then we look for it here
       targetAssignments
           .code("^(module.)?exports.*")
-          .where(_.argument.codeExact(alias))
+          .where(_.argument.codeExact(exportedName))
           .dedup
           .l
+
+    val members = targetFile.filter(_ => isImportingModule)
+        .fold(Set.empty[ResolvedImport])(moduleMembers(_, alias, diffGraph)) ++
+        targetFile.filter(_ => !isImportingModule && isDefaultImport(importCall, alias))
+            .fold(Set.empty[ResolvedImport])(defaultObjectMembers(_, alias, diffGraph))
+
+    members.foreach(x => resolvedImportToTag(x, importCall, diffGraph))
 
     (if matchingExports.nonEmpty then
        matchingExports.flatMap { exp =>
          exp.argument.l match
            case ::(expCall: Call, ::(b: Identifier, _))
-               if expCall.code.matches("^(module.)?exports[.]?.*") && b.name == alias =>
+               if expCall.code.matches("^(module.)?exports[.]?.*") && b.name == exportedName =>
                val moduleMethods      = targetModule.repeat(_.astChildren.isMethod)(using _.emit).l
                lazy val methodMatches = moduleMethods.name(b.name).l
                lazy val constructorMatches =
@@ -184,8 +357,10 @@ class ImportResolverPass(cpg: Cpg) extends XImportResolverPass(cpg):
                Set.empty[ResolvedImport]
          end match
        }.toSet
-     else
+     else if members.isEmpty then
        Set(UnknownMethod(entity, alias, Option("this")), UnknownTypeDecl(entity))
-    ).foreach(x => resolvedImportToTag(x, importCall, diffGraph))
+     else
+       Set.empty[ResolvedImport]
+    ) .filterNot(members.contains).foreach(x => resolvedImportToTag(x, importCall, diffGraph))
   end optionalResolveImport
 end ImportResolverPass

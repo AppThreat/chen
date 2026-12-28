@@ -29,7 +29,7 @@ import JsShapes.*
   */
 object ComponentCallBridge:
 
-  /** Extensions a script module's specifier may omit. */
+  /** Extensions of a script module. */
   private val ScriptExtensions = Seq(".tsx", ".jsx", ".ts", ".js", ".mjs", ".mts")
 
   /** Single-file component extensions. */
@@ -208,10 +208,9 @@ object ComponentCallBridge:
   private def importedComponent(ctx: JsContext, fromFile: String, imp: JsImport): Option[Method] =
     if !imp.module.startsWith(".") then return None
     val base = JsModules.resolveRelative(fromFile, imp.module)
-    // `./Comment.tsx` names the file; `./Comment` one of its extensions or a directory index
-    val file = ((if isScriptFile(base) then Seq(base) else Nil) ++
-        ScriptExtensions.map(base + _) ++ ScriptExtensions.map(s"$base/index" + _))
-        .find(f => ctx.cpg.file.nameExact(f).nonEmpty)
+    // single-file components are told apart by their elements, not by a call
+    val file =
+        JsModules.moduleFile(base, f => isScriptFile(f) && ctx.cpg.file.nameExact(f).nonEmpty)
     file.flatMap { f =>
         imp.kind match
           case ImportKind.Default => defaultExport(ctx, f)

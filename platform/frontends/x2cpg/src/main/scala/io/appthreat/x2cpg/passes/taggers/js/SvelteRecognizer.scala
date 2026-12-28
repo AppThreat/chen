@@ -342,7 +342,8 @@ object SvelteRecognizer extends JsFrameworkRecognizer:
       // a relative import names the file; an alias (`$lib/actions/tooltip`) or none, the name
       val action = ctx.modules.resolve(file, name) match
         case Some(imp) if imp.module.startsWith(".") =>
-            val base = JsModules.resolveRelative(file, imp.module)
+            val base =
+                JsModules.withoutScriptExtension(JsModules.resolveRelative(file, imp.module))
             candidates.filter(_.filename.startsWith(base))
         case _ => if candidates.size == 1 then candidates else Nil
       if action.nonEmpty then

@@ -242,7 +242,9 @@ object ReactiveBridge:
         file == fn.filename || ctx.modules.resolve(file, fn.name).exists { i =>
           val module = i.module
           if module.startsWith(".") then
-            fn.filename.startsWith(JsModules.resolveRelative(file, module))
+            fn.filename.startsWith(
+              JsModules.withoutScriptExtension(JsModules.resolveRelative(file, module))
+            )
           else
             (module.startsWith("@/") || module.startsWith("~/") || module.startsWith("$lib/")) &&
             fn.filename.contains(module.dropWhile(_ != '/'))

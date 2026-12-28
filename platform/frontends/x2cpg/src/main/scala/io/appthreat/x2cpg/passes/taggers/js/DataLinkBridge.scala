@@ -224,7 +224,9 @@ object DataLinkBridge:
                     fn.filename == file || ctx.modules.resolve(file, c.name).exists { i =>
                       val module = i.module
                       if module.startsWith(".") then
-                        fn.filename.startsWith(JsModules.resolveRelative(file, module))
+                        fn.filename.startsWith(
+                          JsModules.withoutScriptExtension(JsModules.resolveRelative(file, module))
+                        )
                       else fn.filename.contains(module.dropWhile(_ != '/'))
                     }
                 )

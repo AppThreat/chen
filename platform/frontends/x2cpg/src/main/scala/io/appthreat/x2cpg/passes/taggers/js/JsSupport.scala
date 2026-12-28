@@ -392,6 +392,51 @@ object JsModules:
         }
         resolved.mkString(if fromFile.startsWith("/") then "/" else "", "/", "")
 
+  /** TypeScript writes the extension of the emitted file in a specifier (`./enc.js` for `enc.ts`),
+    * as Node's ES modules require.
+    */
+  private val SourceExtensionsOf = List(
+    ".js"  -> List(".ts", ".tsx", ".d.ts"),
+    ".jsx" -> List(".tsx"),
+    ".mjs" -> List(".mts", ".d.mts"),
+    ".cjs" -> List(".cts", ".d.cts")
+  )
+
+  /** The extensions a specifier may leave out, sources before the files compiled from them. */
+  private val OmittedExtensions = List(
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".vue",
+    ".svelte",
+    ".astro",
+    ".gjs",
+    ".gts",
+    ".d.ts"
+  )
+
+  /** The project file a module path names (`src/lib/enc.js` -> `src/lib/enc.ts`): the file of the
+    * written name, else the source a JavaScript extension stands for, else the path with an
+    * extension, else the `index` file of the directory.
+    */
+  def moduleFile(path: String, isFile: String => Boolean): Option[String] =
+    def fromSources = SourceExtensionsOf.iterator.filter((ext, _) => path.endsWith(ext))
+        .flatMap((ext, sources) => sources.map(path.dropRight(ext.length) + _))
+    def withExtension = OmittedExtensions.iterator.map(path + _)
+    def index =
+      val stem = if path.isEmpty then "index" else s"${path.stripSuffix("/")}/index"
+      OmittedExtensions.iterator.map(stem + _)
+    (Iterator(path) ++ fromSources ++ withExtension ++ index).find(isFile)
+
+  /** `path` without a JavaScript extension, for matching it against file names by prefix. */
+  def withoutScriptExtension(path: String): String =
+      path.replaceFirst("\\.[cm]?jsx?$", "")
+
   /** `@angular/core:inject` -> (`@angular/core`, `inject`); `vue` -> (`vue`, ""). A Windows drive
     * letter or a URL scheme is not a separator, so only the LAST colon counts, and only when what
     * follows it is an identifier.
@@ -945,7 +990,8 @@ object JsShapes:
     val file = id.method.filename
     ctx.modules.resolve(file, id.name).flatMap { imp =>
       val base =
-          if imp.module.startsWith(".") then Some(JsModules.resolveRelative(file, imp.module))
+          if imp.module.startsWith(".") then
+            Some(JsModules.withoutScriptExtension(JsModules.resolveRelative(file, imp.module)))
           else if imp.module.startsWith("@/") || imp.module.startsWith("~/") then
             Some("src/" + imp.module.drop(2))
           else None
