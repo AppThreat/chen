@@ -1,0 +1,39 @@
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/ImportsPass.scala
+  s_56ce8ef38b43d7::t_77d7aa93748c39 3,7,24-27,34-36,40-83,86
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/EsmImportResolutionTests.scala
+  s_56ce8ef38b43d7::t_15b79819d9c8fe 1-182
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/ComponentCallBridge.scala
+  s_56ce8ef38b43d7::t_3c4222745583ba 32,211-213
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DataLinkBridge.scala
+  s_56ce8ef38b43d7::t_d5d4497df9da00 227-229
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/DependencyBoundary.scala
+  s_56ce8ef38b43d7::t_e4447695eb1b76 192-194
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/GuardBridge.scala
+  s_56ce8ef38b43d7::t_f9adbf62608763 199-200
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/JsSupport.scala
+  s_56ce8ef38b43d7::t_fde3f1571dd307 395-439,993-994
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/ReactRecognizer.scala
+  s_56ce8ef38b43d7::t_a6a8304ab0b041 670-672
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/ReactiveBridge.scala
+  s_56ce8ef38b43d7::t_d952bcfc94ba67 245-247
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/RegistryBridge.scala
+  s_56ce8ef38b43d7::t_12b90f8c4662ce 74-76
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/js/SvelteRecognizer.scala
+  s_56ce8ef38b43d7::t_fa40a826d2241d 345-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "619eb8cb856e8a72deb28de7a7d401d75b219d27",
+  "prompts": {},
+  "sessions": {
+    "s_56ce8ef38b43d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01cb8432-112e-4cac-98f9-317ab8c92759",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
