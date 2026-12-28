@@ -1,0 +1,21 @@
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/JavaScriptTypeRecovery.scala
+  s_56ce8ef38b43d7::t_8b1a6441d0a6c9 648-653,659,664
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/types/CommonJsRequirePackageTypingTests.scala
+  s_56ce8ef38b43d7::t_793a920fc1b0c1 70,82,187-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d4235987bfac785541625f170264cf185e638e3",
+  "prompts": {},
+  "sessions": {
+    "s_56ce8ef38b43d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "01cb8432-112e-4cac-98f9-317ab8c92759",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
