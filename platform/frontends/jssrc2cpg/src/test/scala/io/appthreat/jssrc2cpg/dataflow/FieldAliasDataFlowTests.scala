@@ -5,7 +5,7 @@ import io.appthreat.dataflowengineoss.language.*
 import io.shiftleft.semanticcpg.language.*
 
 /** A field is not only read and written under its own name: a rest element holds the fields that
-  * are not named.
+  * are not named, an accessor writes other fields, and one object can be held by two fields.
   */
 class FieldAliasDataFlowTests extends DataFlowCodeToCpgSuite:
 
@@ -135,6 +135,69 @@ class FieldAliasDataFlowTests extends DataFlowCodeToCpgSuite:
           reached(
             """const o = { shell: req.query.s, cmd: 'ls' };
               |const { shell, ...others } = o; exec(others.shell);"""
+          ) shouldBe Set.empty[String]
+      }
+  }
+
+  "a field written by a setter" should {
+
+      val command = "const j = new J(); j.command = req.query.c; run(j);"
+      val run     = "function run(j) { exec(j._c); }\n"
+
+      "be an unknown field" in {
+          reached(command, run + "class J { set command(v) { this._c = v; } }") shouldBe Set("j._c")
+      }
+
+      "be an unknown field when the constructor writes it" in {
+          reached(
+            "run(new J(req.query.c));",
+            run + "class J { constructor(v) { this.command = v; } set command(v) { this._c = v.trim(); } }"
+          ) shouldBe Set("j._c")
+      }
+
+      "be an unknown field on an object literal" in {
+          reached(
+            "job.command = req.query.c; run(job);",
+            run + "const job = { set command(v) { this._c = v; } };"
+          ) shouldBe Set("j._c")
+      }
+
+      "be an unknown field when the setter is inherited" in {
+          reached(
+            command,
+            run + "class B { set command(v) { this._c = v; } }\nclass J extends B {}"
+          ) shouldBe Set("j._c")
+      }
+
+      "be an unknown field when the property is defined by a call" in {
+          reached(
+            "const j = {}; define(j); j.command = req.query.c; run(j);",
+            run + """function define(o) {
+                    |  Object.defineProperty(o, 'command', { set(v) { this._c = v; } });
+                    |}"""
+          ) shouldBe Set("j._c")
+      }
+
+      "be an unknown field when a method reads it" in {
+          reached(
+            "const t = new Temp(); t.celsius = req.query.c; report(t);",
+            "class Temp { set celsius(v) { this.f = v; } }\nfunction report(t) { exec(t.f); }"
+          ) shouldBe Set("t.f")
+      }
+
+      "be an unknown field in an injected service" in {
+          reached(
+            "new Svc(new Repo()).go(req.query.c);",
+            """class Repo { private last = ''; set query(q: string) { this.last = q; } flush() { exec(this.last); } }
+              |class Svc { constructor(private repo: Repo) {} go(v: string) { this.repo.query = v; this.repo.flush(); } }""",
+            "a.ts"
+          ) shouldBe Set("this.last")
+      }
+
+      "leave the fields of an object without one apart" in {
+          reached(
+            "const o = {}; o.other = req.query.c; exec(o._c);",
+            "class J { set command(v) { this._c = v; } }"
           ) shouldBe Set.empty[String]
       }
   }

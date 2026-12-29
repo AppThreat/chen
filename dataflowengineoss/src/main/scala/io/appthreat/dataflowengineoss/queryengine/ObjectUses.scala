@@ -143,7 +143,7 @@ private[queryengine] object ObjectUses:
     cache.objects.get(key) match
       case Some(known) => known
       case None =>
-          val use   = usesOf(Scope(graph, declaring(method, name), name, 0, mutable.Set.empty))
+          val use = usesOf(Scope(graph, declaring(method, name), name, 0, mutable.Set.empty))
           val found = if use.renamed then use.open ++ use.written else use.open
           cache.objects.put(key, found)
           found
@@ -237,7 +237,7 @@ private[queryengine] object ObjectUses:
         case Some(call: Call) if call.name == Operators.assignment =>
             if value.argumentIndex == 1 && !value.isInstanceOf[Identifier] then Unused
             else aliasUse(scope, value, call)
-        case Some(call: Call) if SameValue.contains(call.name) => objectUse(scope, call)
+        case Some(call: Call) if SameValue.contains(call.name)      => objectUse(scope, call)
         case Some(call: Call) if call.methodFullName == RestElement => restUse(scope, value, call)
         case Some(call: Call) if isOperator(call) =>
             if ReadOnly.contains(call.name) || call.name.startsWith(Operators.assignment) then
@@ -297,7 +297,11 @@ private[queryengine] object ObjectUses:
     val field = memberName(access)
     def only(flag: Boolean = true): Open =
         if !flag then Closed else field.fold(Everything)(f => Open(fields = Set(f)))
-    if isWritten(access) && givesOutCaptured(access) then Escapes
+    // a view of the whole object, and a setter, work on other fields than the one named
+    if field.exists(FieldAccessors.isWholeView) ||
+      isWritten(access) && field.exists(FieldAccessors.isAccessor(access.graph, _))
+    then Escapes
+    else if isWritten(access) && givesOutCaptured(access) then Escapes
     else if !isWritten(access) && isTaken(scope, access) then Escapes
     else if isWritten(access) then
       // a computed key may be any field

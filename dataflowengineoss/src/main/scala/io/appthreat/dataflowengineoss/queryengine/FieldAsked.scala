@@ -1,6 +1,5 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -26,7 +25,8 @@ object FieldAsked:
       if path.sizeIs == 1 then context
       else
         val beyond = context.map(_.split('.').toList).getOrElse(Nil)
-        val fields = walk(path, 0, nameOf(path.head.node), Nil, Nil, beyond, Nil).take(MaxFields)
+        val fields = walk(path, 0, nameOf(path.head.node), Nil, Nil, beyond, Nil)
+            .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
         Option.when(fields.nonEmpty)(fields.mkString("."))
 
   /** Leaves out of `parents` the accesses to another field of the object `node` than `asked`. */
@@ -43,7 +43,9 @@ object FieldAsked:
             parents.filterNot { parent =>
                 parent.node match
                   case access: Call if isFieldAccess(access) && baseCode(access).contains(name) =>
-                      fieldOf(access).exists(_ != wanted) && !inOneCall(access, node)
+                      fieldOf(access).exists(f =>
+                          f != wanted && !FieldAccessors.isWholeView(f)
+                      ) && !inOneCall(access, node)
                   case _ => false
             }
         case _ => parents
@@ -166,54 +168,21 @@ object FieldAsked:
         case _                                     => None
 
   /** The fields that lead from the object `here`, or the one called `name`, down to `access`. None
-    * when `access` is no read off that object, or when a getter answers it, whose body reads fields
-    * of its own.
+    * when `access` is no read off that object, or when it is no plain storage, see
+    * [[FieldAccessors]].
     */
   private def fieldsDown(
     access: Call,
     here: AstNode,
     name: Option[String]
   ): Option[List[String]] =
-      fieldOf(access).filterNot(_ => isGetter(access)).flatMap { field =>
+      fieldOf(access).filterNot(FieldAccessors.isAccessor(access.graph, _)).flatMap { field =>
           base(access) match
             case Some(b) if b == here || name.contains(b.code) => Some(List(field))
             case Some(inner: Call) if isFieldAccess(inner) =>
                 fieldsDown(inner, here, name).map(_ :+ field)
             case _ => None
       }
-
-  /** Whether reading the field may run a method that builds the value from other fields. */
-  private def isGetter(access: Call): Boolean =
-    val accessors = accessorsOf.computeIfAbsent(access.graph, readAccessors)
-    accessors.anyField || fieldOf(access).exists(accessors.names.contains)
-
-  /** The names of the fields that a method answers. `anyField` holds where a class answers the
-    * fields it does not have, as with PHP's `__get` and Python's `__getattr__`.
-    */
-  private final case class Accessors(names: Set[String], anyField: Boolean)
-
-  private val accessorsOf =
-      java.util.Collections.synchronizedMap(
-        new java.util.WeakHashMap[overflowdb.Graph, Accessors]()
-      )
-
-  private val AnyFieldMethods = Set("__get", "__getattr__", "__getattribute__")
-
-  private def readAccessors(graph: overflowdb.Graph): Accessors =
-    val cpg = Cpg(using graph)
-    // A JavaScript accessor is told apart by the `get` before its name where it is declared. The
-    // graph has no node or modifier for it.
-    val declared = cpg.method.filter { method =>
-        method.code.contains("get ") &&
-        s"(\\bget\\s+)?(?<![\\w$$])\\Q${method.name}\\E\\s*\\(".r
-            .findFirstMatchIn(method.code)
-            .exists(_.group(1) != null)
-    }.name.toSet
-    val properties = cpg.call.name(".*property").argument.isMethodRef.referencedMethod.name.toSet
-    Accessors(
-      declared ++ properties,
-      cpg.method.isExternal(false).name.exists(AnyFieldMethods.contains)
-    )
 
   private def isAssignedFrom(target: Expression, here: AstNode): Boolean =
       target.argumentIndex == 1 && target.inCall.exists(c =>
