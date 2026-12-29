@@ -279,17 +279,21 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
     *     src)` changes what a later `buf()` gives, while nothing can see a change to a result that
     *     is written once.
     *   - the package it is a function of (`path` in `path.resolve(name)`), see [[PackageImports]].
+    *   - the class of a static call in Java, see [[StaticReceivers]].
     *
     * Any other object a call is made on may be changed by it, such as one of the project's own
     * (`store.put(value)`).
     */
   private def isUnchangedByCall(argument: Expression): Boolean =
-      argument match
+      staticReceivers.isUnchangedByCall(argument) || (argument match
         case c: Call =>
             (c.argumentIndex > 0 || c.argumentName.isDefined) &&
             !c.name.startsWith("<operator>") && callsByCode.getOrElse(c.code, 0) <= 1
         case i: Identifier => PackageImports.isUnchangedByCall(i)
         case _             => false
+      )
+
+  private lazy val staticReceivers = StaticReceivers(method)
 
   /** Restricts the types of nodes that represent definitions.
     */

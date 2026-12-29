@@ -1,0 +1,16 @@
+language java
+options --include-crypto
+report TwoKeys.java:9 -> TwoKeys.java:11
+report TwoKeys.java:12 -> TwoKeys.java:14
+absent TwoKeys.java:9 -> TwoKeys.java:14
+report TwoKeys.java:19 -> TwoKeys.java:20
+report TwoKeys.java:21 -> TwoKeys.java:22
+absent TwoKeys.java:19 -> TwoKeys.java:22
+report TwoKeys.java:27 -> TwoKeys.java:27
+report TwoKeys.java:28 -> TwoKeys.java:28
+absent TwoKeys.java:27 -> TwoKeys.java:28
+report Shell.java:22 -> Shell.java:24
+report Shell.java:32 -> Shell.java:34
+report Shell.java:37 -> Shell.java:39
+absent Shell.java:42 -> Shell.java:44
+gap Shell.java:27 -> Shell.java:29

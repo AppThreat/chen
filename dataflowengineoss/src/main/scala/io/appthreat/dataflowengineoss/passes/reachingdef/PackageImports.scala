@@ -17,13 +17,16 @@ import scala.collection.mutable
   * call on it, unless it is one of those that keep what they are handed. Any other package can keep
   * what it is given (`queue.push(x)` and later `queue.pop()`), so a call on it changes it when the
   * file takes something back from the package elsewhere, see `storingReceivers`.
+  *
+  * The built-in types of Python are read along with them: `str` in `str.strip(name)` is a variable
+  * of the module that nothing can be stored in, see `builtinTypes`.
   */
 private object PackageImports:
 
   /** Node ids only: a value that held nodes would keep its weak key, the graph, alive.
     *
     * @param packages
-    *   variables holding what a package gives, the copies in closures included
+    *   variables holding what a package gives or a built-in type, the copies in closures included
     * @param stores
     *   the receivers of the calls that change such a variable, see `storingReceivers`
     */
@@ -60,8 +63,9 @@ private object PackageImports:
 
     val (unchanging, keeping, standard) = packageVariables(cpg, isJs)
     val keepingRoots                    = keeping.map(rootOf)
-    val roots                           = unchanging.map(rootOf) ++ keepingRoots
-    val packages                        = locals.filter(local => roots.contains(rootOf(local)))
+    val builtins = if isJs then Set.empty[Long] else builtinTypes(cpg, locals, rootOf)
+    val roots    = unchanging.map(rootOf) ++ keepingRoots ++ builtins
+    val packages = locals.filter(local => roots.contains(rootOf(local)))
     Packages(
       packages.map(_.id()).toSet,
       storingReceivers(
@@ -72,6 +76,32 @@ private object PackageImports:
       )
     )
   end read
+
+  /** The variables that hold a built-in type of Python, such as `str` and `bytes`. The front end
+    * assigns the type to the name at the top of each module that uses it. A name that the module
+    * assigns anything else to is left out.
+    */
+  private def builtinTypes(
+    cpg: Cpg,
+    locals: List[Local],
+    rootOf: Declaration => Long
+  ): Set[Long] =
+    def isBuiltin(value: Expression): Boolean =
+        value match
+          case ref: TypeRef => ref.code.startsWith("__builtins__.")
+          case _            => false
+    val named = cpg.typeRef.filter(isBuiltin).inCall.nameExact(Operators.assignment)
+        .flatMap(_.argumentOption(1)).collectAll[Identifier].refsTo.map(rootOf).toSet
+    val assignedElse = locals.filter(local => named.contains(rootOf(local))).filter(
+      _.referencingIdentifiers.exists(id =>
+          id.argumentIndex == 1 && id.inCall.exists(call =>
+              call.name.startsWith(Operators.assignment) &&
+                  !call.argumentOption(2).exists(isBuiltin)
+          )
+      )
+    )
+    named -- assignedElse.map(rootOf)
+  end builtinTypes
 
   /** One call on a package or on something read off it.
     *
@@ -106,32 +136,8 @@ private object PackageImports:
               readOff(access)
           case _ => node
 
-    def isFunction(argument: Expression): Boolean =
-        argument match
-          case _: MethodRef   => true
-          case id: Identifier => functions.contains(id.name)
-          case _              => false
-
-    def isHandedIn(argument: Expression): Boolean =
-        argument.argumentIndex > 0 || argument.argumentName.isDefined
-
-    def handed(call: Call): List[Expression] = call.argument.l.filter(isHandedIn)
-
     def takes(call: Call): Boolean =
-        isUsed(call) || handed(call).exists(isFunction) || hasThen(call)
-
-    def passesValue(call: Call): Boolean =
-        handed(call).exists(a => !a.isInstanceOf[Literal] && !isFunction(a))
-
-    def readsBack(read: Call, write: Call): Boolean =
-      val arguments = handed(read)
-      val sameKey = handed(write).sizeIs >= 2 &&
-          arguments.headOption.exists(key => handed(write).head.code == key.code) &&
-          arguments.drop(1).forall(a => a.isInstanceOf[Literal] || isFunction(a))
-      val retrieval = Retrieval.matches(read.name) &&
-          (arguments.isEmpty || arguments.exists(isFunction) &&
-              arguments.forall(a => a.isInstanceOf[Literal] || isFunction(a)))
-      sameKey || retrieval
+        isUsed(call) || handed(call).exists(isFunction(_, functions)) || hasThen(call)
 
     packages.flatMap(local => local.referencingIdentifiers.l.map(rootOf(local) -> _))
         .groupMap(_._1)(_._2).toList.flatMap { (root, identifiers) =>
@@ -160,11 +166,38 @@ private object PackageImports:
             if isDiscarded(write.call) then
               members.nonEmpty || handedOn.nonEmpty || others.exists(c => takes(c.call))
             else
-              !standardLibrary.contains(root) && passesValue(write.call) &&
-              (handedOn.nonEmpty || others.exists(c => readsBack(c.call, write.call)))
+              !standardLibrary.contains(root) && passesValue(write.call, functions) &&
+              (handedOn.nonEmpty || others.exists(c =>
+                  readsBack(c.call, write.call, functions)
+              ))
           }.map(_.receiver)
         }.toSet
   end storingReceivers
+
+  /** Whether the argument is a function. `functions` are the names of the project's own. */
+  private def isFunction(argument: Expression, functions: Set[String]): Boolean =
+      argument match
+        case _: MethodRef   => true
+        case id: Identifier => functions.contains(id.name)
+        case _              => false
+
+  private def handed(call: Call): List[Expression] =
+      call.argument.l.filter(a => a.argumentIndex > 0 || a.argumentName.isDefined)
+
+  /** Whether the call is handed something that can carry an input. */
+  def passesValue(call: Call, functions: Set[String]): Boolean =
+      handed(call).exists(a => !a.isInstanceOf[Literal] && !isFunction(a, functions))
+
+  /** Whether `read` asks for what `write` was handed, see `storingReceivers`. */
+  def readsBack(read: Call, write: Call, functions: Set[String]): Boolean =
+    val arguments = handed(read)
+    val sameKey = handed(write).sizeIs >= 2 &&
+        arguments.headOption.exists(key => handed(write).head.code == key.code) &&
+        arguments.drop(1).forall(a => a.isInstanceOf[Literal] || isFunction(a, functions))
+    val retrieval = Retrieval.matches(read.name) &&
+        (arguments.isEmpty || arguments.exists(isFunction(_, functions)) &&
+            arguments.forall(a => a.isInstanceOf[Literal] || isFunction(a, functions)))
+    sameKey || retrieval
 
   /** The names under which a call gives back what was kept. */
   private val Retrieval =
@@ -204,7 +237,7 @@ private object PackageImports:
   /** Whether nothing reads the value of `node`: it is written as a statement, possibly behind
     * `await`, `void`, a condition or the continuations of a promise.
     */
-  private def isDiscarded(node: AstNode): Boolean =
+  def isDiscarded(node: AstNode): Boolean =
       node.astParent match
         case _: Block            => true
         case _: ControlStructure => node.order > 1
