@@ -255,6 +255,47 @@ class FieldSensitivityTests extends DataFlowCodeToCpgSuite:
       )) shouldBe Set("j.t")
   }
 
+  "a field that a function passes to itself is open" in {
+      reached(handler(
+        """const tree = { t: req.query.t, left: { left: { left: {} } } };
+          |fill(tree, tree.t);
+          |exec(tree.left.left.left.p);""".stripMargin,
+        before = """function fill(node, t) {
+                   |  if (!node.left) return;
+                   |  node.left.p = t;
+                   |  fill(node.left, t);
+                   |}""".stripMargin
+      )) shouldBe Set("tree.left.left.left.p")
+  }
+
+  "a write through an alias opens the field also below the calls that are followed" in {
+      reached(handler(
+        """const tree = { t: req.query.t, left: { left: { left: {} } } };
+          |copyDown(tree, tree.t);
+          |exec(tree.left.left.left.p);""".stripMargin,
+        before = """function put(node, t) { node.p = t; }
+                   |function copyDown(node, t) {
+                   |  if (!node) return;
+                   |  const left = node.left;
+                   |  put(left, t);
+                   |  copyDown(left, t);
+                   |}""".stripMargin
+      )) shouldBe Set("tree.left.left.left.p")
+  }
+
+  "a function that calls itself with two fields of an object is analysed once" in {
+      reached(handler(
+        """const tree = { t: req.query.t, p: 'ls', left: null, right: null };
+          |depth(tree);
+          |exec(tree.p);
+          |exec(tree.t);""".stripMargin,
+        before = """function depth(node) {
+                   |  if (!node) return 0;
+                   |  return 1 + Math.max(depth(node.left), depth(node.right));
+                   |}""".stripMargin
+      )) shouldBe Set("tree.t")
+  }
+
   "a copy of an object keeps the tainted field" in {
       reached(handler(
         """const o = { t: req.query.t, p: 'ls' };

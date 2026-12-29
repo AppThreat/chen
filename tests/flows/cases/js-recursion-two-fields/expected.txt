@@ -1,0 +1,12 @@
+language js
+report server.js:11 -> server.js:13
+report variants.js:38 -> variants.js:40
+report variants.js:45 -> variants.js:47
+absent variants.js:45 -> variants.js:48
+report variants.js:52 -> variants.js:54
+absent variants.js:52 -> variants.js:55
+report variants.js:59 -> variants.js:61
+absent variants.js:59 -> variants.js:62
+report variants.js:66 -> variants.js:68
+absent variants.js:66 -> variants.js:69
+report variants.js:79 -> variants.js:81
