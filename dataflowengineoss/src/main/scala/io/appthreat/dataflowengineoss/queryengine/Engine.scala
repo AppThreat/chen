@@ -78,12 +78,14 @@ class Engine(context: EngineContext):
     sinks: List[CfgNode]
   ): List[TableEntry] =
 
+    val checkedPaths = CheckedPaths.forQuery(sinks, sources.toList)
+
     /** Solving a task produces a list of summaries. The following method is called for each of
       * these summaries. It submits new tasks and adds results to the result table.
       */
     def handleSummary(taskSummary: TaskSummary): Unit =
       val newTasks = taskSummary.followupTasks
-      submitTasks(newTasks, sources)
+      submitTasks(newTasks, sources, checkedPaths)
       val newResults = taskSummary.tableEntries
       addEntriesToMainTable(newResults)
 
@@ -114,21 +116,25 @@ class Engine(context: EngineContext):
                   s"Data flow task failed (its results are not in the analysis): $exception"
                 )
 
-    submitTasks(tasks.toVector, sources)
+    submitTasks(tasks.toVector, sources, checkedPaths)
     runUntilAllTasksAreSolved()
-    new HeldTaskCompletion(held.toList, mainResultTable).completeHeldTasks()
+    new HeldTaskCompletion(held.toList, mainResultTable, checkedPaths).completeHeldTasks()
     // Deal with duplicates in downstream tools
     extractResultsFromTable(sinks)
   end solveTasks
 
-  private def submitTasks(tasks: Vector[ReachableByTask], sources: Set[CfgNode]): Unit =
+  private def submitTasks(
+    tasks: Vector[ReachableByTask],
+    sources: Set[CfgNode],
+    checkedPaths: CheckedPaths
+  ): Unit =
       tasks.foreach { task =>
           if started.contains(task.fingerprint) then
             held ++= Vector(task)
           else
             started.add(task.fingerprint)
             numberOfTasksRunning += 1
-            completionService.submit(new RetryingTaskSolver(task, context, sources))
+            completionService.submit(new RetryingTaskSolver(task, context, sources, checkedPaths))
       }
 
   /** A [[TaskSolver]] with one built-in retry. Task solving only READS the graph, and the pool
@@ -149,10 +155,11 @@ class Engine(context: EngineContext):
   private class RetryingTaskSolver(
     task: ReachableByTask,
     context: EngineContext,
-    sources: Set[CfgNode]
+    sources: Set[CfgNode],
+    checkedPaths: CheckedPaths
   ) extends Callable[TaskSummary]:
     override def call(): TaskSummary =
-        try new TaskSolver(task, context, sources, parameterArguments).call()
+        try new TaskSolver(task, context, sources, parameterArguments, checkedPaths).call()
         catch
           case NonFatal(first) =>
               // Logged at debug, not warn: a retry that then SUCCEEDS costs nothing and is
@@ -162,7 +169,7 @@ class Engine(context: EngineContext):
               logger.debug(
                 s"Data flow task failed; retrying once synchronously: $first"
               )
-              new TaskSolver(task, context, sources, parameterArguments).call()
+              new TaskSolver(task, context, sources, parameterArguments, checkedPaths).call()
 
   private def extractResultsFromTable(sinks: List[CfgNode]): List[TableEntry] =
       sinks.flatMap { sink =>

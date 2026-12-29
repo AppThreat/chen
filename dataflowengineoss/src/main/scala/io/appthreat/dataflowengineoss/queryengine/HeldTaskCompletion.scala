@@ -17,9 +17,10 @@ import scala.collection.parallel.CollectionConverters.*
   * task needs to be completed first so that all results for `heldTask.fingerprint` are available.
   * We address this problem by computing results in a loop until no more changes can be observed.
   */
-class HeldTaskCompletion(
+class HeldTaskCompletion private[queryengine] (
   heldTasks: List[ReachableByTask],
-  resultTable: mutable.Map[TaskFingerprint, List[TableEntry]]
+  resultTable: mutable.Map[TaskFingerprint, List[TableEntry]],
+  checkedPaths: CheckedPaths
 ):
 
   /** Add results produced by held task until no more change can be observed.
@@ -154,9 +155,10 @@ class HeldTaskCompletion(
     * We treat entries as the same if their start and end point are the same. Points are given by
     * nodes in the graph, the `callSiteStack` and the `isOutputArg` flag.
     *
-    * For a group of flows that we treat as the same, we select the flow with the maximum length. If
-    * there are multiple flows with maximum length, then we compute a string representation of the
-    * flows - taking into account all fields
+    * For a group of flows that we treat as the same, [[CheckedPaths]] keeps one flow for each set
+    * of checks that no other flow of the group undercuts, usually a single one: the flow with the
+    * maximum length. If there are multiple flows with maximum length, then we compute a string
+    * representation of the flows - taking into account all fields
     *   - and select the flow with maximum length that is smallest in terms of this string
     *     representation.
     */
@@ -172,29 +174,20 @@ class HeldTaskCompletion(
                   result.path.lastOption.map(x => (x.node, x.callSiteStack, x.isOutputArg)).get
               (head, last)
             }
-            .map { case (_, list) =>
-                val lenIdPathPairs = list.map(x => (x.path.length, x))
-                val withMaxLength = (lenIdPathPairs.sortBy(_._1).reverse match
-                  case Nil    => Nil
-                  case h :: t => h :: t.takeWhile(y => y._1 == h._1)
-                ).map(_._2)
-
-                if withMaxLength.length == 1 then
-                  withMaxLength.head
-                else
-                  withMaxLength.minBy { x =>
-                      x.path
-                          .map(x =>
-                              (
-                                x.node.id,
-                                x.callSiteStack.map(_.id),
-                                x.visible,
-                                x.isOutputArg,
-                                x.outEdgeLabel
-                              ).toString
-                          )
-                          .mkString("-")
-                  }
+            .flatMap { case (_, list) =>
+                checkedPaths.select(list)(_.path) { x =>
+                    x.path
+                        .map(x =>
+                            (
+                              x.node.id,
+                              x.callSiteStack.map(_.id),
+                              x.visible,
+                              x.isOutputArg,
+                              x.outEdgeLabel
+                            ).toString
+                        )
+                        .mkString("-")
+                }
             }
             .toList
 end HeldTaskCompletion
