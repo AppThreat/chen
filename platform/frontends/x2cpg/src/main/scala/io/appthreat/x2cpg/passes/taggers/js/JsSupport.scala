@@ -101,6 +101,19 @@ final class JsTagger(
   /** Where the value behind a bridged node came from, by node id: `src/middleware.ts#14`. */
   private val origins = mutable.HashMap.empty[Long, Set[String]]
 
+  /** Sources that only a form reading beyond the `subscribe` of its `valueChanges` finds, and what
+    * a bridge carries them to. The call of a derivation is treated differently for them.
+    */
+  private val formValues = mutable.HashSet.empty[Long]
+
+  def tagFormValue[T <: StoredNode](nodes: IterableOnce[T]): Unit =
+      nodes.iterator.foreach { n =>
+        tag(Iterator(n), JsTags.INPUT)
+        formValues += n.id()
+      }
+
+  def isFormValue(node: StoredNode): Boolean = formValues.contains(node.id())
+
   /** Tags `nodes` as a source of kind `name` that a bridge carried there from `from` - the value
     * the bridge read (`context.locals.banner = <value>`, `this.id = <value>`) and the node the
     * source was found at behind it. A node that was itself bridged contributes where its own value
@@ -114,6 +127,8 @@ final class JsTagger(
     ).toSet
     nodes.iterator.foreach { n =>
       tag(Iterator(n), name)
+      // the first place is where the source was found
+      if from.headOption.exists(isFormValue) then formValues += n.id()
       origins.update(n.id(), origins.getOrElse(n.id(), Set.empty) ++ where)
       where.foreach(w => tag(Iterator(n), s"via:$w"))
     }

@@ -29,7 +29,8 @@ import JsTags.*
   *     so a routed component's inputs are URL data;
   *   - `@HostListener('window:message', ['$event'])` handlers;
   *   - HttpClient responses (`service-ingress`), followed through the service methods that return
-  *     them (`find() { return this.http.get(...).pipe(...) }` -> `this.svc.find().subscribe(cb)`).
+  *     them (`find() { return this.http.get(...).pipe(...) }` -> `this.svc.find().subscribe(cb)`);
+  *   - what a user types into a reactive form ([[AngularForms]]).
   *
   * Sinks: the `DomSanitizer.bypassSecurityTrust*` escape hatches (their result is rendered without
   * sanitisation), `Renderer2.setProperty`/`setAttribute` with a markup or URL property, and
@@ -89,9 +90,9 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     tagSignalInputs(ctx)
     tagHostListeners(ctx)
     tagGuardsAndResolvers(ctx)
-    tagHttp(ctx, di)
+    val requests = tagHttp(ctx, di)
     tagHttpResources(ctx)
-    tagForms(ctx)
+    AngularForms(ctx, di, requests).run()
     tagHostMetadata(ctx)
     tagSinks(ctx)
     tagNavigation(ctx, di)
@@ -391,6 +392,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     * `transform`, so a pipe that bypasses the sanitiser is reached through its own code.
     */
   private def tagTemplateBindings(ctx: JsContext): Unit =
+    tagInlineModels(ctx)
     val templates = componentTemplates(ctx)
     if templates.isEmpty then return
     val inputMembers = ctx.tagger.taggedIds(INPUT).l
@@ -417,6 +419,22 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     }
     resolvePipes(ctx, templates.map(_._2).toSet)
   end tagTemplateBindings
+
+  private val Model = """\[\(ngModel\)\]\s*=\s*\\?["']([A-Za-z_$][\w$]*)\\?["']""".r
+
+  /** `@Component({ template: '<input [(ngModel)]="term">' })`: what is typed is written into the
+    * field.
+    */
+  private def tagInlineModels(ctx: JsContext): Unit =
+      ctx.cpg.annotation.nameExact("Component").foreach { annotation =>
+          annotation.astParent match
+            case td: TypeDecl =>
+                inlineTemplate(annotation.code).toList
+                    .flatMap(Model.findAllMatchIn(_).map(_.group(1)))
+                    .distinct
+                    .foreach(f => ctx.tagger.tagFormValue(thisReads(td, f)))
+            case _ =>
+      }
 
   private def resolvePipes(ctx: JsContext, templates: Set[String]): Unit =
     val transforms = ctx.cpg.annotation.nameExact("Pipe").l.flatMap { annotation =>
@@ -657,8 +675,10 @@ object AngularRecognizer extends JsFrameworkRecognizer:
         .flatMap(v => v.ast.collectAll[MethodRef].flatMap(r => callbackMethod(r)))
     ctx.tagger.tag((typedHandlers ++ inlineHandlers).flatMap(firstParam), INPUT)
 
-  /** HttpClient responses, and the service methods that hand them on. */
-  private def tagHttp(ctx: JsContext, di: JsTypeResolver): Unit =
+  /** HttpClient responses, and the service methods that hand them on. Returns whether an expression
+    * is a request or made from one.
+    */
+  private def tagHttp(ctx: JsContext, di: JsTypeResolver): Expression => Boolean =
     def isHttpClient(e: Expression): Boolean =
         di.typeOf(e).exists(_.is("HttpClient", CommonPkg))
     val httpCalls = ctx.cpg.call.filter(c =>
@@ -745,7 +765,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
     )
     // ... except where rxjs turns the observable into its value: `await firstValueFrom(obs)`,
     // `toSignal(obs)`.
-    ctx.cpg.call.nameExact("firstValueFrom", "lastValueFrom", "toSignal").l.foreach { c =>
+    AngularForms.conversions(ctx).foreach { c =>
       val behind = c.argument.filter(_.argumentIndex == 1).l.flatMap(requestsBehind(_))
       if behind.nonEmpty then ctx.tagger.tagVia(Iterator(c), INGRESS, behind*)
     }
@@ -760,6 +780,7 @@ object AngularRecognizer extends JsFrameworkRecognizer:
       }
     }
     ctx.tagger.tag(requests.iterator, RequestSink*)
+    isProducer
   end tagHttp
 
   /** `httpResource(() => url)`: the URL the callback returns is requested, judged like the URL of
@@ -772,12 +793,6 @@ object AngularRecognizer extends JsFrameworkRecognizer:
             .flatMap(requestSinksFor(c, _))
     }
     ctx.tagger.tag(urls.iterator, RequestSink*)
-
-  /** Reactive forms: what a user types arrives through `valueChanges`. */
-  private def tagForms(ctx: JsContext): Unit =
-      ctx.fieldAccesses.filter(fa => fieldName(fa).contains("valueChanges")).foreach { changes =>
-          ctx.tagger.tag(JsValues.consumersOf(changes).iterator, INPUT)
-      }
 
   /** `@Component({ host: { '(window:message)': 'onMessage($event)' } })` binds a handler by name.
     */

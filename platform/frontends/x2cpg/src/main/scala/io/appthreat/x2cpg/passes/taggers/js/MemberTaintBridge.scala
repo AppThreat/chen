@@ -27,7 +27,7 @@ import JsTags.*
   */
 object MemberTaintBridge:
 
-  private val SourceTags = Seq(INPUT, INGRESS)
+  private[js] val SourceTags = Seq(INPUT, INGRESS)
 
   /** Methods of a signal/subject that store their argument. */
   private val StoringMethods = Set("set", "next")
@@ -102,14 +102,18 @@ object MemberTaintBridge:
       classWrites.foreach { case (td, member, value) =>
           if !done.contains((td.fullName, member)) && writeEligible(withSources, value) then
             sourceOfNode(ctx, value).foreach { found =>
-              done += ((td.fullName, member))
-              grew = true
-              val reads = classMethods(td).iterator
+              val (lost, reads) = classMethods(td).iterator
                   .flatMap(_.ast.isCall)
                   .nameExact(Operators.fieldAccess)
                   .codeExact(s"this.$member")
                   .filterNot(isAssignmentTarget)
                   .filterNot(isStoreReceiver)
+                  .l
+                  .partition(r => hasOtherThis(td, r) || isOverwrittenBefore(value, member, r))
+              // another write of the field may still reach a read this one does not
+              if lost.isEmpty then done += ((td.fullName, member))
+              if reads.exists(r => !ctx.tagger.has(r.id(), found.tag)) || lost.isEmpty then
+                grew = true
               ctx.tagger.tagVia(readChains(reads), found.tag, found.places(value)*)
               // and from outside, off an instance: `alerts.latest` after `new LiveAlerts()`
               ctx.tagger.tagVia(
@@ -261,6 +265,79 @@ object MemberTaintBridge:
             x.name == io.appthreat.x2cpg.Defines.StaticInitMethodName ||
                 x.modifier.modifierTypeExact(ModifierTypes.STATIC).nonEmpty
         )
+
+  /** True for a read in a `function` nested in a method of the class, whose `this` is whatever its
+    * caller gives it: one handed straight to a call (`setTimeout(function () {...})`), or one
+    * nested in such a function. A function bound to `this` is the argument of `bind`, not of the
+    * call, and one handed over with `this` beside it (`forEach(fn, this)`) keeps the instance. A
+    * function that is stored first may be called on the instance, so its reads stay.
+    */
+  private def hasOtherThis(td: TypeDecl, read: Call): Boolean =
+    val segments = read.method.fullName.split(':')
+    (segments.length to 1 by -1).iterator
+        .map(n => segments.take(n).mkString(":"))
+        // what is outside the class (the function of a module wrapper) says nothing about `this`
+        .takeWhile(_.startsWith(td.fullName + ":"))
+        .flatMap(JsIndexes.methodByFullName(read.method.graph, _))
+        .exists(m =>
+            (m.code.startsWith("function") || m.code.startsWith("async function")) &&
+                JsIndexes.methodRefsTo(m).exists(ref =>
+                    ref.astParent match
+                      case c: Call if !c.name.startsWith("<operator>") =>
+                          !c.argument.filter(_.argumentIndex >= 1).isIdentifier.exists(
+                            _.name == "this"
+                          )
+                      case _ => false
+                )
+        )
+
+  /** True when `read` comes after the writing method has replaced the value with a constant, in the
+    * method itself or in a closure it creates afterwards: `this.cmd = req.query.a; this.cmd = 'ls';
+    * setTimeout(() => exec(this.cmd))`. Only for a write and its replacement as statements of one
+    * block with no branch, loop or return between them; inside a `try` the replacement has to
+    * follow at once, since anything between may throw past it.
+    */
+  private def isOverwrittenBefore(value: AstNode, member: String, read: Call): Boolean =
+      value.astParent match
+        case write: Call if write.name == Operators.assignment =>
+            val writer   = write.method
+            val inWriter = read.method.id() == writer.id()
+            (inWriter || read.method.fullName.startsWith(writer.fullName + ":")) && {
+                val later = write.astParent.astChildren.l.sortBy(_.order)
+                    .dropWhile(_.id() != write.id()).drop(1)
+                val (between, rest) = later.span {
+                    case a: Call if a.name == Operators.assignment =>
+                        !(a.argumentOption(1).exists(_.code == s"this.$member") &&
+                            a.argumentOption(2).exists(isConstantExpr))
+                    case _ => true
+                }
+                rest.headOption.exists { replacement =>
+                    !between.exists(_.ast.exists {
+                        case _: ControlStructure | _: Return => true
+                        case c: Call                         => c.name == "<operator>.throw"
+                        case _                               => false
+                    }) &&
+                    (between.isEmpty || !inTry(write)) &&
+                    (if inWriter then isAfter(read, replacement)
+                     else closureWithin(writer, read.method).exists(isAfter(_, replacement)))
+                }
+            }
+        case _ => false
+
+  private def inTry(node: AstNode): Boolean =
+      node.inAstMinusLeaf.isControlStructure.controlStructureType("TRY").nonEmpty
+
+  /** The reference in `outer` to the closure that is, or holds, `inner`. */
+  private def closureWithin(outer: Method, inner: Method): Option[MethodRef] =
+    val depth    = outer.fullName.split(':').length + 1
+    val fullName = inner.fullName.split(':').take(depth).mkString(":")
+    JsIndexes.methodByFullName(inner.graph, fullName)
+        .flatMap(JsIndexes.methodRefsTo(_).headOption)
+
+  private def isAfter(a: AstNode, b: AstNode): Boolean =
+    def at(n: AstNode) =
+        (n.lineNumber.map(_.intValue).getOrElse(0), n.columnNumber.map(_.intValue).getOrElse(0))
+    Ordering[(Int, Int)].gt(at(a), at(b))
 
   /** `this.q` in `this.q.set(v)`: written through, not read. */
   private def isStoreReceiver(fa: Call): Boolean =
