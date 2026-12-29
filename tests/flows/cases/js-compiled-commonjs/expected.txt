@@ -1,0 +1,4 @@
+# tsc output for a module. atom 4.0.16 stopped with a StackOverflowError on `strip`.
+language js
+report server.js:21 -> server.js:21
+gap server.js:16 -> server.js:17

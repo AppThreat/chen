@@ -1,0 +1,18 @@
+import { exec } from 'node:child_process';
+import express from 'express';
+import DOMPurify from 'dompurify';
+import { NAMES } from './names.js';
+const app = express();
+const A = ['ls', 'du'];
+const B = ['df'];
+app.get('/f1', (req, res) => { const n = req.query.names.split(','); const x = n.filter((v) => A.includes(v) || B.includes(v)); exec(x[0]); });
+app.get('/f2', (req, res) => { const n = req.query.names.split(','); exec(n[n.findIndex((v) => A.includes(v))]); });
+app.get('/f3', (req, res) => { const n = req.query.names.split(','); const x = n.flatMap((v) => (A.includes(v) ? [v] : [])); exec(x[0]); });
+app.get('/f4', (req, res) => { const n = req.query.names.split(','); if (n.some((v) => !A.includes(v))) return; exec(n[0]); });
+app.get('/f5', (req, res) => { const n = req.query.names.split(','); const x = n.filter((v) => NAMES.includes(v)); exec(x[0]); });
+app.get('/t1', (req, res) => { const n = req.query.names.split(','); const x = n.filter((v) => !A.includes(v)); exec(x[0]); });
+app.get('/t2', (req, res) => { const n = req.body.jobs; const x = n.filter((j) => A.includes(j.kind)); exec(x[0].command); });
+app.get('/t3', (req, res) => { const n = req.query.names.split(','); const x = n.find((v) => A.includes(v)) || n[0]; exec(x); });
+app.get('/t4', (req, res) => { const n = req.query.names.split(','); const x = n.filter((v) => /^a$/m.test(v)); exec(x[0]); });
+app.get('/t5', (req, res) => { const n = req.query.names.split(','); const x = n.filter((v, i) => A.includes(A[i])); exec(x[0]); });
+app.get('/t6', (req, res) => { let l = req.query.l; if (req.query.h) { l = DOMPurify.sanitize(l); } else { l = encodeURIComponent(l.trim().slice(1)); } exec(l); });

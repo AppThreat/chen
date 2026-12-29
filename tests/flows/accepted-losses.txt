@@ -1,0 +1,12 @@
+# Flows that an earlier release reported and that are rightly gone. The comment above an entry says
+# why. An entry is the name of the project and the start and end of the flow, where * matches any text.
+
+# Since chen 4.0.23, the result of a Math function is a number, which carries nothing to a metric
+# or a log message.
+juice-shop routes/chat.ts:* -> routes/chat.ts:245
+juice-shop routes/chat.ts:* -> routes/chat.ts:251
+juice-shop routes/metrics.ts:64 -> routes/metrics.ts:67
+juice-shop routes/verify.ts:* -> lib/antiCheat.ts:223
+
+# The result of transformDeferred cannot flow into its own body.
+nestjs-core package/interceptors/interceptors-consumer.js:24 -> package/interceptors/interceptors-consumer.js:7[459]

@@ -1,0 +1,5 @@
+language js
+report simple.js:6 -> simple.js:7
+report persist.js:6 -> persist.js:7
+report localforage.js:3 -> localforage.js:6
+report storecb.js:3 -> storecb.js:5
