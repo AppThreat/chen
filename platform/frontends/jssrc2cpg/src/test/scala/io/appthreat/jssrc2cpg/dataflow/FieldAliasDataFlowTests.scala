@@ -201,4 +201,33 @@ class FieldAliasDataFlowTests extends DataFlowCodeToCpgSuite:
           ) shouldBe Set.empty[String]
       }
   }
+
+  "an object held by two fields" should {
+
+      val filled = "import { fillIn } from 'filler';"
+
+      "be read through either of them" in {
+          reached(
+            "const o = { inner: {} }; o.other = o.inner; fillIn(o.other, req.query.c); exec(pick(o).v);",
+            filled + "\nfunction pick(o) { return o.inner; }"
+          ) shouldBe Set("pick(o).v")
+      }
+
+      "be read through either field that got the same value" in {
+          reached(
+            "const s = {}; const o = {}; o.a = s; o.b = s; fillIn(o.a, req.query.c); exec(pick(o).v);",
+            filled + "\nfunction pick(o) { return o.b; }"
+          ) shouldBe Set("pick(o).v")
+          reached(
+            "const s = {}; const o = { a: s, b: s }; fillIn(o.a, req.query.c); exec(pick(o).v);",
+            filled + "\nfunction pick(o) { return o.b; }"
+          ) shouldBe Set("pick(o).v")
+      }
+
+      "leave the fields apart when nothing writes through them" in {
+          reached(
+            "const s = 'ls'; const o = {}; o.a = req.query.c; o.b = s; exec(o.b);"
+          ) shouldBe Set.empty[String]
+      }
+  }
 end FieldAliasDataFlowTests
