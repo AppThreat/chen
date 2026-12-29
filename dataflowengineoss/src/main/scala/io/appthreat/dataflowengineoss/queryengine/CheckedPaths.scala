@@ -5,6 +5,8 @@ import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.language.NoResolve
 
+import scala.collection.mutable
+
 /** Decides which of the paths between the same two places the engine keeps.
   *
   * Consumers such as atom drop a path that goes through a check or a sanitizer. Keeping only the
@@ -75,8 +77,12 @@ private[queryengine] final class CheckedPaths private (
       }
 
   private def blockersOf(path: Vector[PathElement]): Set[String] =
+      if path.exists(element => index.concerns(element.node.id())) then blockersOn(path)
+      else Set.empty
+
+  private def blockersOn(path: Vector[PathElement]): Set[String] =
     // The elements a consumer sees: the visible ones, without repetitions of a node.
-    val nodes    = new scala.collection.mutable.ArrayBuffer[AstNode](path.size)
+    val nodes    = new mutable.ArrayBuffer[AstNode](path.size)
     var previous = -1L
     path.foreach { element =>
       val id = element.node.id()
@@ -119,7 +125,7 @@ private[queryengine] final class CheckedPaths private (
       i += 1
     end while
     if everything then Everything else found.result()
-  end blockersOf
+  end blockersOn
 end CheckedPaths
 
 private[queryengine] object CheckedPaths:
@@ -155,6 +161,19 @@ private[queryengine] object CheckedPaths:
   ):
     val isEmpty: Boolean =
         predicates.isEmpty && sanitizers.isEmpty && neutralizers.isEmpty
+
+    /** Every node that says anything. Most paths have none of them, and this is asked for each
+      * element of each path, so the ids are not boxed.
+      */
+    private val concerned: mutable.LongMap[Unit] =
+      val ids = mutable.LongMap.empty[Unit]
+      (predicates.iterator ++ predicateOfArgument.keysIterator ++ sanitizers.keysIterator ++
+          sanitizerOfArgument.keysIterator ++ checkedReads.keysIterator ++
+          neutralizers.keysIterator).foreach(id => ids.update(id, ()))
+      ids
+
+    def concerns(id: Long): Boolean = concerned.contains(id)
+  end Index
 
   private val indexes = java.util.Collections.synchronizedMap(
     new java.util.WeakHashMap[overflowdb.Graph, Index]()
