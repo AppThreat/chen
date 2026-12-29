@@ -10,6 +10,7 @@ framework-output=	page.js:12	CALL	window.open(new URLSearchParams(location.searc
 framework-output=	page.js:5	CALL	el.innerHTML = this.label
 predicate=	page.js:2	CALL	Object.hasOwn(SAFE, k)
 redirect=	page.js:12	CALL	window.open(new URLSearchParams(location.search).get('next'))
+sanitizer=	page.js:10	IDENTIFIER	key
 service-ingress=	page.js:13	CALL	fetch('/api?q=' + key)
 service-ingress=	page.js:13	METHOD_PARAMETER_IN	d
 service-ingress=	page.js:13	METHOD_PARAMETER_IN	r
