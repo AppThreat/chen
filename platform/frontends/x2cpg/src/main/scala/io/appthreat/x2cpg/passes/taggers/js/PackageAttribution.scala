@@ -212,6 +212,93 @@ object PackageAttribution:
     call: Call,
     typeOf: Expression => Option[JsTypeRef]
   ): Option[String] =
+      rxjsNext(ctx, call, typeOf).orElse(boundPackageOf(ctx, call, typeOf))
+
+  /** `next` is rxjs's where no binding says so: on the subscriber that `new Observable((o) => ...)`
+    * hands its callback, and on a subject that an injected class of the project holds in a field
+    * (`this.notes.chosen.next(id)`).
+    */
+  private def rxjsNext(
+    ctx: JsContext,
+    call: Call,
+    typeOf: Expression => Option[JsTypeRef]
+  ): Option[String] =
+      if call.name != "next" then None
+      else
+        receiverOf(call).flatMap {
+            case id: Identifier if id.name != "this" =>
+                Option.when(isSubscriber(ctx, id))("rxjs")
+            case fa: Call if fa.name == Operators.fieldAccess =>
+                packageOfMember(ctx, fa, typeOf).filter(_ == "rxjs")
+            case _ => None
+        }
+
+  /** Whether `id` is the parameter of a callback given to rxjs's `Observable`, read in the callback
+    * or in a function nested in it.
+    */
+  private def isSubscriber(ctx: JsContext, id: Identifier): Boolean =
+    val segments = id.method.fullName.split(':')
+    (segments.length to 1 by -1).iterator
+        .flatMap(n => JsIndexes.methodByFullName(id.graph, segments.take(n).mkString(":")))
+        .find(m =>
+            m.parameter.nameExact(id.name).nonEmpty ||
+                JsIndexes.assignedValues(m, id.name).nonEmpty
+        )
+        .filter(m => firstParam(m).exists(_.name == id.name))
+        .exists(m =>
+            JsIndexes.methodRefsTo(m).exists(_.astParent match
+              case c: Call => constructsObservable(ctx, c)
+              case _       => false
+            )
+        )
+
+  private val Constructed = """^new\s+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)""".r
+
+  /** `new Observable(cb)` or `Observable.create(cb)`, with `Observable` imported from rxjs. */
+  private def constructsObservable(ctx: JsContext, c: Call): Boolean =
+    val path = Constructed.findFirstMatchIn(c.code).map(_.group(1).split('.').toList).orElse(
+      Option.when(c.name == "create")(c).flatMap(receiverOf).flatMap(memberPath)
+    )
+    val file = c.method.filename
+    path.exists {
+        case List(local) =>
+            ctx.modules.resolve(file, local).exists(i =>
+                i.imported == "Observable" && i.packageName.contains("rxjs")
+            )
+        case List(namespace, "Observable") =>
+            ctx.modules.resolve(file, namespace).exists(_.packageName.contains("rxjs"))
+        case _ => false
+    }
+
+  /** The package of `x.field`, where `x` is of a class of the project: of the type the class
+    * declares the field with, or of what it assigns to it.
+    */
+  private def packageOfMember(
+    ctx: JsContext,
+    access: Call,
+    typeOf: Expression => Option[JsTypeRef]
+  ): Option[String] =
+      for
+        base  <- fieldBase(access)
+        field <- fieldName(access)
+        owner <- typeOf(base).filter(_.isProject)
+        td <- ctx.cpg.typeDecl.nameExact(owner.name).internal.l match
+          case List(one) => Some(one)
+          case _         => None
+        pkg <- ctx.types.memberTypes(td).get(field).flatMap(_.pkg).orElse(
+          ctx.memberWrites
+              .collect { case (t, name, v: Expression) if t.id() == td.id() && name == field => v }
+              .iterator
+              .flatMap(handlePackage(ctx, td.filename, _))
+              .nextOption()
+        )
+      yield pkg
+
+  private def boundPackageOf(
+    ctx: JsContext,
+    call: Call,
+    typeOf: Expression => Option[JsTypeRef]
+  ): Option[String] =
     val file = call.method.filename
     def binding(local: String): Option[String] =
         ctx.modules.resolve(file, local).flatMap(_.packageName)
@@ -235,7 +322,7 @@ object PackageAttribution:
     // the package that produced it
     if receiverType.exists(_.isProject) && fromReceiver.isEmpty then None
     else fromReceiver.orElse(packageOfResolvedName(ctx, call))
-  end packageOf
+  end boundPackageOf
 
   /** The package behind a member read made a sink (`resource.list`): its base, by the same rules as
     * a call receiver - the binding the base's root name is imported as, the type it is declared

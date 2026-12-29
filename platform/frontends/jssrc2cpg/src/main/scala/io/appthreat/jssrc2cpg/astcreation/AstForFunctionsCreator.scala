@@ -65,47 +65,94 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     end match
   end handleRestInParameters
 
+  /** The names a parameter pattern binds: `a`, `b` and `c` of `{ a, x: [b], ...c }`. */
+  private def boundNamesOf(pattern: Value): Seq[Value] =
+      pattern("type").str match
+        case "Identifier"        => Seq(pattern)
+        case "AssignmentPattern" => boundNamesOf(pattern("left"))
+        case "RestElement"       => boundNamesOf(pattern("argument"))
+        case "ObjectPattern" =>
+            pattern("properties").arr.toSeq.flatMap { property =>
+                if property("type").str == "RestElement" then boundNamesOf(property)
+                else boundNamesOf(property("value"))
+            }
+        case "ArrayPattern" =>
+            pattern("elements").arr.toSeq.filterNot(_.isNull).flatMap(boundNamesOf)
+        case _ => Nil
+
+  private def declareBoundNames(pattern: Value): Unit =
+      boundNamesOf(pattern).map(createBabelNodeInfo).foreach { nodeInfo =>
+        val name      = nodeInfo.json("name").str
+        val localNode = newLocalNode(name, typeFor(nodeInfo)).order(0)
+        diffGraph.addEdge(localAstParentStack.head, localNode, EdgeTypes.AST)
+        scope.addVariable(name, localNode, MethodScope)
+      }
+
   private def handleParameters(
     parameters: Seq[Value],
     additionalBlockStatements: mutable.ArrayBuffer[Ast],
     createLocals: Boolean = true
   ): Seq[NewMethodParameterIn] =
-      withIndex(parameters) { case (param, index) =>
-          val nodeInfo = createBabelNodeInfo(param)
-          val paramNode = nodeInfo.node match
-            case RestElement =>
-                val paramName = nodeInfo.code.replace("...", "")
-                val tpe       = typeFor(nodeInfo)
-                if createLocals then
-                  val localNode = newLocalNode(paramName, tpe).order(0)
-                  diffGraph.addEdge(localAstParentStack.head, localNode, EdgeTypes.AST)
-                parameterInNode(
-                  nodeInfo,
-                  paramName,
-                  nodeInfo.code,
-                  index,
-                  true,
-                  EvaluationStrategies.BY_VALUE,
-                  Option(tpe)
-                )
-            case AssignmentPattern =>
-                val lhsElement  = nodeInfo.json("left")
-                val rhsElement  = nodeInfo.json("right")
-                val lhsNodeInfo = createBabelNodeInfo(lhsElement)
-                lhsNodeInfo.node match
-                  case ObjectPattern | ArrayPattern =>
-                      val paramName =
-                          generateUnusedVariableName(usedVariableNames, s"param$index")
-                      val param = parameterInNode(
-                        nodeInfo,
-                        paramName,
-                        nodeInfo.code,
-                        index,
-                        isVariadic = false,
-                        EvaluationStrategies.BY_VALUE
-                      )
-                      scope.addVariable(paramName, param, MethodScope)
+    // `createLocals` is false for a signature without a body, such as a `declare function` or an
+    // overload. It has no scope of its own, so whatever it added would be seen around it.
+    def bind(name: String, node: NewNode): Unit =
+        if createLocals then scope.addVariable(name, node, MethodScope)
 
+    withIndex(parameters) { case (param, index) =>
+        val nodeInfo = createBabelNodeInfo(param)
+        val paramNode = nodeInfo.node match
+          case RestElement =>
+              val argument = createBabelNodeInfo(nodeInfo.json("argument"))
+              val isPattern = argument.node match
+                case ObjectPattern | ArrayPattern => true
+                case _                            => false
+              val paramName = argument.node match
+                case Identifier     => argument.json("name").str
+                case _ if isPattern => generateUnusedVariableName(usedVariableNames, s"param$index")
+                case _              => nodeInfo.code.replace("...", "")
+              val tpe = typeFor(nodeInfo)
+              if createLocals then
+                val localNode = newLocalNode(paramName, tpe).order(0)
+                diffGraph.addEdge(localAstParentStack.head, localNode, EdgeTypes.AST)
+              val param = parameterInNode(
+                nodeInfo,
+                paramName,
+                nodeInfo.code,
+                index,
+                true,
+                EvaluationStrategies.BY_VALUE,
+                Option(tpe)
+              )
+              bind(paramName, param)
+              if createLocals && isPattern then
+                declareBoundNames(argument.json)
+                val source = identifierNode(argument, paramName)
+                scope.addVariableReference(paramName, source)
+                additionalBlockStatements.addOne(
+                  astForDeconstruction(argument, Ast(source), nodeInfo.code)
+                )
+              param
+          case AssignmentPattern =>
+              val lhsElement  = nodeInfo.json("left")
+              val rhsElement  = nodeInfo.json("right")
+              val lhsNodeInfo = createBabelNodeInfo(lhsElement)
+              lhsNodeInfo.node match
+                case ObjectPattern | ArrayPattern =>
+                    val paramName =
+                        generateUnusedVariableName(usedVariableNames, s"param$index")
+                    val param = parameterInNode(
+                      nodeInfo,
+                      paramName,
+                      nodeInfo.code,
+                      index,
+                      isVariadic = false,
+                      EvaluationStrategies.BY_VALUE
+                    )
+                    bind(paramName, param)
+                    // declared before the deconstruction reads them, so that a closure that
+                    // reads one finds it in this function
+                    if createLocals then
+                      declareBoundNames(lhsElement)
                       val rhsAst = astForNodeWithFunctionReference(rhsElement)
                       additionalBlockStatements.addOne(
                         astForDeconstruction(
@@ -115,251 +162,270 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
                           Option(paramName)
                         )
                       )
-                      param
-                  case _ =>
+                    param
+                case _ =>
+                    if createLocals then
                       additionalBlockStatements.addOne(convertParamWithDefault(nodeInfo))
-                      val tpe = typeFor(lhsNodeInfo)
-                      val name = lhsNodeInfo.node match
-                        case Identifier => lhsNodeInfo.json("name").str
-                        case _          => lhsNodeInfo.code
-                      parameterInNode(
-                        lhsNodeInfo,
-                        name,
-                        nodeInfo.code,
-                        index,
-                        false,
-                        EvaluationStrategies.BY_VALUE,
-                        Option(tpe)
-                      )
-                end match
-            case ArrayPattern =>
-                val paramName = generateUnusedVariableName(usedVariableNames, s"param$index")
-                val tpe       = typeFor(nodeInfo)
-                val param = parameterInNode(
-                  nodeInfo,
-                  paramName,
-                  nodeInfo.code,
-                  index,
-                  isVariadic = false,
-                  EvaluationStrategies.BY_VALUE,
-                  Option(tpe)
-                )
-                additionalBlockStatements.addAll(nodeInfo.json("elements").arr.toList.map {
-                    case element if !element.isNull =>
-                        val elementNodeInfo = createBabelNodeInfo(element)
-                        elementNodeInfo.node match
-                          case Identifier =>
-                              val elemName       = code(elementNodeInfo.json)
-                              val tpe            = typeFor(elementNodeInfo)
-                              val localParamNode = identifierNode(elementNodeInfo, elemName)
-                              localParamNode.typeFullName = tpe
-
-                              val localNode = newLocalNode(elemName, tpe).order(0)
-                              diffGraph.addEdge(
-                                localAstParentStack.head,
-                                localNode,
-                                EdgeTypes.AST
-                              )
-                              scope.addVariable(elemName, localNode, MethodScope)
-
-                              val paramNode = identifierNode(elementNodeInfo, paramName)
-                              scope.addVariableReference(paramName, paramNode)
-
-                              val keyNode =
-                                  createFieldIdentifierNode(
-                                    elemName,
-                                    elementNodeInfo.lineNumber,
-                                    elementNodeInfo.columnNumber
-                                  )
-                              val accessAst =
-                                  createFieldAccessCallAst(
-                                    paramNode,
-                                    keyNode,
-                                    elementNodeInfo.lineNumber,
-                                    elementNodeInfo.columnNumber
-                                  )
-                              createAssignmentCallAst(
-                                Ast(localParamNode),
-                                accessAst,
-                                s"$elemName = ${codeOf(accessAst.nodes.head)}",
-                                elementNodeInfo.lineNumber,
-                                elementNodeInfo.columnNumber
-                              )
-                          case RestElement =>
-                              handleRestInParameters(elementNodeInfo, nodeInfo, paramName)
-                          case _ => astForNodeWithFunctionReference(elementNodeInfo.json)
-                        end match
-                    case _ => Ast()
-                })
-                param
-            case ObjectPattern =>
-                val paramName = generateUnusedVariableName(usedVariableNames, s"param$index")
-                // Handle de-structured parameters declared as `{ username: string; password: string; }`
-                val typeDecl = astForTypeAlias(nodeInfo)
-                val tpe = typeDecl.root.collect { case t: NewTypeDecl => t.fullName }.getOrElse(
-                  typeFor(nodeInfo)
-                )
-                val param = parameterInNode(
-                  nodeInfo,
-                  paramName,
-                  nodeInfo.code,
-                  index,
-                  isVariadic = false,
-                  EvaluationStrategies.BY_VALUE,
-                  Option(tpe)
-                )
-                Ast.storeInDiffGraph(typeDecl, diffGraph)
-                scope.addVariable(paramName, param, MethodScope)
-
-                // `local = base.key`, with `local` declared in the function
-                def bindMember(at: BabelNodeInfo, local: String, base: String, key: String): Ast =
-                  val tpe            = typeFor(at)
-                  val localParamNode = identifierNode(at, local)
-                  localParamNode.typeFullName = tpe
-                  val localNode = newLocalNode(local, tpe).order(0)
-                  diffGraph.addEdge(localAstParentStack.head, localNode, EdgeTypes.AST)
-                  scope.addVariable(local, localNode, MethodScope)
-                  val baseNode = identifierNode(at, base)
-                  scope.addVariableReference(base, baseNode)
-                  val keyNode = createFieldIdentifierNode(key, at.lineNumber, at.columnNumber)
-                  val accessAst =
-                      createFieldAccessCallAst(baseNode, keyNode, at.lineNumber, at.columnNumber)
-                  val assignmentCallAst = createAssignmentCallAst(
-                    Ast(localParamNode),
-                    accessAst,
-                    s"$local = ${codeOf(accessAst.nodes.head)}",
-                    at.lineNumber,
-                    at.columnNumber
-                  )
-                  // Handle identifiers referring to locals created by destructured parameters
-                  assignmentCallAst.nodes
-                      .collect { case i: NewIdentifier if localNode.name == i.name => i }
-                      .map(i => assignmentCallAst.withRefEdge(i, localNode))
-                      .reduce(_.merge(_))
-                end bindMember
-
-                // `{ data: postId }` binds `postId` to the `data` member; a default (`{ data: postId
-                // = '' }`) binds the left side; a nested pattern (`{ search: { q } }`) binds
-                // `search` and then each of its own members (`q = search.q`)
-                def boundName(value: ujson.Value): Option[String] =
-                  val bound =
-                      if value("type").str == "AssignmentPattern" then value("left") else value
-                  Option.when(bound("type").str == "Identifier")(bound("name").str)
-
-                additionalBlockStatements.addAll(nodeInfo.json("properties").arr.toList.flatMap {
-                    element =>
+                    val tpe = typeFor(lhsNodeInfo)
+                    val name = lhsNodeInfo.node match
+                      case Identifier => lhsNodeInfo.json("name").str
+                      case _          => lhsNodeInfo.code
+                    val param = parameterInNode(
+                      lhsNodeInfo,
+                      name,
+                      nodeInfo.code,
+                      index,
+                      false,
+                      EvaluationStrategies.BY_VALUE,
+                      Option(tpe)
+                    )
+                    bind(name, param)
+                    param
+              end match
+          case ArrayPattern =>
+              val paramName = generateUnusedVariableName(usedVariableNames, s"param$index")
+              val tpe       = typeFor(nodeInfo)
+              val param = parameterInNode(
+                nodeInfo,
+                paramName,
+                nodeInfo.code,
+                index,
+                isVariadic = false,
+                EvaluationStrategies.BY_VALUE,
+                Option(tpe)
+              )
+              bind(paramName, param)
+              val elements =
+                  if createLocals then nodeInfo.json("elements").arr.toList else Nil
+              additionalBlockStatements.addAll(elements.zipWithIndex.map {
+                  case (element, position) if !element.isNull =>
                       val elementNodeInfo = createBabelNodeInfo(element)
                       elementNodeInfo.node match
-                        case ObjectProperty =>
-                            val keyName  = code(elementNodeInfo.json("key"))
-                            val value    = Try(elementNodeInfo.json("value")).toOption
-                            val elemName = value.flatMap(boundName).getOrElse(keyName)
-                            val outer    = bindMember(elementNodeInfo, elemName, paramName, keyName)
-                            val nested = value.filter(_("type").str == "ObjectPattern").toList
-                                .flatMap(_("properties").arr.toList)
-                                .map(createBabelNodeInfo)
-                                .filter(_.node == ObjectProperty)
-                                .map { inner =>
-                                  val innerKey = code(inner.json("key"))
-                                  val innerName = Try(inner.json("value")).toOption
-                                      .flatMap(boundName).getOrElse(innerKey)
-                                  bindMember(inner, innerName, elemName, innerKey)
-                                }
-                            outer :: nested
+                        case Identifier =>
+                            val elemName       = code(elementNodeInfo.json)
+                            val tpe            = typeFor(elementNodeInfo)
+                            val localParamNode = identifierNode(elementNodeInfo, elemName)
+                            localParamNode.typeFullName = tpe
+
+                            val localNode = newLocalNode(elemName, tpe).order(0)
+                            diffGraph.addEdge(
+                              localAstParentStack.head,
+                              localNode,
+                              EdgeTypes.AST
+                            )
+                            scope.addVariable(elemName, localNode, MethodScope)
+                            scope.addVariableReference(elemName, localParamNode)
+
+                            val paramNode = identifierNode(elementNodeInfo, paramName)
+                            scope.addVariableReference(paramName, paramNode)
+
+                            val keyNode =
+                                createFieldIdentifierNode(
+                                  elemName,
+                                  elementNodeInfo.lineNumber,
+                                  elementNodeInfo.columnNumber
+                                )
+                            val accessAst =
+                                createFieldAccessCallAst(
+                                  paramNode,
+                                  keyNode,
+                                  elementNodeInfo.lineNumber,
+                                  elementNodeInfo.columnNumber
+                                )
+                            createAssignmentCallAst(
+                              Ast(localParamNode),
+                              accessAst,
+                              s"$elemName = ${codeOf(accessAst.nodes.head)}",
+                              elementNodeInfo.lineNumber,
+                              elementNodeInfo.columnNumber
+                            )
                         case RestElement =>
-                            List(handleRestInParameters(elementNodeInfo, nodeInfo, paramName))
-                        case _ => List(astForNodeWithFunctionReference(elementNodeInfo.json))
+                            declareBoundNames(element)
+                            handleRestInParameters(elementNodeInfo, nodeInfo, paramName)
+                        case AssignmentPattern =>
+                            declareBoundNames(element)
+                            convertDestructingArrayElementWithDefault(
+                              elementNodeInfo,
+                              position,
+                              paramName
+                            )
+                        case _ => astForNodeWithFunctionReference(elementNodeInfo.json)
                       end match
-                })
-                param
-            case Identifier =>
-                // Handle types declared as `credentials: { username: string; password: string; }`
-                val tpe =
-                    Try(createBabelNodeInfo(nodeInfo.json("typeAnnotation")("typeAnnotation")))
-                        .map(x =>
-                            x.node match
-                              case TSTypeLiteral =>
-                                  val typeDecl = astForTypeAlias(x)
-                                  Ast.storeInDiffGraph(typeDecl, diffGraph)
-                                  typeDecl.root.collect { case t: NewTypeDecl =>
-                                      t.fullName
-                                  }.getOrElse(typeFor(nodeInfo))
-                              case _ => typeFor(nodeInfo)
-                        )
-                        .getOrElse(typeFor(nodeInfo))
+                  case _ => Ast()
+              })
+              param
+          case ObjectPattern =>
+              val paramName = generateUnusedVariableName(usedVariableNames, s"param$index")
+              // Handle de-structured parameters declared as `{ username: string; password: string; }`
+              val typeDecl = astForTypeAlias(nodeInfo)
+              val tpe = typeDecl.root.collect { case t: NewTypeDecl => t.fullName }.getOrElse(
+                typeFor(nodeInfo)
+              )
+              val param = parameterInNode(
+                nodeInfo,
+                paramName,
+                nodeInfo.code,
+                index,
+                isVariadic = false,
+                EvaluationStrategies.BY_VALUE,
+                Option(tpe)
+              )
+              Ast.storeInDiffGraph(typeDecl, diffGraph)
+              bind(paramName, param)
 
-                val name = nodeInfo.json("name").str
-                val node =
-                    parameterInNode(
-                      nodeInfo,
-                      name,
-                      nodeInfo.code,
-                      index,
-                      false,
-                      EvaluationStrategies.BY_VALUE,
-                      Option(tpe)
-                    )
-                scope.addVariable(name, node, MethodScope)
-                node
-            case TSParameterProperty =>
-                val unpackedParam = createBabelNodeInfo(nodeInfo.json("parameter"))
-                val tpe           = typeFor(unpackedParam)
-
-                val name = unpackedParam.node match
-                  case AssignmentPattern =>
-                      createBabelNodeInfo(unpackedParam.json("left")).code
-                  case _ => unpackedParam.json("name").str
-                val node =
-                    parameterInNode(
-                      nodeInfo,
-                      name,
-                      nodeInfo.code,
-                      index,
-                      false,
-                      EvaluationStrategies.BY_VALUE,
-                      Option(tpe)
-                    )
-                scope.addVariable(name, node, MethodScope)
-                node
-            case FunctionTypeParam =>
-                val nameNode = nodeInfo.json("name")
-                val name = if !nameNode.isNull && hasKey(nameNode, "name") then
-                  nameNode("name").str
-                else
-                  generateUnusedVariableName(usedVariableNames, s"param$index")
-                val tpe = typeFor(nodeInfo)
-                val node = parameterInNode(
-                  nodeInfo,
-                  name,
-                  nodeInfo.code,
-                  index,
-                  false,
-                  EvaluationStrategies.BY_VALUE,
-                  Option(tpe)
+              // `local = base.key`, with `local` declared in the function
+              def bindMember(at: BabelNodeInfo, local: String, base: String, key: String): Ast =
+                val tpe            = typeFor(at)
+                val localParamNode = identifierNode(at, local)
+                localParamNode.typeFullName = tpe
+                val localNode = newLocalNode(local, tpe).order(0)
+                diffGraph.addEdge(localAstParentStack.head, localNode, EdgeTypes.AST)
+                scope.addVariable(local, localNode, MethodScope)
+                val baseNode = identifierNode(at, base)
+                scope.addVariableReference(base, baseNode)
+                val keyNode = createFieldIdentifierNode(key, at.lineNumber, at.columnNumber)
+                val accessAst =
+                    createFieldAccessCallAst(baseNode, keyNode, at.lineNumber, at.columnNumber)
+                val assignmentCallAst = createAssignmentCallAst(
+                  Ast(localParamNode),
+                  accessAst,
+                  s"$local = ${codeOf(accessAst.nodes.head)}",
+                  at.lineNumber,
+                  at.columnNumber
                 )
-                scope.addVariable(name, node, MethodScope)
-                node
-            case _ =>
-                val tpe = typeFor(nodeInfo)
-                val node =
-                    parameterInNode(
-                      nodeInfo,
-                      nodeInfo.code,
-                      nodeInfo.code,
-                      index,
-                      isVariadic = false,
-                      EvaluationStrategies.BY_VALUE,
-                      Option(tpe)
-                    )
-                scope.addVariable(nodeInfo.code, node, MethodScope)
-                node
-          val decoratorAsts = astsForDecorators(nodeInfo)
-          decoratorAsts.foreach { decoratorAst =>
-            Ast.storeInDiffGraph(decoratorAst, diffGraph)
-            decoratorAst.root.foreach(diffGraph.addEdge(paramNode, _, EdgeTypes.AST))
-          }
-          paramNode
-      }
+                // Handle identifiers referring to locals created by destructured parameters
+                assignmentCallAst.nodes
+                    .collect { case i: NewIdentifier if localNode.name == i.name => i }
+                    .map(i => assignmentCallAst.withRefEdge(i, localNode))
+                    .reduce(_.merge(_))
+              end bindMember
+
+              // `{ data: postId }` binds `postId` to the `data` member; a default (`{ data: postId
+              // = '' }`) binds the left side; a nested pattern (`{ search: { q } }`) binds
+              // `search` and then each of its own members (`q = search.q`)
+              def boundName(value: ujson.Value): Option[String] =
+                val bound =
+                    if value("type").str == "AssignmentPattern" then value("left") else value
+                Option.when(bound("type").str == "Identifier")(bound("name").str)
+
+              val properties =
+                  if createLocals then nodeInfo.json("properties").arr.toList else Nil
+              additionalBlockStatements.addAll(properties.flatMap {
+                  element =>
+                    val elementNodeInfo = createBabelNodeInfo(element)
+                    elementNodeInfo.node match
+                      case ObjectProperty =>
+                          val keyName  = code(elementNodeInfo.json("key"))
+                          val value    = Try(elementNodeInfo.json("value")).toOption
+                          val elemName = value.flatMap(boundName).getOrElse(keyName)
+                          val outer    = bindMember(elementNodeInfo, elemName, paramName, keyName)
+                          val nested = value.filter(_("type").str == "ObjectPattern").toList
+                              .flatMap(_("properties").arr.toList)
+                              .map(createBabelNodeInfo)
+                              .filter(_.node == ObjectProperty)
+                              .map { inner =>
+                                val innerKey = code(inner.json("key"))
+                                val innerName = Try(inner.json("value")).toOption
+                                    .flatMap(boundName).getOrElse(innerKey)
+                                bindMember(inner, innerName, elemName, innerKey)
+                              }
+                          outer :: nested
+                      case RestElement =>
+                          declareBoundNames(element)
+                          List(handleRestInParameters(elementNodeInfo, nodeInfo, paramName))
+                      case _ => List(astForNodeWithFunctionReference(elementNodeInfo.json))
+                    end match
+              })
+              param
+          case Identifier =>
+              // Handle types declared as `credentials: { username: string; password: string; }`
+              val tpe =
+                  Try(createBabelNodeInfo(nodeInfo.json("typeAnnotation")("typeAnnotation")))
+                      .map(x =>
+                          x.node match
+                            case TSTypeLiteral =>
+                                val typeDecl = astForTypeAlias(x)
+                                Ast.storeInDiffGraph(typeDecl, diffGraph)
+                                typeDecl.root.collect { case t: NewTypeDecl =>
+                                    t.fullName
+                                }.getOrElse(typeFor(nodeInfo))
+                            case _ => typeFor(nodeInfo)
+                      )
+                      .getOrElse(typeFor(nodeInfo))
+
+              val name = nodeInfo.json("name").str
+              val node =
+                  parameterInNode(
+                    nodeInfo,
+                    name,
+                    nodeInfo.code,
+                    index,
+                    false,
+                    EvaluationStrategies.BY_VALUE,
+                    Option(tpe)
+                  )
+              bind(name, node)
+              node
+          case TSParameterProperty =>
+              val unpackedParam = createBabelNodeInfo(nodeInfo.json("parameter"))
+              val tpe           = typeFor(unpackedParam)
+
+              val name = unpackedParam.node match
+                case AssignmentPattern =>
+                    createBabelNodeInfo(unpackedParam.json("left")).code
+                case _ => unpackedParam.json("name").str
+              val node =
+                  parameterInNode(
+                    nodeInfo,
+                    name,
+                    nodeInfo.code,
+                    index,
+                    false,
+                    EvaluationStrategies.BY_VALUE,
+                    Option(tpe)
+                  )
+              bind(name, node)
+              node
+          case FunctionTypeParam =>
+              val nameNode = nodeInfo.json("name")
+              val name = if !nameNode.isNull && hasKey(nameNode, "name") then
+                nameNode("name").str
+              else
+                generateUnusedVariableName(usedVariableNames, s"param$index")
+              val tpe = typeFor(nodeInfo)
+              val node = parameterInNode(
+                nodeInfo,
+                name,
+                nodeInfo.code,
+                index,
+                false,
+                EvaluationStrategies.BY_VALUE,
+                Option(tpe)
+              )
+              bind(name, node)
+              node
+          case _ =>
+              val tpe = typeFor(nodeInfo)
+              val node =
+                  parameterInNode(
+                    nodeInfo,
+                    nodeInfo.code,
+                    nodeInfo.code,
+                    index,
+                    isVariadic = false,
+                    EvaluationStrategies.BY_VALUE,
+                    Option(tpe)
+                  )
+              bind(nodeInfo.code, node)
+              node
+        val decoratorAsts = astsForDecorators(nodeInfo)
+        decoratorAsts.foreach { decoratorAst =>
+          Ast.storeInDiffGraph(decoratorAst, diffGraph)
+          decoratorAst.root.foreach(diffGraph.addEdge(paramNode, _, EdgeTypes.AST))
+        }
+        paramNode
+    }
+  end handleParameters
 
   private def convertParamWithDefault(element: BabelNodeInfo): Ast =
     val lhsElement = element.json("left")
@@ -425,7 +491,9 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     val thisNode =
         parameterInNode(func, "this", "this", 0, false, EvaluationStrategies.BY_VALUE)
             .dynamicTypeHintFullName(typeHintForThisExpression())
-    scope.addVariable("this", thisNode, MethodScope)
+    // A constructor made up for field initialisers has them as its content, and their `this`
+    // resolves to its parameter. A signature alone has nothing that reads it.
+    if methodBlockContent.nonEmpty then scope.addVariable("this", thisNode, MethodScope)
     val paramJsonArr = if hasKey(func.json, "parameters") then
       func.json("parameters").arr.toSeq
     else if hasKey(func.json, "params") then
@@ -573,13 +641,20 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
           parserResult.filename
         )
 
+    // An arrow function has the `this` of the function it is written in, which the data-flow
+    // pass needs to tell apart from a `function` with a `this` of its own.
+    val modifiers = func.node match
+      case ArrowFunctionExpression =>
+          List(virtualModifierNode, NewModifier().modifierType("LAMBDA"))
+      case _ => List(virtualModifierNode)
+
     val mAst =
         methodAstWithAnnotations(
           methodNode_,
           (thisNode +: paramNodes).map(Ast(_)),
           blockAst(blockNode, methodBlockChildren),
           methodReturnNode,
-          List(virtualModifierNode),
+          modifiers,
           astsForDecorators(func)
         )
     Ast.storeInDiffGraph(mAst, diffGraph)

@@ -1,5 +1,6 @@
 package io.appthreat.dataflowengineoss.passes.reachingdef
 
+import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -211,6 +212,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
     // We filter out field accesses to ensure that they propagate
     // taint unharmed.
 
+    // the definitions that the arguments a call does not change would have been
+    val leftOut = mutable.BitSet()
+
     val defsForCalls =
         try
           method.call
@@ -227,7 +231,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                         val retVal = List(call).filter(_ != null)
                         // a template's interpolation of a value, or the props object a component
                         // element passes, reads its arguments and writes none of them
-                        val args =
+                        val arguments =
                             if ReachingDefGen.ReadOnlyTemplateOperators.contains(call.name) then Nil
                             else
                               call.argument
@@ -239,13 +243,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                                   .filterNot(
                                     io.appthreat.dataflowengineoss.queryengine.ImplicitReceiver.matches
                                   )
-                        mutable.BitSet(
-                          (retVal ++ args)
-                              .collect {
-                                  case x if nodeToNumber.contains(x) =>
-                                      Definition.fromNode(x.asInstanceOf[StoredNode], nodeToNumber)
-                              }*
-                        )
+                        val (unchanged, args) = arguments.partition(isUnchangedByCall)
+                        leftOut |= definitionsOf(unchanged)
+                        definitionsOf(retVal ++ args)
                     }
                   catch
                     case _: Exception => call -> mutable.BitSet()
@@ -253,8 +253,43 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
         catch
           case _: Exception => List.empty[(Call, mutable.BitSet)]
 
-    (defsForParams ++ defsForCalls).toMap
+    // The limit on a method's definitions adds up the sets of `gen`, here and in the passes of the
+    // tools built on this library. What is left out is counted under the graph's metadata node, which
+    // is no node of the flow graph, so that the limit skips the same methods whatever a call changes.
+    val counted = Cpg(method.graph).metaData.headOption.filter(_ => leftOut.nonEmpty)
+        .map(_ -> leftOut)
+
+    (defsForParams ++ defsForCalls ++ counted).toMap
   end initGen
+
+  private def definitionsOf(nodes: Iterable[Expression]): mutable.BitSet =
+      mutable.BitSet(nodes.collect {
+          case x if nodeToNumber.contains(x) =>
+              Definition.fromNode(x.asInstanceOf[StoredNode], nodeToNumber)
+      }.toSeq*)
+
+  /** How often each expression is called in the method, by its code. */
+  private lazy val callsByCode: Map[String, Int] =
+      method.call.l.groupMapReduce(_.code)(_ => 1)(_ + _)
+
+  /** What a call is given and does not change:
+    *
+    *   - the result of another call written as its argument (`catchError(...)` in `pipe(map(...),
+    *     catchError(...))`), unless the method writes the same expression again. `strcpy(buf(),
+    *     src)` changes what a later `buf()` gives, while nothing can see a change to a result that
+    *     is written once.
+    *   - the package it is a function of (`path` in `path.resolve(name)`), see [[PackageImports]].
+    *
+    * Any other object a call is made on may be changed by it, such as one of the project's own
+    * (`store.put(value)`).
+    */
+  private def isUnchangedByCall(argument: Expression): Boolean =
+      argument match
+        case c: Call =>
+            (c.argumentIndex > 0 || c.argumentName.isDefined) &&
+            !c.name.startsWith("<operator>") && callsByCode.getOrElse(c.code, 0) <= 1
+        case i: Identifier => PackageImports.isUnchangedByCall(i)
+        case _             => false
 
   /** Restricts the types of nodes that represent definitions.
     */
@@ -485,6 +520,9 @@ class OptimizedReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
           k match
             case call: Call if loneIdentifiers.contains(call) =>
                 (call, defs.filterNot(loneIdentifiers(call).contains(_)))
+            // what is only counted loses the lone identifiers as the calls do
+            case metaData: MetaData =>
+                (metaData, defs.diff(loneIdentifiers.values.flatten.to(mutable.BitSet)))
             case _ => (k, defs)
       }
 end OptimizedReachingDefTransferFunction

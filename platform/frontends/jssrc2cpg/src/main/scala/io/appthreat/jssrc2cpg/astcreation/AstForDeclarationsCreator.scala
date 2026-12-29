@@ -704,7 +704,7 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
     )
   end convertDestructingArrayElement
 
-  private def convertDestructingArrayElementWithDefault(
+  protected def convertDestructingArrayElementWithDefault(
     element: BabelNodeInfo,
     index: Int,
     localTmpName: String

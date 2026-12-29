@@ -263,7 +263,10 @@ framework-input=	extra/parent.component.ts:9	CALL	this.route.snapshot.queryParam
 framework-input=	extra/parent.component.ts:9	CALL	this.route.snapshot.queryParams["q"]
 framework-input=	login/login.component.ts:100	CALL	this.route.snapshot.queryParamMap
 framework-input=	login/login.component.ts:115	IDENTIFIER	redirectUrl
+framework-input=	login/login.component.ts:134	CALL	this.rememberMe.value
 framework-input=	login/login.component.ts:144	IDENTIFIER	redirectUrl
+framework-input=	login/login.component.ts:96	CALL	this.emailControl.value
+framework-input=	login/login.component.ts:97	CALL	this.passwordControl.value
 framework-input=	search-result/search-result.component.html:11	IDENTIFIER	searchValue
 framework-input=	search-result/search-result.component.ts:136	CALL	this.route.snapshot.queryParams
 framework-input=	search-result/search-result.component.ts:136	CALL	this.route.snapshot.queryParams.q
@@ -341,8 +344,10 @@ library-call=	login/login.component.ts:111	CALL	of(void 0)
 library-call=	login/login.component.ts:121	CALL	this.ngZone.run(async () => await this.router.navigate(['/2fa/enter']))
 library-call=	login/login.component.ts:121	CALL	this.router.navigate(['/2fa/enter'])
 library-call=	login/login.component.ts:125	CALL	this.cookieService.remove('token')
+library-call=	login/login.component.ts:128	CALL	this.userService.isLoggedIn.next(false)
 library-call=	login/login.component.ts:129	CALL	this.emailControl.markAsPristine()
 library-call=	login/login.component.ts:130	CALL	this.passwordControl.markAsPristine()
+library-call=	login/login.component.ts:143	CALL	this.userService.isLoggedIn.next(true)
 library-call=	login/login.component.ts:144	CALL	this.ngZone.run(async () => await this.router.navigateByUrl(redirectUrl))
 library-call=	login/login.component.ts:29	CALL	library.add(faKey, faEye, faEyeSlash, faGoogle)
 library-call=	login/login.component.ts:41	CALL	inject(ConfigurationService)

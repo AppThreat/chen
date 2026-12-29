@@ -82,7 +82,12 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
               // Case 1
               readByKey(parameterArguments.atCallSite(param, callSite)).map { arg =>
                   ReachableByTask(
-                    result.taskStack :+ TaskFingerprint(arg, tail, result.callDepth - 1),
+                    result.taskStack :+ TaskFingerprint(
+                      arg,
+                      tail,
+                      result.callDepth - 1,
+                      fieldAskedOf(arg, result.path)
+                    ),
                     result.path
                   )
               }
@@ -90,10 +95,16 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
               // Case 2
               readByKey(parameterArguments.atAllCallSites(param)).map { arg =>
                   ReachableByTask(
-                    result.taskStack :+ TaskFingerprint(arg, List(), result.callDepth + 1),
+                    result.taskStack :+ TaskFingerprint(
+                      arg,
+                      List(),
+                      result.callDepth + 1,
+                      fieldAskedOf(arg, result.path)
+                    ),
                     result.path
                   )
               }
+        end match
       }
 
   /** Returns only those results that start at a parameter node.
@@ -151,7 +162,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                             result.taskStack :+ TaskFingerprint(
                               returnStatement,
                               call :: result.callSiteStack,
-                              callDepth + 1
+                              callDepth + 1,
+                              fieldAskedOf(returnStatement, newPath)
                             )
                         ReachableByTask(taskStack, newPath)
                       }
@@ -190,7 +202,7 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                           p,
                           newStack,
                           callDepth + 1,
-                          fieldReadContext(arg, path)
+                          fieldAskedOf(p, path)
                         ),
                         path
                       )
@@ -254,25 +266,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
           context.config.summaries.get(method.fullName)
               .exists(summary => !summary.returnTaintable)
 
-  /** The field whose read brought the walk to `arg`.
-    *
-    * An object-valued argument is reached either directly (`u.other`, where the access sits next to
-    * the argument on the path) or through a callee that read the field off its own receiver
-    * (`u.other()`, where the path runs `u <- u <- this <- this.other`). Both shapes are a read of
-    * one named field, and that name is what says which of the callee's writes could have put the
-    * value there.
-    */
-  private def fieldReadContext(arg: Expression, path: Vector[PathElement]): Option[String] =
-    val bases = Set(arg.code, "this")
-    path.iterator
-        .map(_.node)
-        .collectFirst {
-            case call: Call
-                if call.name == Operators.fieldAccess &&
-                    call.argument.headOption.exists(b => bases.contains(b.code)) =>
-                call.argument.collectAll[FieldIdentifier].headOption.map(_.canonicalName)
-        }
-        .flatten
+  private def fieldAskedOf(node: CfgNode, path: Vector[PathElement]): Option[String] =
+      FieldAsked.of(PathElement(node) +: path, None)
 
   // `maxOutputArgsExpansion` bounds how many alternatives one step of the walk may fan out to: the
   // arguments of one opaque call, the out parameters behind one argument, the callees of one call.

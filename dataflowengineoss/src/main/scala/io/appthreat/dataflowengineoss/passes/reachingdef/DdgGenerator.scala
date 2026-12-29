@@ -1,8 +1,13 @@
 package io.appthreat.dataflowengineoss.passes.reachingdef
 
 import io.appthreat.dataflowengineoss.semanticsloader.Semantics
-import io.appthreat.dataflowengineoss.{GlobalScopeMethodNames, globalFromLiteral}
+import io.appthreat.dataflowengineoss.{
+    GlobalScopeMethodNames,
+    globalFromLiteral,
+    identifiersFromCapturedScopes
+}
 import io.appthreat.dataflowengineoss.queryengine.AccessPathUsage.toTrackedBaseAndAccessPathSimple
+import io.appthreat.dataflowengineoss.queryengine.ImplicitReceiver
 import io.appthreat.x2cpg.Defines
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, Operators, PropertyNames}
@@ -46,8 +51,8 @@ class DdgGenerator(
     val gen = solution.problem.transferFunction.asInstanceOf[ReachingDefTransferFunction].gen
 
     val allNodes = in.keys.toList
-    // two refinements of the def-use edges are for JavaScript only: the whole base chain of a
-    // member read, and closure captures
+    // three refinements of the def-use edges are for JavaScript only: the whole base chain of a
+    // member read, the callee of a call, and closure captures
     val javaScript    = sharedCache.isJavaScript(method)
     val usageAnalyzer = new UsageAnalyzer(problem, in, matchBaseChain = javaScript)
 
@@ -106,6 +111,15 @@ class DdgGenerator(
               addEdge(use, genNode, nodeToEdgeLabel(use))
           }
       }
+
+      // The callee of `command()` gives the call its value and is not linked to the arguments.
+      if javaScript then
+        call.receiver.collect { case callee: Identifier => callee }.foreach { callee =>
+          usageAnalyzer.definitionsUsed(callee, call).foreach { definition =>
+              addEdge(definition, callee, nodeToEdgeLabel(definition))
+          }
+          addEdge(callee, call, nodeToEdgeLabel(callee))
+        }
 
       // An access to a part of a value (`v["k"]`, `v.f`, `*v`) defines nothing, so that taint
       // passes through it unharmed, and it is reached by the definitions that name the variable
@@ -183,6 +197,106 @@ class DdgGenerator(
           }
       }
 
+    /** The field access that reads from `base`, such as `options.file` for `options`. */
+    def accessOn(base: Identifier): Option[Call] =
+        base.astIn.nextOption().collect {
+            case access: Call
+                if usageAnalyzer.isContainerAccess(access) &&
+                    access.argument.headOption.contains(base) =>
+                access
+        }
+
+    /** The `this` of an arrow function is a parameter of its own in the graph and not a captured
+      * variable. What the arrow function reads off `this` is linked here to what the field may hold
+      * where the arrow function is written.
+      */
+    def addEdgesToReadsOfThisInArrowFunctions(): Unit =
+      def isOffThis(node: StoredNode): Boolean =
+          node match
+            case access: Call if usageAnalyzer.isContainerAccess(access) =>
+                access.argument.headOption.exists {
+                    case base: Identifier => base.name == "this"
+                    case base             => isOffThis(base)
+                }
+            case _ => false
+      // The value as an expression on `this`: `this.a.b` itself, and `this.a` for the temporary
+      // that `const { a } = this` reads `a` from.
+      def pathFromThis(node: Expression, passed: Set[String] = Set.empty): Option[String] =
+          node match
+            case base: Identifier if base.name == "this" => Some("this")
+            case tmp: Identifier if tmp.name.startsWith("_tmp_") && !passed.contains(tmp.name) =>
+                tmp.refsTo.collectAll[Local].referencingIdentifiers.argumentIndex(1)
+                    .flatMap(_._argumentIn).collect {
+                        case set: Call if set.name == Operators.assignment => set.argument(2)
+                    }.nextOption().flatMap(pathFromThis(_, passed + tmp.name))
+            case access: Call if usageAnalyzer.isContainerAccess(access) =>
+                access.argument.headOption.flatMap { base =>
+                    pathFromThis(base, passed).map(_ + access.code.stripPrefix(base.code))
+                }
+            case _ => None
+      def isWritten(access: Call): Boolean =
+          access.argumentIndex == 1 && access.inCall.exists(_.name == Operators.assignment)
+      val reaching = mutable.HashMap.empty[StoredNode, List[Call]]
+      def accessesReaching(node: StoredNode): List[Call] =
+          reaching.getOrElseUpdate(
+            node,
+            in.get(node).toList.flatten.map(numberToNode).collect {
+                case access: Call if isOffThis(access) => access
+            }
+          )
+      // A call without arguments, such as `this.items.asReadonly()`, puts nothing into the field.
+      def definitionsAt(
+        node: StoredNode,
+        holds: Call => Boolean,
+        passed: Set[StoredNode]
+      ): List[Call] =
+          accessesReaching(node).filter(holds).flatMap { access =>
+              access.inCall.nextOption() match
+                case Some(call) if call.argument.size == 1 && !passed.contains(call) =>
+                    definitionsAt(call, holds, passed + call)
+                case _ => List(access)
+          }.distinct
+      def arrowFunctionsIn(outer: Method): Iterator[MethodRef] =
+          outer._methodRefViaContainsOut.filter(ref => isArrowFunction(ref.referencedMethod))
+      def withThoseInside(arrow: Method): Iterator[Method] =
+          Iterator(arrow) ++ arrowFunctionsIn(arrow).map(_.referencedMethod).flatMap(
+            withThoseInside
+          )
+      def readsOffThis(arrow: Method): List[(String, Call)] =
+          sharedCache.readsOffThis(arrow)(
+            arrow._callViaContainsOut.filter(c =>
+                usageAnalyzer.isContainerAccess(c) && !isWritten(c)
+            ).flatMap(access => pathFromThis(access).map(_ -> access)).toList
+          )
+      if numberToNode.values.exists(isOffThis) then
+        arrowFunctionsIn(method).foreach { ref =>
+            withThoseInside(ref.referencedMethod).flatMap(readsOffThis).toList
+                .groupMap(_._1)(_._2)
+                .foreach { case (path, reads) =>
+                    def holds(access: Call): Boolean =
+                        reads.find(_.code == path) match
+                          case Some(read) => usageAnalyzer.isUsing(read, access)
+                          // only destructured reads, whose code does not name `this`
+                          case None =>
+                              path == access.code || path.startsWith(s"${access.code}.") ||
+                              path.startsWith(s"${access.code}[")
+                    definitionsAt(ref, holds, Set.empty).foreach { definition =>
+                        reads.foreach { read =>
+                          addEdge(definition, read, nodeToEdgeLabel(definition))
+                          // `this.url()`, where the field holds a function or a signal
+                          read._receiverIn.collect { case call: Call => call }
+                              .foreach(addEdge(definition, _, nodeToEdgeLabel(definition)))
+                        }
+                    }
+                }
+        }
+      end if
+    end addEdgesToReadsOfThisInArrowFunctions
+
+    /** An arrow function, which has the `this` of the function it is written in. */
+    def isArrowFunction(function: Method): Boolean =
+        function._modifierViaAstOut.exists(_.modifierType == "LAMBDA")
+
     def addEdgesToCapturedIdentifiersAndParameters(): Unit =
       def firstUsages(identifier: Identifier): List[Identifier] =
           sharedCache.firstUsages(identifier)
@@ -223,14 +337,18 @@ class DdgGenerator(
                   identifier.lineNumber.zip(usage.lineNumber).exists((i, u) =>
                       i.intValue <= u.intValue
                   )
-                then addEdge(identifier, usage, nodeToEdgeLabel(identifier))
+                then
+                  addEdge(identifier, usage, nodeToEdgeLabel(identifier))
+                  accessOn(usage).foreach(addEdge(identifier, _, nodeToEdgeLabel(identifier)))
             }
         }
       method.parameter.foreach { param =>
-          param.capturedByMethodRef.referencedMethod.ast.isIdentifier.foreach { identifier =>
-              addEdge(param, identifier, nodeToEdgeLabel(param))
+          identifiersFromCapturedScopes(param).foreach { identifier =>
+            addEdge(param, identifier, nodeToEdgeLabel(param))
+            accessOn(identifier).foreach(addEdge(param, _, nodeToEdgeLabel(param)))
           }
       }
+      if javaScript then addEdgesToReadsOfThisInArrowFunctions()
 
       // `globalFromLiteral(lit)` is non-empty only when an assignment among the literal's AST
       // ancestors (up to the nearest METHOD) belongs to a global-scope method. The literals that can
@@ -365,6 +483,10 @@ private class UsageAnalyzer(
           case node: MethodParameterOut => node -> usedIncomingDefsForNode(node)
       }.toMap.withDefaultValue(Map.empty[StoredNode, Set[Definition]])
 
+  /** The definitions of `use` that reach `node`. */
+  def definitionsUsed(use: StoredNode, node: StoredNode): Set[StoredNode] =
+      in(node).map(numberToNode).filter(isUsing(use, _))
+
   private def usedIncomingDefsForNode(node: StoredNode): Map[StoredNode, Set[Definition]] =
       uses(node).map { use =>
           use -> in(node).filter { inElement =>
@@ -464,7 +586,7 @@ private class UsageAnalyzer(
   def uses(node: StoredNode): Set[StoredNode] =
     val n: Set[StoredNode] = node match
       case ret: Return                  => ret.astChildren.collect { case x: Expression => x }.toSet
-      case call: Call                   => call.argument.toSet
+      case call: Call                   => call.argument.filterNot(ImplicitReceiver.matches).toSet
       case paramOut: MethodParameterOut => Set(paramOut)
       case _                            => Set()
     n.filterNot(_.isInstanceOf[FieldIdentifier])

@@ -278,6 +278,76 @@ class DependencyBoundaryTest extends DataFlowCodeToCpgSuite:
       }
   }
 
+  "next on an rxjs observer" should {
+
+      "tag next on the callback parameter of an rxjs Observable, not complete or error" in {
+          val cpg = tagged(code(
+            """
+          |import { Observable } from 'rxjs';
+          |export function a(v: string) {
+          |  return new Observable<string>((o) => { o.next(v); o.complete(); o.error(v); });
+          |}
+          |export function b(v: string) {
+          |  return new Observable(function (watcher) { setTimeout(() => watcher.next(v)); });
+          |}
+          |export function c(v: string) {
+          |  return Observable.create((sink: any) => sink.next(v));
+          |}
+          """.stripMargin,
+            "obs.ts"
+          ).moreCode(bom("pkg:npm/rxjs@7.8.1"), "bom.json"))
+          tagsOf(cpg, "next") shouldBe List.fill(3)(List("library-call", "pkg:npm/rxjs@7.8.1"))
+          tagsOf(cpg, "complete").flatten shouldBe empty
+          tagsOf(cpg, "error").flatten shouldBe empty
+      }
+
+      "not tag next on an Observable of the project, or on another callback parameter" in {
+          val cpg = tagged(code(
+            """
+          |import { Observable } from './mine';
+          |import { of } from 'rxjs';
+          |export function a(v: string, items: any[]) {
+          |  new Observable((o) => { o.next(v); });
+          |  items.forEach((iterator) => iterator.next(v));
+          |}
+          """.stripMargin,
+            "local.ts"
+          ))
+          tagsOf(cpg, "next").flatten shouldBe empty
+      }
+
+      "tag next on a subject an injected service of another file holds" in {
+          val cpg = tagged(code(
+            """
+          |import { Injectable } from '@angular/core';
+          |import { Subject } from 'rxjs';
+          |@Injectable()
+          |export class NotesService {
+          |  chosen = new Subject<string>();
+          |  cursor = { next: (v: string) => v };
+          |}
+          """.stripMargin,
+            "notes.service.ts"
+          ).moreCode(
+            """
+          |import { Component, inject } from '@angular/core';
+          |import { NotesService } from './notes.service';
+          |@Component({ selector: 'n', template: '' })
+          |export class NotesComponent {
+          |  notes = inject(NotesService);
+          |  constructor(private readonly other: NotesService) {}
+          |  a(id: string) { this.notes.chosen.next(id); }
+          |  b(id: string) { this.other.chosen.next(id); }
+          |  c(id: string) { this.notes.cursor.next(id); }
+          |}
+          """.stripMargin,
+            "notes.component.ts"
+          ))
+          cpg.call.nameExact("next").where(_.tag.nameExact("library-call")).code.l.sorted shouldBe
+              List("this.notes.chosen.next(id)", "this.other.chosen.next(id)")
+      }
+  }
+
   "Angular's HttpClient helper classes" should {
 
       "not make HttpParams, HttpHeaders or response header reads http-client calls" in {

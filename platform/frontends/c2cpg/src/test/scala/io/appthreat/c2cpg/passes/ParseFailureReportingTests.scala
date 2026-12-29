@@ -81,8 +81,13 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
 
       "record a file that exceeds the timeout as dropped at the ast stage" in withReporterEnabled {
           val dir = buildProject()
-          // a timeout so small the parse cannot finish: the rethrown TimeoutException lands in
-          // the catch that used to println, the real path a wedged parse takes
+          // A deadline of zero only stops a parse that is still running when the deadline is read,
+          // and on a busy machine a file of three lines can be parsed by then. This one takes far
+          // longer, so the rethrown TimeoutException lands in the catch that used to println, the
+          // real path a wedged parse takes.
+          (dir / "good.c").writeText(
+            (1 to 20000).map(i => s"int add$i(int a, int b) { return a + b * $i; }").mkString("\n")
+          )
           val warnLines = LogCapture.withCapture(
             classOf[AstCreationPass].getName,
             Level.WARN

@@ -262,7 +262,7 @@ object ReactiveBridge:
           derivationCallback(d).foreach { cb =>
               // with where the value was returned: `useActionState(updateProfile, ...)` holds what
               // the action returned
-              returnedTaint(ctx, cb).foreach((found, returned) =>
+              derivationSources(ctx, d, cb).foreach((found, returned) =>
                   ctx.tagger.tagVia(Iterator(d), found.tag, found.places(returned)*)
               )
           }
@@ -293,14 +293,40 @@ object ReactiveBridge:
             (MemberTaintBridge.sourceOfNode(ctx, value), derived)
 
   private def returnTaint(ctx: JsContext, m: Method): Option[MemberTaintBridge.Found] =
-      returnedTaint(ctx, m).map(_._1)
-
-  private def returnedTaint(
-    ctx: JsContext,
-    m: Method
-  ): Option[(MemberTaintBridge.Found, Expression)] =
       m.ast.isReturn.astChildren.collect { case e: Expression => e }.l.iterator
-          .flatMap(e => MemberTaintBridge.sourceOfNode(ctx, e).map(_ -> e)).nextOption()
+          .flatMap(e => MemberTaintBridge.sourceOfNode(ctx, e)).nextOption()
+
+  /** The sources a derivation call is tagged with: the first one its callback returns, and a
+    * response returned beside it (`computed(() => [this.typed(), this.items()])`).
+    *
+    * A call tagged as user input is no longer reported as a place that data flows INTO, so two
+    * cases tag no input: a call that already holds a response, and a value only a form reading
+    * found, which the bridges carry on from a field or a local without a tag on the call. A
+    * derivation that is returned has no other way out of its function and is tagged.
+    */
+  private def derivationSources(
+    ctx: JsContext,
+    derivation: Call,
+    callback: Method
+  ): List[(MemberTaintBridge.Found, Expression)] =
+    val returned = callback.ast.isReturn.astChildren.collect { case e: Expression => e }.l
+    val sources = returned.flatMap(e =>
+        MemberTaintBridge.sourceOfNode(ctx, e).toList.flatMap { found =>
+            (found :: found.others.flatMap(other =>
+                MemberTaintBridge.SourceTags
+                    .find(t => ctx.tagger.has(other.id(), t))
+                    .map(MemberTaintBridge.Found(_, other))
+            )).map(_ -> e)
+        }
+    )
+    val (fromForms, others) = sources.partition((found, _) => ctx.tagger.isFormValue(found.at))
+    val first               = others.headOption
+    val response            = others.find(_._1.tag == JsTags.INGRESS)
+    val tags                = (first.toList ++ response).distinctBy(_._1.tag)
+    if tags.nonEmpty then tags
+    else if derivation.astParent.isInstanceOf[Return] then fromForms.take(1)
+    else Nil
+  end derivationSources
 
   private def readTag(ctx: JsContext, id: Identifier): Option[MemberTaintBridge.Found] =
       Seq(JsTags.INPUT, JsTags.INGRESS).find(t => ctx.tagger.has(id.id(), t))

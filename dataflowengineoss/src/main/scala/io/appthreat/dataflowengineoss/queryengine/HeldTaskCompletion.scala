@@ -41,7 +41,12 @@ class HeldTaskCompletion(
     deduplicateResultTable()
     val toProcess =
         heldTasks.distinct.sortBy(x =>
-            (x.fingerprint.sink.id, x.fingerprint.callSiteStack.map(_.id).toString, x.callDepth)
+            (
+              x.fingerprint.sink.id,
+              x.fingerprint.callSiteStack.map(_.id).toString,
+              x.callDepth,
+              x.fingerprint.fieldContext
+            )
         )
     var resultsProducedByTask: Map[ReachableByTask, Set[(TaskFingerprint, TableEntry)]] = Map()
 
