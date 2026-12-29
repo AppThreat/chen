@@ -74,6 +74,9 @@ private[queryengine] object ObjectUses:
 
   private val Temporary = "_tmp_\\d+".r
 
+  /** The method name of the call that the JavaScript frontend makes of a rest element. */
+  val RestElement = "<operator>.rest"
+
   private final class Cache:
     val names   = TrieMap.empty[Long, Map[String, Array[Long]]]
     val objects = TrieMap.empty[(Long, String), Open]
@@ -235,6 +238,7 @@ private[queryengine] object ObjectUses:
             if value.argumentIndex == 1 && !value.isInstanceOf[Identifier] then Unused
             else aliasUse(scope, value, call)
         case Some(call: Call) if SameValue.contains(call.name) => objectUse(scope, call)
+        case Some(call: Call) if call.methodFullName == RestElement => restUse(scope, value, call)
         case Some(call: Call) if isOperator(call) =>
             if ReadOnly.contains(call.name) || call.name.startsWith(Operators.assignment) then
               Unused
@@ -259,6 +263,18 @@ private[queryengine] object ObjectUses:
             if scope.calls > 0 || !enclosingMethod(value).contains(scope.home) then Escapes
             else Unused
         case _ => Unused
+
+  /** `const { a, ...rest } = o` makes a new object for `rest` and hands it the other fields of `o`.
+    * What is done with `rest` says what may happen to them.
+    */
+  private def restUse(scope: Scope, value: Expression, rest: Call): Use =
+      if value.argumentIndex == 2 then Unused
+      else
+        rest.argumentOption(2) match
+          case Some(id: Identifier) =>
+              usesOf(scope.copy(home = declaring(scope.home, id.name), name = id.name)) ++
+                  Use(renamed = true)
+          case _ => Escapes
 
   private def aliasUse(scope: Scope, value: Expression, assignment: Call): Use =
     def nameOf(node: Expression): Option[String] =

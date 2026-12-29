@@ -20,7 +20,7 @@ import scala.util.{Failure, Success, Try}
 
 object AstCreationPass:
   // Folded into the AST cache key so an astcreator change invalidates cached JS mini-graphs.
-  private val Fingerprint = "jssrc-ast-v5"
+  private val Fingerprint = "jssrc-ast-v6"
   // Separator for the (typeName, typeFullName) usedTypes pairs in the cache sidecar.
   private val TypeSep = '\u0000'
 

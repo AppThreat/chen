@@ -705,7 +705,19 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
     scope.addVariableReference(resultName, resultNode)
 
     // loop variable:
-    val loopVariableNames = idNodeInfo.json("properties").arr.toList.map(code)
+    // each variable with the member of the item it takes, or with the rest element it is
+    val loopVariables: List[(String, Either[BabelNodeInfo, String])] =
+        idNodeInfo.json("properties").arr.toList.map { property =>
+          val info = createBabelNodeInfo(property)
+          info.node match
+            case RestElement => code(info.json("argument")) -> Left(info)
+            case ObjectProperty
+                if info.json("value")("type").str == "Identifier" &&
+                    !safeBool(info.json, "computed").contains(true) =>
+                info.json("value")("name").str -> Right(code(info.json("key")))
+            case _ => info.code -> Right(info.code)
+        }
+    val loopVariableNames = loopVariables.map(_._1)
 
     val loopVariableLocalNodes = loopVariableNames.map(newLocalNode(_, Defines.Any).order(0))
     val loopVariableNodes      = loopVariableNames.map(identifierNode(forInOfStmt, _))
@@ -783,38 +795,45 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
         Ast(whileLoopNode).withChild(testCallAst).withConditionEdge(whileLoopNode, testCallNode)
 
     // while loop variable assignment:
-    val loopVariableAssignmentAsts = loopVariableNames.map { loopVariableName =>
-      val whileLoopVariableNode = identifierNode(forInOfStmt, loopVariableName)
-      val baseNode              = identifierNode(forInOfStmt, resultName)
-      val memberNode =
-          createFieldIdentifierNode("value", forInOfStmt.lineNumber, forInOfStmt.columnNumber)
-      val accessAst = createFieldAccessCallAst(
-        baseNode,
-        memberNode,
-        forInOfStmt.lineNumber,
-        forInOfStmt.columnNumber
-      )
-      val variableMemberNode =
-          createFieldIdentifierNode(
-            loopVariableName,
-            forInOfStmt.lineNumber,
-            forInOfStmt.columnNumber
-          )
-      val variableAccessAst =
-          createFieldAccessCallAst(
-            accessAst,
-            variableMemberNode,
-            forInOfStmt.lineNumber,
-            forInOfStmt.columnNumber
-          )
-      val loopVariableAssignmentNode = callNode(
-        forInOfStmt,
-        s"$loopVariableName = $resultName.value.$loopVariableName",
-        Operators.assignment,
-        DispatchTypes.STATIC_DISPATCH
-      )
-      val loopVariableAssignmentArgs = List(Ast(whileLoopVariableNode), variableAccessAst)
-      callAst(loopVariableAssignmentNode, loopVariableAssignmentArgs)
+    val loopVariableAssignmentAsts = loopVariables.map { case (loopVariableName, taken) =>
+        val whileLoopVariableNode = identifierNode(forInOfStmt, loopVariableName)
+        val baseNode              = identifierNode(forInOfStmt, resultName)
+        val memberNode =
+            createFieldIdentifierNode("value", forInOfStmt.lineNumber, forInOfStmt.columnNumber)
+        val accessAst = createFieldAccessCallAst(
+          baseNode,
+          memberNode,
+          forInOfStmt.lineNumber,
+          forInOfStmt.columnNumber
+        )
+        taken match
+          case Left(rest) =>
+              // `<operator>.spread(_result.value, rest)`, as in a declaration
+              astForSpreadOrRestElement(rest, Option(accessAst))
+          case Right(key) =>
+              val variableMemberNode =
+                  createFieldIdentifierNode(
+                    key,
+                    forInOfStmt.lineNumber,
+                    forInOfStmt.columnNumber
+                  )
+              val variableAccessAst =
+                  createFieldAccessCallAst(
+                    accessAst,
+                    variableMemberNode,
+                    forInOfStmt.lineNumber,
+                    forInOfStmt.columnNumber
+                  )
+              val loopVariableAssignmentNode = callNode(
+                forInOfStmt,
+                s"$loopVariableName = $resultName.value.$key",
+                Operators.assignment,
+                DispatchTypes.STATIC_DISPATCH
+              )
+              val loopVariableAssignmentArgs =
+                  List(Ast(whileLoopVariableNode), variableAccessAst)
+              callAst(loopVariableAssignmentNode, loopVariableAssignmentArgs)
+        end match
     }
 
     val whileLoopBlockNode = createBlockNode(forInOfStmt)

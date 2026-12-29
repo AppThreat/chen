@@ -23,47 +23,14 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
 
   case class MethodAst(ast: Ast, methodNode: NewMethod, methodAst: Ast)
 
-  private def handleRestInParameters(
-    elementNodeInfo: BabelNodeInfo,
-    paramNodeInfo: BabelNodeInfo,
-    paramName: String
-  ): Ast =
-    val ast         = astForNodeWithFunctionReferenceAndCall(elementNodeInfo.json("argument"))
-    val defaultName = codeForNodes(ast.nodes.toSeq)
-    val restName    = nameForBabelNodeInfo(paramNodeInfo, defaultName)
-    ast.root match
-      case Some(_: NewIdentifier) =>
-          val keyNode = createFieldIdentifierNode(
-            restName,
-            elementNodeInfo.lineNumber,
-            elementNodeInfo.columnNumber
-          )
-          val paramNode = identifierNode(elementNodeInfo, paramName)
-          val accessAst =
-              createFieldAccessCallAst(
-                paramNode,
-                keyNode,
-                elementNodeInfo.lineNumber,
-                elementNodeInfo.columnNumber
-              )
-          createAssignmentCallAst(
-            ast,
-            accessAst,
-            s"$restName = ${codeOf(accessAst.nodes.head)}",
-            elementNodeInfo.lineNumber,
-            elementNodeInfo.columnNumber
-          )
-      case _ =>
-          val localParamNode = identifierNode(elementNodeInfo, restName)
-          createAssignmentCallAst(
-            Ast(localParamNode),
-            ast,
-            s"$restName = ${codeOf(ast.nodes.head)}",
-            elementNodeInfo.lineNumber,
-            elementNodeInfo.columnNumber
-          )
-    end match
-  end handleRestInParameters
+  /** `...rest` of a pattern that takes the value named `source`. It is lowered as in a declaration,
+    * to `<operator>.spread(source, rest)`: the rest holds every field of the source that the
+    * pattern does not name, so it is no field of the source.
+    */
+  private def handleRestInParameters(elementNodeInfo: BabelNodeInfo, source: String): Ast =
+    val sourceNode = identifierNode(elementNodeInfo, source)
+    scope.addVariableReference(source, sourceNode)
+    astForSpreadOrRestElement(elementNodeInfo, Option(Ast(sourceNode)))
 
   /** The names a parameter pattern binds: `a`, `b` and `c` of `{ a, x: [b], ...c }`. */
   private def boundNamesOf(pattern: Value): Seq[Value] =
@@ -241,7 +208,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
                             )
                         case RestElement =>
                             declareBoundNames(element)
-                            handleRestInParameters(elementNodeInfo, nodeInfo, paramName)
+                            handleRestInParameters(elementNodeInfo, paramName)
                         case AssignmentPattern =>
                             declareBoundNames(element)
                             convertDestructingArrayElementWithDefault(
@@ -275,6 +242,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
 
               // `local = base.key`, with `local` declared in the function
               def bindMember(at: BabelNodeInfo, local: String, base: String, key: String): Ast =
+                val computed       = safeBool(at.json, "computed").contains(true)
                 val tpe            = typeFor(at)
                 val localParamNode = identifierNode(at, local)
                 localParamNode.typeFullName = tpe
@@ -283,9 +251,22 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
                 scope.addVariable(local, localNode, MethodScope)
                 val baseNode = identifierNode(at, base)
                 scope.addVariableReference(base, baseNode)
-                val keyNode = createFieldIdentifierNode(key, at.lineNumber, at.columnNumber)
+                // `[k]: v` reads whichever member `k` names, not the member `k`
                 val accessAst =
-                    createFieldAccessCallAst(baseNode, keyNode, at.lineNumber, at.columnNumber)
+                    if computed then
+                      createIndexAccessCallAst(
+                        Ast(baseNode),
+                        astForNodeWithFunctionReference(at.json("key")),
+                        at.lineNumber,
+                        at.columnNumber
+                      )
+                    else
+                      createFieldAccessCallAst(
+                        baseNode,
+                        createFieldIdentifierNode(key, at.lineNumber, at.columnNumber),
+                        at.lineNumber,
+                        at.columnNumber
+                      )
                 val assignmentCallAst = createAssignmentCallAst(
                   Ast(localParamNode),
                   accessAst,
@@ -322,17 +303,21 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
                           val nested = value.filter(_("type").str == "ObjectPattern").toList
                               .flatMap(_("properties").arr.toList)
                               .map(createBabelNodeInfo)
-                              .filter(_.node == ObjectProperty)
-                              .map { inner =>
-                                val innerKey = code(inner.json("key"))
-                                val innerName = Try(inner.json("value")).toOption
-                                    .flatMap(boundName).getOrElse(innerKey)
-                                bindMember(inner, innerName, elemName, innerKey)
+                              .flatMap { inner =>
+                                  inner.node match
+                                    case ObjectProperty =>
+                                        val innerKey = code(inner.json("key"))
+                                        val innerName = Try(inner.json("value")).toOption
+                                            .flatMap(boundName).getOrElse(innerKey)
+                                        Some(bindMember(inner, innerName, elemName, innerKey))
+                                    case RestElement =>
+                                        Some(handleRestInParameters(inner, elemName))
+                                    case _ => None
                               }
                           outer :: nested
                       case RestElement =>
                           declareBoundNames(element)
-                          List(handleRestInParameters(elementNodeInfo, nodeInfo, paramName))
+                          List(handleRestInParameters(elementNodeInfo, paramName))
                       case _ => List(astForNodeWithFunctionReference(elementNodeInfo.json))
                     end match
               })

@@ -538,7 +538,10 @@ class SimpleAstCreationPassTest extends AbstractPassTest:
 
         lambdaBlock.astChildren.isLocal.nameExact("x").size shouldBe 1
         lambdaBlock.astChildren.isLocal.nameExact("rest").size shouldBe 1
-        lambdaBlock.astChildren.isCall.codeExact("rest = param1_0.rest").size shouldBe 1
+        // the rest holds the other elements, it is no member of the value
+        val List(rest) = lambdaBlock.astChildren.isCall.codeExact("...rest").l
+        rest.methodFullName shouldBe "<operator>.rest"
+        rest.argument.code.l shouldBe List("param1_0", "rest")
       }
 
       "have correct parameter in lambda function rest param in array" in AstFixture(
@@ -561,7 +564,10 @@ class SimpleAstCreationPassTest extends AbstractPassTest:
 
         lambdaBlock.astChildren.isLocal.nameExact("x").size shouldBe 1
         lambdaBlock.astChildren.isLocal.nameExact("rest").size shouldBe 1
-        lambdaBlock.astChildren.isCall.codeExact("rest = param1_0.rest").size shouldBe 1
+        // the rest holds the other elements, it is no member of the value
+        val List(rest) = lambdaBlock.astChildren.isCall.codeExact("...rest").l
+        rest.methodFullName shouldBe "<operator>.rest"
+        rest.argument.code.l shouldBe List("param1_0", "rest")
       }
 
       "have two lambda functions in same scope level with different full names" in AstFixture("""

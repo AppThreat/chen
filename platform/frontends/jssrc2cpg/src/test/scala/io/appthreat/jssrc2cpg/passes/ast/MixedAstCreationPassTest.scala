@@ -947,13 +947,13 @@ class MixedAstCreationPassTest extends AbstractPassTest:
         destructionBlock.astChildren.isCall.codeExact("_tmp_0 = x").size shouldBe 1
 
         val List(assignmentToN) =
-            destructionBlock.astChildren.isCall.codeExact("n = _tmp_0.propName").l
+            destructionBlock.astChildren.isCall.codeExact("n = _tmp_0[propName]").l
         assignmentToN.astChildren.isIdentifier.size shouldBe 1
 
-        val List(fieldAccessN) = assignmentToN.astChildren.isCall.codeExact("_tmp_0.propName").l
-        fieldAccessN.name shouldBe Operators.fieldAccess
-        fieldAccessN.astChildren.isIdentifier.nameExact("_tmp_0").size shouldBe 1
-        fieldAccessN.astChildren.isFieldIdentifier.canonicalNameExact("propName").size shouldBe 1
+        // the member that `propName` names, which is not the member `propName`
+        val List(accessN) = assignmentToN.astChildren.isCall.codeExact("_tmp_0[propName]").l
+        accessN.name shouldBe Operators.indexAccess
+        accessN.argument.isIdentifier.name.l shouldBe List("_tmp_0", "propName")
 
         val List(tmpReturnIdentifier) = destructionBlock.astChildren.isIdentifier.l
         tmpReturnIdentifier.name shouldBe "_tmp_0"

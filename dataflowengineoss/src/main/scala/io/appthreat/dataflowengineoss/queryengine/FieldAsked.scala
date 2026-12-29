@@ -36,6 +36,9 @@ object FieldAsked:
     asked: Option[String]
   ): Vector[PathElement] =
       (asked.map(_.takeWhile(_ != '.')), nameOf(node)) match
+        case (Some(wanted), _) if restSource(node, wanted).isDefined =>
+            val source = restSource(node, wanted)
+            parents.filterNot(parent => source.contains(parent.node))
         case (Some(wanted), Some(name)) if !ObjectUses.of(node)(wanted) =>
             parents.filterNot { parent =>
                 parent.node match
@@ -44,6 +47,27 @@ object FieldAsked:
                   case _ => false
             }
         case _ => parents
+
+  /** The object a rest element is taken from, where `node` is that element and its pattern names
+    * `field` beside it, as `others` is in `{ shell, ...others }` for `shell`. The rest holds only
+    * the fields that are not named. The pattern is lowered to `shell = source.shell` and
+    * `<operator>.spread(source, others)` in one block.
+    */
+  private def restSource(node: AstNode, field: String): Option[Expression] =
+      node match
+        case rest: Identifier if rest.argumentIndex == 2 =>
+            rest.inCall.headOption.filter(_.methodFullName == ObjectUses.RestElement).flatMap {
+                spread =>
+                    spread.argumentOption(1).collect { case source: Identifier => source }.filter(
+                      source =>
+                          spread.astParent.astChildren.isCall.nameExact(Operators.assignment)
+                              .flatMap(_.argumentOption(2)).ast.isCall.exists(access =>
+                                  isFieldAccess(access) && baseCode(access).contains(source.name) &&
+                                      fieldOf(access).contains(field)
+                              )
+                    )
+            }
+        case _ => None
 
   /** Follows the object from `path(at)` toward the sink. `inside` are the members it is stored
     * under, `read` the fields found so far, and `stood` the nodes before `path(at)` that stand for
@@ -89,6 +113,9 @@ object FieldAsked:
         case next if holds(next, here) =>
             val members = memberOf(here).toList ++ inside
             walk(path, at + 1, nameOf(next), members, read, beyond, stands)
+        // from the object into the rest element that takes its other fields
+        case next: Identifier if next.argumentIndex == 2 && isRestOf(next, here) =>
+            walk(path, at + 1, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterIn if here.isInstanceOf[Expression] =>
             walk(path, at + 1, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterOut if name.contains(next.name) =>
@@ -103,6 +130,11 @@ object FieldAsked:
       end match
     end if
   end walk
+
+  private def isRestOf(rest: Identifier, source: AstNode): Boolean =
+      rest.inCall.headOption.exists(c =>
+          c.methodFullName == ObjectUses.RestElement && c.argumentOption(1).contains(source)
+      )
 
   private def nameOf(node: AstNode): Option[String] =
       node match
