@@ -258,10 +258,18 @@ class DdgGenerator(
           }.distinct
       def arrowFunctionsIn(outer: Method): Iterator[MethodRef] =
           outer._methodRefViaContainsOut.filter(ref => isArrowFunction(ref.referencedMethod))
-      def withThoseInside(arrow: Method): Iterator[Method] =
-          Iterator(arrow) ++ arrowFunctionsIn(arrow).map(_.referencedMethod).flatMap(
-            withThoseInside
-          )
+      // A reference inside an arrow function can name that function again, or one around it, so
+      // each is visited once.
+      def withThoseInside(arrow: Method): List[Method] =
+        val found   = mutable.LinkedHashMap(arrow.id() -> arrow)
+        val pending = mutable.Queue(arrow)
+        while pending.nonEmpty do
+          arrowFunctionsIn(pending.dequeue()).map(_.referencedMethod).foreach { inner =>
+              if !found.contains(inner.id()) then
+                found.put(inner.id(), inner)
+                pending.enqueue(inner)
+          }
+        found.values.toList
       def readsOffThis(arrow: Method): List[(String, Call)] =
           sharedCache.readsOffThis(arrow)(
             arrow._callViaContainsOut.filter(c =>
@@ -270,7 +278,7 @@ class DdgGenerator(
           )
       if numberToNode.values.exists(isOffThis) then
         arrowFunctionsIn(method).foreach { ref =>
-            withThoseInside(ref.referencedMethod).flatMap(readsOffThis).toList
+            withThoseInside(ref.referencedMethod).flatMap(readsOffThis)
                 .groupMap(_._1)(_._2)
                 .foreach { case (path, reads) =>
                     def holds(access: Call): Boolean =

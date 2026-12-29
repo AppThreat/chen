@@ -18,6 +18,9 @@ import scala.collection.mutable
   * on the field's value. The whole object is open when it is handed to a call that is not in the
   * graph, stored somewhere else, or written with a computed key.
   *
+  * One object can be held by two fields, as after `o.b = o.a`. Where a field was given a value that
+  * existed before and something is written through such a field, all of those fields are open.
+  *
   * The engine does not follow a value into a function that captured it. So where a function is held
   * by an object, as `queryFn` is by `{ queryFn: () => f(id) }`, anything it captured may come out
   * of any field. The object that holds it is open, and so are the objects that the function builds
@@ -73,6 +76,9 @@ private[queryengine] object ObjectUses:
   )
 
   private val Temporary = "_tmp_\\d+".r
+
+  /** The method name of the call that the JavaScript frontend makes of a rest element. */
+  val RestElement = "<operator>.rest"
 
   private final class Cache:
     val names   = TrieMap.empty[Long, Map[String, Array[Long]]]
@@ -140,8 +146,11 @@ private[queryengine] object ObjectUses:
     cache.objects.get(key) match
       case Some(known) => known
       case None =>
-          val use   = usesOf(Scope(graph, declaring(method, name), name, 0, mutable.Set.empty))
-          val found = if use.renamed then use.open ++ use.written else use.open
+          val use = usesOf(Scope(graph, declaring(method, name), name, 0, mutable.Set.empty))
+          val aliased =
+              if use.shared.exists(use.through.contains) then Open(fields = use.shared)
+              else Closed
+          val found = aliased ++ (if use.renamed then use.open ++ use.written else use.open)
           cache.objects.put(key, found)
           found
 
@@ -189,42 +198,56 @@ private[queryengine] object ObjectUses:
 
   /** One name of an object in one method. `calls` is the number of calls the object was passed
     * through to get here, and `seen` the names that were read already, by the depth they were read
-    * at. A name read before has added what it says.
+    * at. A name read before has added what it says. `fields` is the number of fields passed to a
+    * method to get here, and `path` says for each name on the way how many were passed before it.
     */
   private final case class Scope(
     graph: overflowdb.Graph,
     home: Method,
     name: String,
     calls: Int,
-    seen: mutable.Set[(Long, String, Int)]
+    seen: mutable.Set[(Long, String, Int)],
+    fields: Int = 0,
+    path: Map[(Long, String, Int), Int] = Map.empty
   )
 
   /** What one use says: the fields it opens, the fields it writes where the walk sees it, and
-    * whether it gives the object a second name.
+    * whether it gives the object a second name. `shared` are the fields that hold a value that may
+    * be held elsewhere too, `through` those whose value is changed.
     */
   private final case class Use(
     open: Open = Closed,
     written: Open = Closed,
-    renamed: Boolean = false
+    renamed: Boolean = false,
+    shared: Set[String] = Set.empty,
+    through: Set[String] = Set.empty
   ):
     def ++(other: Use): Use =
-        Use(open ++ other.open, written ++ other.written, renamed || other.renamed)
+        Use(
+          open ++ other.open,
+          written ++ other.written,
+          renamed || other.renamed,
+          shared ++ other.shared,
+          through ++ other.through
+        )
 
   private val Unused  = Use()
   private val Escapes = Use(open = Everything)
 
   private def usesOf(scope: Scope): Use =
-      if scope.calls > MaxDepth then Escapes
-      else if !scope.seen.add((scope.home.id(), scope.name, scope.calls.min(MaxCalls + 1))) then
-        Unused
-      else
-        namedIn(scope.graph, scope.home, scope.name)
-            .filterNot(ImplicitReceiver.matches)
-            .foldLeft(Unused)((found, value) =>
-                if found.open.all then found
-                else if isInHeldBelow(value, scope.home) then Escapes
-                else found ++ objectUse(scope, value)
-            )
+    val key = (scope.home.id(), scope.name, scope.calls.min(MaxCalls + 1))
+    // a method that passes itself a field again could be followed without end
+    if scope.calls > MaxDepth || scope.path.get(key).exists(_ < scope.fields) then Escapes
+    else if !scope.seen.add(key) then Unused
+    else
+      val inner = scope.copy(path = scope.path.updated(key, scope.fields))
+      namedIn(scope.graph, scope.home, scope.name)
+          .filterNot(ImplicitReceiver.matches)
+          .foldLeft(Unused)((found, value) =>
+              if found.open.all then found
+              else if isInHeldBelow(value, scope.home) then Escapes
+              else found ++ objectUse(inner, value)
+          )
 
   /** What becomes of the object where `value` stands for it. */
   private def objectUse(scope: Scope, value: Expression): Use =
@@ -234,7 +257,8 @@ private[queryengine] object ObjectUses:
         case Some(call: Call) if call.name == Operators.assignment =>
             if value.argumentIndex == 1 && !value.isInstanceOf[Identifier] then Unused
             else aliasUse(scope, value, call)
-        case Some(call: Call) if SameValue.contains(call.name) => objectUse(scope, call)
+        case Some(call: Call) if SameValue.contains(call.name)      => objectUse(scope, call)
+        case Some(call: Call) if call.methodFullName == RestElement => restUse(scope, value, call)
         case Some(call: Call) if isOperator(call) =>
             if ReadOnly.contains(call.name) || call.name.startsWith(Operators.assignment) then
               Unused
@@ -260,6 +284,18 @@ private[queryengine] object ObjectUses:
             else Unused
         case _ => Unused
 
+  /** `const { a, ...rest } = o` makes a new object for `rest` and hands it the other fields of `o`.
+    * What is done with `rest` says what may happen to them.
+    */
+  private def restUse(scope: Scope, value: Expression, rest: Call): Use =
+      if value.argumentIndex == 2 then Unused
+      else
+        rest.argumentOption(2) match
+          case Some(id: Identifier) =>
+              usesOf(scope.copy(home = declaring(scope.home, id.name), name = id.name)) ++
+                  Use(renamed = true)
+          case _ => Escapes
+
   private def aliasUse(scope: Scope, value: Expression, assignment: Call): Use =
     def nameOf(node: Expression): Option[String] =
         node match
@@ -274,21 +310,72 @@ private[queryengine] object ObjectUses:
         case Some(target: Identifier) => follow(target.name)
         // handed to a member or an element, where it is found under another object
         case _ => Escapes
-    else assignment.argumentOption(2).flatMap(nameOf).fold(Unused)(follow)
+    else
+      assignment.argumentOption(2) match
+        case Some(literal: Block) => Use(shared = sharedIn(literal))
+        case source               => source.flatMap(nameOf).fold(Unused)(follow)
+
+  /** Whether `value` may be held somewhere else than where it is written to here. */
+  private def mayBeHeld(value: Expression): Boolean =
+      value match
+        case _: Literal | _: MethodRef | _: Block => false
+        case _                                    => true
+
+  /** The fields of an object literal that are given a value which may be held elsewhere. */
+  private def sharedIn(literal: Block): Set[String] =
+      literal.astChildren.isCall.nameExact(Operators.assignment).l.flatMap { assignment =>
+          assignment.argumentOption(1).collect {
+              case access: Call
+                  if isNamed(access) && assignment.argumentOption(2).exists(mayBeHeld) =>
+                  memberName(access)
+          }.flatten
+      }.toSet
+
+  /** The field that `access` writes, with the fields of the same object that its value may come
+    * from, where that value may be held elsewhere too.
+    */
+  private def sharedBy(access: Call): Set[String] =
+      access.inCall.headOption.flatMap(_.argumentOption(2)).filter(mayBeHeld).fold(Set.empty)(
+        value =>
+          val base = access.argument.headOption.map(_.code)
+          val sources = value.ast.isCall.filter(source =>
+              isNamed(source) && source.argument.headOption.map(_.code) == base
+          ).l
+          (access :: sources).flatMap(memberName).toSet
+      )
+
+  /** Whether a member of the value that `value` reads off an object is written. */
+  private def isWrittenThrough(value: Expression): Boolean =
+      value._astIn.nextOption() match
+        case Some(call: Call) if MemberAccess.contains(call.name) =>
+            isBase(value) && (isWritten(call) || isWrittenThrough(call))
+        case _ => false
 
   /** What becomes of the object where `access` reads or writes a member of it. */
   private def memberUse(scope: Scope, access: Call): Use =
     val field = memberName(access)
     def only(flag: Boolean = true): Open =
         if !flag then Closed else field.fold(Everything)(f => Open(fields = Set(f)))
-    if isWritten(access) && givesOutCaptured(access) then Escapes
+    // a view of the whole object, and a setter, work on other fields than the one named
+    if field.exists(FieldAccessors.isWholeView) ||
+      isWritten(access) && field.exists(FieldAccessors.isAccessor(access.graph, _))
+    then Escapes
+    else if isWritten(access) && givesOutCaptured(access) then Escapes
     else if !isWritten(access) && isTaken(scope, access) then Escapes
     else if isWritten(access) then
       // a computed key may be any field
       val seenByWalk = field.isDefined && access.name != Operators.indexAccess &&
           enclosingMethod(access).contains(scope.home)
-      if seenByWalk then Use(written = only()) else Use(open = only(), written = only())
-    else Use(open = only(changesValue(scope, access, aliased = false)))
+      val shared = sharedBy(access)
+      if seenByWalk then Use(written = only(), shared = shared)
+      else Use(open = only(), written = only(), shared = shared)
+    else
+      // a field starts with an empty set, and the fields passed on below it share that set
+      val asked   = if scope.fields > 0 then scope else scope.copy(seen = mutable.Set.empty)
+      val changed = changesValue(asked, access, aliased = false)
+      val through = changed || isWrittenThrough(access)
+      Use(open = only(changed), through = field.filter(_ => through).toSet)
+  end memberUse
 
   /** Whether the write stores a function that captured something, or stores, in such a function,
     * something that it captured.
@@ -407,26 +494,25 @@ private[queryengine] object ObjectUses:
                         case _                         => true
                     }
               case methods =>
-                  !intoCallees(scope.copy(seen = mutable.Set.empty), value, methods).isEmpty
+                  !intoCallees(scope.copy(fields = scope.fields + 1), value, methods).open.isEmpty
         case _ => false
 
   private def isAliasChanged(scope: Scope, alias: Identifier): Boolean =
     val home = declaring(scope.home, alias.name)
-    // the set is copied: it only keeps names that are assigned to each other from looping
-    val inner = scope.copy(seen = scope.seen.clone())
-    inner.seen.add((home.id(), alias.name, -1)) &&
+    // a depth below zero, since `usesOf` can have read the same name as the object itself
+    scope.seen.add((home.id(), alias.name, -1 - scope.calls.min(MaxCalls + 1))) &&
     namedIn(scope.graph, home, alias.name).exists(value =>
         !(value.argumentIndex == 1 && value.inCall.exists(_.name == Operators.assignment)) &&
-            changesValue(inner, value, aliased = true)
+            changesValue(scope, value, aliased = true)
     )
 
   private def passedTo(scope: Scope, value: Expression, call: Call): Use =
       callees(call) match
         case Nil     => Escapes
-        case methods => Use(open = intoCallees(scope, value, methods))
+        case methods => intoCallees(scope, value, methods)
 
-  private def intoCallees(scope: Scope, value: Expression, methods: List[Method]): Open =
-      methods.foldLeft(Closed) { (found, method) =>
+  private def intoCallees(scope: Scope, value: Expression, methods: List[Method]): Use =
+      methods.foldLeft(Unused) { (found, method) =>
           ArgumentBinding.parametersBound(value, method.parameter.l).foldLeft(found) {
               (inner, param) =>
                 val use = usesOf(
@@ -436,7 +522,11 @@ private[queryengine] object ObjectUses:
                     if scope.calls >= MaxCalls then use.written
                     else Closed
                 val renamed = if use.renamed then use.written else Closed
-                inner ++ use.open ++ beyondReach ++ renamed
+                inner ++ Use(
+                  open = use.open ++ beyondReach ++ renamed,
+                  shared = use.shared,
+                  through = use.through
+                )
           }
       }
 

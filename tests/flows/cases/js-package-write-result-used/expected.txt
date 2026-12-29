@@ -1,0 +1,6 @@
+language js
+report simple.js:6 -> simple.js:7
+report used.js:6 -> used.js:8
+report memcache.js:6 -> memcache.js:8
+report nconfif.js:7 -> nconfif.js:10
+report awaitassign.js:6 -> awaitassign.js:8

@@ -1,0 +1,13 @@
+[
+  {"name": "juice-shop", "language": "js", "git": "https://github.com/juice-shop/juice-shop.git", "commit": "266448aba68cd8ba5915f526a128da4fa7bc3f9f", "npm": [".", "frontend"], "sbom": "js"},
+  {"name": "jhipster-sample-app", "language": "js", "git": "https://github.com/jhipster/jhipster-sample-app.git", "commit": "cd6f935f6733d51b7051d1f50d418263ebc0dcd2", "npm": ["."], "sbom": "js"},
+  {"name": "angular-example-app", "language": "js", "git": "https://github.com/Ismaestro/angular-example-app.git", "commit": "8818f3bbccc7365b4aa72b0887bbfb1d1f399539", "npm": ["."], "sbom": "js"},
+  {"name": "express-drizzle-starter", "language": "js", "git": "https://github.com/SertacN/express-drizzle-starter.git", "commit": "00a5362e87726ae2f5f0e6ade8c047dc8b253b51", "npm": ["."], "sbom": "js"},
+  {"name": "node-express-realworld", "language": "js", "git": "https://github.com/gothinkster/node-express-realworld-example-app.git", "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b", "npm": ["."], "sbom": "js"},
+  {"name": "jira-clone-angular", "language": "js", "git": "https://github.com/trungvose/jira-clone-angular.git", "commit": "20b50e9a1a4d9205af4641b66f544b81cd46873e", "npm": ["."], "sbom": "js"},
+  {"name": "nestjs-core", "language": "js", "tarball": "https://registry.npmjs.org/@nestjs/core/-/core-12.8.0.tgz", "integrity": "sha512-e4A9diywewoML34CYvAsZgRK4sJsA2pd7OOT1rGUFan1r8Ixpzpcbsn4JeBRfaunGHF06IfYzh2JkBTdwEDtyg==", "npm": ["package"], "sbom": "js"},
+  {"name": "parse-server-compiled", "language": "js", "tarball": "https://registry.npmjs.org/parse-server/-/parse-server-9.12.0.tgz", "integrity": "sha512-iOarH60SpO2X2Z65WF3La19ZF1F+ks+36utUU4y6RA0NnHE7UDNX9BAE/iK1tGYysgHQQm3McgYuvxIVT5SvhQ==", "npm": ["package"], "sbom": "js"},
+  {"name": "black", "language": "python", "git": "https://github.com/psf/black.git", "commit": "364941e1c29909e04f933bb0e87f365fc1d4c557", "sbom": "python"},
+  {"name": "bandersnatch", "language": "python", "git": "https://github.com/pypa/bandersnatch.git", "commit": "6e27445dd55682505cb64454895a29c8d1e9a592", "sbom": "python"},
+  {"name": "java-sec-code", "language": "java", "git": "https://github.com/JoyChou93/java-sec-code.git", "commit": "4711f4e186258c6e0dd5c3863e7c9592e7e9026a"}
+]

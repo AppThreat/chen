@@ -1,6 +1,5 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -26,7 +25,8 @@ object FieldAsked:
       if path.sizeIs == 1 then context
       else
         val beyond = context.map(_.split('.').toList).getOrElse(Nil)
-        val fields = walk(path, 0, nameOf(path.head.node), Nil, Nil, beyond, Nil).take(MaxFields)
+        val fields = walk(path, 0, nameOf(path.head.node), Nil, Nil, beyond, Nil)
+            .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
         Option.when(fields.nonEmpty)(fields.mkString("."))
 
   /** Leaves out of `parents` the accesses to another field of the object `node` than `asked`. */
@@ -36,14 +36,40 @@ object FieldAsked:
     asked: Option[String]
   ): Vector[PathElement] =
       (asked.map(_.takeWhile(_ != '.')), nameOf(node)) match
+        case (Some(wanted), _) if restSource(node, wanted).isDefined =>
+            val source = restSource(node, wanted)
+            parents.filterNot(parent => source.contains(parent.node))
         case (Some(wanted), Some(name)) if !ObjectUses.of(node)(wanted) =>
             parents.filterNot { parent =>
                 parent.node match
                   case access: Call if isFieldAccess(access) && baseCode(access).contains(name) =>
-                      fieldOf(access).exists(_ != wanted) && !inOneCall(access, node)
+                      fieldOf(access).exists(f =>
+                          f != wanted && !FieldAccessors.isWholeView(f)
+                      ) && !inOneCall(access, node)
                   case _ => false
             }
         case _ => parents
+
+  /** The object a rest element is taken from, where `node` is that element and its pattern names
+    * `field` beside it, as `others` is in `{ shell, ...others }` for `shell`. The rest holds only
+    * the fields that are not named. The pattern is lowered to `shell = source.shell` and
+    * `<operator>.spread(source, others)` in one block.
+    */
+  private def restSource(node: AstNode, field: String): Option[Expression] =
+      node match
+        case rest: Identifier if rest.argumentIndex == 2 =>
+            rest.inCall.headOption.filter(_.methodFullName == ObjectUses.RestElement).flatMap {
+                spread =>
+                    spread.argumentOption(1).collect { case source: Identifier => source }.filter(
+                      source =>
+                          spread.astParent.astChildren.isCall.nameExact(Operators.assignment)
+                              .flatMap(_.argumentOption(2)).ast.isCall.exists(access =>
+                                  isFieldAccess(access) && baseCode(access).contains(source.name) &&
+                                      fieldOf(access).contains(field)
+                              )
+                    )
+            }
+        case _ => None
 
   /** Follows the object from `path(at)` toward the sink. `inside` are the members it is stored
     * under, `read` the fields found so far, and `stood` the nodes before `path(at)` that stand for
@@ -89,6 +115,9 @@ object FieldAsked:
         case next if holds(next, here) =>
             val members = memberOf(here).toList ++ inside
             walk(path, at + 1, nameOf(next), members, read, beyond, stands)
+        // from the object into the rest element that takes its other fields
+        case next: Identifier if next.argumentIndex == 2 && isRestOf(next, here) =>
+            walk(path, at + 1, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterIn if here.isInstanceOf[Expression] =>
             walk(path, at + 1, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterOut if name.contains(next.name) =>
@@ -103,6 +132,11 @@ object FieldAsked:
       end match
     end if
   end walk
+
+  private def isRestOf(rest: Identifier, source: AstNode): Boolean =
+      rest.inCall.headOption.exists(c =>
+          c.methodFullName == ObjectUses.RestElement && c.argumentOption(1).contains(source)
+      )
 
   private def nameOf(node: AstNode): Option[String] =
       node match
@@ -134,54 +168,21 @@ object FieldAsked:
         case _                                     => None
 
   /** The fields that lead from the object `here`, or the one called `name`, down to `access`. None
-    * when `access` is no read off that object, or when a getter answers it, whose body reads fields
-    * of its own.
+    * when `access` is no read off that object, or when it is no plain storage, see
+    * [[FieldAccessors]].
     */
   private def fieldsDown(
     access: Call,
     here: AstNode,
     name: Option[String]
   ): Option[List[String]] =
-      fieldOf(access).filterNot(_ => isGetter(access)).flatMap { field =>
+      fieldOf(access).filterNot(FieldAccessors.isAccessor(access.graph, _)).flatMap { field =>
           base(access) match
             case Some(b) if b == here || name.contains(b.code) => Some(List(field))
             case Some(inner: Call) if isFieldAccess(inner) =>
                 fieldsDown(inner, here, name).map(_ :+ field)
             case _ => None
       }
-
-  /** Whether reading the field may run a method that builds the value from other fields. */
-  private def isGetter(access: Call): Boolean =
-    val accessors = accessorsOf.computeIfAbsent(access.graph, readAccessors)
-    accessors.anyField || fieldOf(access).exists(accessors.names.contains)
-
-  /** The names of the fields that a method answers. `anyField` holds where a class answers the
-    * fields it does not have, as with PHP's `__get` and Python's `__getattr__`.
-    */
-  private final case class Accessors(names: Set[String], anyField: Boolean)
-
-  private val accessorsOf =
-      java.util.Collections.synchronizedMap(
-        new java.util.WeakHashMap[overflowdb.Graph, Accessors]()
-      )
-
-  private val AnyFieldMethods = Set("__get", "__getattr__", "__getattribute__")
-
-  private def readAccessors(graph: overflowdb.Graph): Accessors =
-    val cpg = Cpg(using graph)
-    // A JavaScript accessor is told apart by the `get` before its name where it is declared. The
-    // graph has no node or modifier for it.
-    val declared = cpg.method.filter { method =>
-        method.code.contains("get ") &&
-        s"(\\bget\\s+)?(?<![\\w$$])\\Q${method.name}\\E\\s*\\(".r
-            .findFirstMatchIn(method.code)
-            .exists(_.group(1) != null)
-    }.name.toSet
-    val properties = cpg.call.name(".*property").argument.isMethodRef.referencedMethod.name.toSet
-    Accessors(
-      declared ++ properties,
-      cpg.method.isExternal(false).name.exists(AnyFieldMethods.contains)
-    )
 
   private def isAssignedFrom(target: Expression, here: AstNode): Boolean =
       target.argumentIndex == 1 && target.inCall.exists(c =>

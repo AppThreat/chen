@@ -1,0 +1,7 @@
+language js
+report ctl.js:5 -> ctl.js:4
+report setter.js:6 -> setter.js:5
+report setterobj.js:6 -> setterobj.js:5
+report settervalue.js:7 -> settervalue.js:8
+report setterctor.js:9 -> setterctor.js:8
+report svc.ts:6 -> svc.ts:4

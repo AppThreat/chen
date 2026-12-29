@@ -1,6 +1,7 @@
 package io.appthreat.jssrc2cpg.astcreation
 
 import io.appthreat.jssrc2cpg.parser.BabelNodeInfo
+import io.appthreat.jssrc2cpg.parser.BabelAst.*
 import io.appthreat.jssrc2cpg.passes.Defines
 import io.appthreat.x2cpg.{Ast, ValidationMode}
 import io.shiftleft.codepropertygraph.generated.{DispatchTypes, Operators}
@@ -47,6 +48,9 @@ trait AstForPrimitivesCreator(implicit withSchemaValidation: ValidationMode):
           "<operator>.spread",
           DispatchTypes.STATIC_DISPATCH
         )
+    // The rest element of a pattern takes from its first argument into its second. It is told apart
+    // from a spread in a literal, which takes from the second, by its method name.
+    if spreadElement.node == RestElement then callNode_.methodFullName("<operator>.rest")
     callAst(callNode_, arg1Ast.toList :+ ast)
 
   protected def astForTemplateElement(templateElement: BabelNodeInfo): Ast =

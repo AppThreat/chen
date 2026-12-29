@@ -154,6 +154,9 @@ atom-parsetools, the php2atom tests need PHP (`platform/frontends/php2atom/insta
 the parser), and the edg2atom tests need edga in `EDGA_PATH` or on the `PATH`. CI runs on Linux,
 macOS and Windows and checks formatting with `sbt scalafmtCheckAll`.
 
+[tests/flows](tests/flows/README.md) has two checks for data flows that a change lost. They need a build of atom and are
+run by hand.
+
 ## Requirements
 
 - JDK 23 or newer

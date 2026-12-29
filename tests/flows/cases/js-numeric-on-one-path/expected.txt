@@ -1,0 +1,7 @@
+language js
+report early.js:5 -> early.js:7
+report tern.js:6 -> tern.js:7
+report trynum.js:5 -> trynum.js:7
+report swit.js:5 -> swit.js:10
+report loop.js:5 -> loop.js:7
+report helper.js:5 -> helper.js:5

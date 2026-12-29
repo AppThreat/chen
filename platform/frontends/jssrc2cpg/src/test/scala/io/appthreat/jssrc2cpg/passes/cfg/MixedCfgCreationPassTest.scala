@@ -171,10 +171,10 @@ class MixedCfgCreationPassTest extends CfgTestFixture(() => new JsCfgTestCpg()):
           succOf("_tmp_0 = x") shouldBe expected(("n", AlwaysEdge))
           succOf("n") shouldBe expected(("_tmp_0", 1, AlwaysEdge))
           succOf("_tmp_0", 1) shouldBe expected(("propName", AlwaysEdge))
-          succOf("propName") shouldBe expected(("_tmp_0.propName", AlwaysEdge))
-          succOf("_tmp_0.propName") shouldBe expected(("n = _tmp_0.propName", AlwaysEdge))
+          succOf("propName") shouldBe expected(("_tmp_0[propName]", AlwaysEdge))
+          succOf("_tmp_0[propName]") shouldBe expected(("n = _tmp_0[propName]", AlwaysEdge))
 
-          succOf("n = _tmp_0.propName") shouldBe expected(("_tmp_0", 2, AlwaysEdge))
+          succOf("n = _tmp_0[propName]") shouldBe expected(("_tmp_0", 2, AlwaysEdge))
           succOf("_tmp_0", 2) shouldBe expected(("var {[propName]: n} = x", AlwaysEdge))
           succOf("var {[propName]: n} = x") shouldBe expected(("RET", AlwaysEdge))
       }

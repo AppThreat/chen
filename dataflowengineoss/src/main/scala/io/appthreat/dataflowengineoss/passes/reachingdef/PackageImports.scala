@@ -16,15 +16,17 @@ import scala.collection.mutable
   * A module that the language ships, such as `path` in `path.resolve(name)`, is not changed by a
   * call on it, unless it is one of those that keep what they are handed. Any other package can keep
   * what it is given (`queue.push(x)` and later `queue.pop()`), so a call on it changes it when the
-  * call is written as a statement and the file takes something back from the package elsewhere. A
-  * call whose result is used (`_.map(xs, f)`, `express.static(dir)`) does not change it.
+  * file takes something back from the package elsewhere, see `storingReceivers`.
+  *
+  * The built-in types of Python are read along with them: `str` in `str.strip(name)` is a variable
+  * of the module that nothing can be stored in, see `builtinTypes`.
   */
 private object PackageImports:
 
   /** Node ids only: a value that held nodes would keep its weak key, the graph, alive.
     *
     * @param packages
-    *   variables holding what a package gives, the copies in closures included
+    *   variables holding what a package gives or a built-in type, the copies in closures included
     * @param stores
     *   the receivers of the calls that change such a variable, see `storingReceivers`
     */
@@ -59,24 +61,73 @@ private object PackageImports:
     def rootOf(variable: Declaration): Long =
         outerOf.get(variable.id()).map(rootOf).getOrElse(variable.id())
 
-    val (unchanging, keeping) = packageVariables(cpg, isJs)
-    val keepingRoots          = keeping.map(rootOf)
-    val roots                 = unchanging.map(rootOf) ++ keepingRoots
-    val packages              = locals.filter(local => roots.contains(rootOf(local)))
+    val (unchanging, keeping, standard) = packageVariables(cpg, isJs)
+    val keepingRoots                    = keeping.map(rootOf)
+    val builtins = if isJs then Set.empty[Long] else builtinTypes(cpg, locals, rootOf)
+    val roots    = unchanging.map(rootOf) ++ keepingRoots ++ builtins
+    val packages = locals.filter(local => roots.contains(rootOf(local)))
     Packages(
       packages.map(_.id()).toSet,
-      storingReceivers(packages.filter(l => keepingRoots.contains(rootOf(l))), rootOf)
+      storingReceivers(
+        packages.filter(l => keepingRoots.contains(rootOf(l))),
+        rootOf,
+        standard.map(rootOf),
+        cpg.method.isExternal(false).name.toSet
+      )
     )
   end read
 
-  /** The receivers of the calls that change a package which can keep what it is given. Such a call
-    * is written as a statement, so its result is thrown away, and the file takes something back
-    * from the package elsewhere: the result of another call on it or on something read off it, or
-    * the package or one of its members handed on as a value.
+  /** The variables that hold a built-in type of Python, such as `str` and `bytes`. The front end
+    * assigns the type to the name at the top of each module that uses it. A name that the module
+    * assigns anything else to is left out.
+    */
+  private def builtinTypes(
+    cpg: Cpg,
+    locals: List[Local],
+    rootOf: Declaration => Long
+  ): Set[Long] =
+    def isBuiltin(value: Expression): Boolean =
+        value match
+          case ref: TypeRef => ref.code.startsWith("__builtins__.")
+          case _            => false
+    val named = cpg.typeRef.filter(isBuiltin).inCall.nameExact(Operators.assignment)
+        .flatMap(_.argumentOption(1)).collectAll[Identifier].refsTo.map(rootOf).toSet
+    val assignedElse = locals.filter(local => named.contains(rootOf(local))).filter(
+      _.referencingIdentifiers.exists(id =>
+          id.argumentIndex == 1 && id.inCall.exists(call =>
+              call.name.startsWith(Operators.assignment) &&
+                  !call.argumentOption(2).exists(isBuiltin)
+          )
+      )
+    )
+    named -- assignedElse.map(rootOf)
+  end builtinTypes
+
+  /** One call on a package or on something read off it.
+    *
+    * @param direct
+    *   the package itself is the receiver, so that the call can be found to change it
+    */
+  private case class PackageCall(call: Call, receiver: Long, direct: Boolean)
+
+  /** The receivers of the calls that change a package which can keep what it is given. Two forms of
+    * a call on it count, each where the file takes something back from the package elsewhere.
+    *
+    * A call written as a statement: its result is thrown away, so it is made for what it does. Any
+    * result that is read, any member that is read, the package handed on as a value, a callback
+    * handed to it and a `then` on what it returns take something back.
+    *
+    * A call whose result is read, such as `ok = store.set(k, v)`, can as well be a helper that
+    * keeps nothing (`_.trim(x)`, `express.static(dir)`). It counts only where it is handed a value
+    * and the later call reads like a retrieval: it asks for the same key (`get(k)`), or it has a
+    * name that reads and is handed nothing but functions (`pop()`, `each(f)`, `on('data', f)`).
+    * Handing the package on counts as well.
     */
   private def storingReceivers(
     packages: List[Local],
-    rootOf: Declaration => Long
+    rootOf: Declaration => Long,
+    standardLibrary: Set[Long],
+    functions: Set[String]
   ): Set[Long] =
     /* The outermost of the member reads that start at `node`: `a.b[c]` for `a`. */
     @tailrec def readOff(node: Expression): Expression =
@@ -85,30 +136,87 @@ private object PackageImports:
               readOff(access)
           case _ => node
 
+    def takes(call: Call): Boolean =
+        isUsed(call) || handed(call).exists(isFunction(_, functions)) || hasThen(call)
+
     packages.flatMap(local => local.referencingIdentifiers.l.map(rootOf(local) -> _))
-        .groupMap(_._1)(_._2).values.flatMap { identifiers =>
-          val writes = mutable.ListBuffer.empty[(Long, Long)]
-          val taken  = mutable.Set.empty[Long]
+        .groupMap(_._1)(_._2).toList.flatMap { (root, identifiers) =>
+          val calls = mutable.ListBuffer.empty[PackageCall]
+          // reads of the package or of a member, and the places that hand it on
+          val members  = mutable.ListBuffer.empty[Long]
+          val handedOn = mutable.ListBuffer.empty[Long]
           identifiers.foreach { identifier =>
             val value = readOff(identifier)
             value.astParent match
               case call: Call
                   if !call.name.startsWith("<operator>") &&
                       (value.argumentIndex == 0 || call.receiver.contains(value)) =>
-                  if isDiscarded(call) && value == identifier && identifier.argumentIndex == 0
-                  then writes += identifier.id() -> call.id()
-                  if isUsed(call) then taken += call.id()
+                  val direct = value == identifier && identifier.argumentIndex == 0
+                  calls += PackageCall(call, identifier.id(), direct)
               // the target of an assignment is written
               case a: Call
                   if a.name.startsWith("<operator>.assignment") &&
                       value.argumentIndex == 1 =>
-              case _ => taken += identifier.id()
+              case _ =>
+                  if value == identifier then handedOn += identifier.id()
+                  else members += identifier.id()
           }
-          writes.collect {
-              case (receiver, write) if taken.exists(_ != write) => receiver
-          }
+          calls.filter(_.direct).filter { write =>
+            val others = calls.filter(_.call != write.call)
+            if isDiscarded(write.call) then
+              members.nonEmpty || handedOn.nonEmpty || others.exists(c => takes(c.call))
+            else
+              !standardLibrary.contains(root) && passesValue(write.call, functions) &&
+              (handedOn.nonEmpty || others.exists(c =>
+                  readsBack(c.call, write.call, functions)
+              ))
+          }.map(_.receiver)
         }.toSet
   end storingReceivers
+
+  /** Whether the argument is a function. `functions` are the names of the project's own. */
+  private def isFunction(argument: Expression, functions: Set[String]): Boolean =
+      argument match
+        case _: MethodRef   => true
+        case id: Identifier => functions.contains(id.name)
+        case _              => false
+
+  private def handed(call: Call): List[Expression] =
+      call.argument.l.filter(a => a.argumentIndex > 0 || a.argumentName.isDefined)
+
+  /** Whether the call is handed something that can carry an input. */
+  def passesValue(call: Call, functions: Set[String]): Boolean =
+      handed(call).exists(a => !a.isInstanceOf[Literal] && !isFunction(a, functions))
+
+  /** Whether `read` asks for what `write` was handed, see `storingReceivers`. */
+  def readsBack(read: Call, write: Call, functions: Set[String]): Boolean =
+    val arguments = handed(read)
+    val sameKey = handed(write).sizeIs >= 2 &&
+        arguments.headOption.exists(key => handed(write).head.code == key.code) &&
+        arguments.drop(1).forall(a => a.isInstanceOf[Literal] || isFunction(a, functions))
+    val retrieval = Retrieval.matches(read.name) &&
+        (arguments.isEmpty || arguments.exists(isFunction(_, functions)) &&
+            arguments.forall(a => a.isInstanceOf[Literal] || isFunction(a, functions)))
+    sameKey || retrieval
+
+  /** The names under which a call gives back what was kept. */
+  private val Retrieval =
+      ("(get|pop|shift|take|read|load|fetch|peek|next|each|forEach|on|once|process|consume|" +
+          "subscribe|receive|poll|dequeue|values|entries|keys|all|list|find|drain)" +
+          "([A-Z_0-9].*)?").r
+
+  /** Whether the value of `call` is received by a `then`, which is lowered to `(_tmp_0 =
+    * call).then(f)`.
+    */
+  private def hasThen(call: Call): Boolean =
+      call.astParent match
+        case assignment: Call if assignment.name == Operators.assignment =>
+            assignment.argument.code.headOption.exists(_.startsWith("_tmp_")) &&
+            (assignment.astParent match
+              case access: Call => access.code.endsWith(".then")
+              case _            => false
+            )
+        case _ => false
 
   private val MemberReads = Set(
     Operators.fieldAccess,
@@ -129,7 +237,7 @@ private object PackageImports:
   /** Whether nothing reads the value of `node`: it is written as a statement, possibly behind
     * `await`, `void`, a condition or the continuations of a promise.
     */
-  private def isDiscarded(node: AstNode): Boolean =
+  def isDiscarded(node: AstNode): Boolean =
       node.astParent match
         case _: Block            => true
         case _: ControlStructure => node.order > 1
@@ -150,10 +258,14 @@ private object PackageImports:
   private def isUsed(call: Call): Boolean =
       !isDiscarded(call) || call.astParent.isInstanceOf[Return]
 
-  /** The locals of each file that an import from a package is bound to: those no call changes, and
-    * those of packages that can keep what they are given.
+  /** The locals of each file that an import from a package is bound to: those no call changes,
+    * those of packages that can keep what they are given, and among those the ones that come from
+    * the standard library of Python.
     */
-  private def packageVariables(cpg: Cpg, isJs: Boolean): (Set[Declaration], Set[Declaration]) =
+  private def packageVariables(
+    cpg: Cpg,
+    isJs: Boolean
+  ): (Set[Declaration], Set[Declaration], Set[Declaration]) =
     val ownPackages = cpg.configFile.name(".*package[.]json").content.l.flatMap(
       io.circe.parser.parse(_).toOption.flatMap(_.hcursor.get[String]("name").toOption)
     )
@@ -222,14 +334,21 @@ private object PackageImports:
 
     val bound = cpg.imports.l.filter(holdsPackage).flatMap { i =>
         keeps(i).toList.flatMap { canKeep =>
-            i.call.method.flatMap(_.local).filter(local =>
-                local.closureBindingId.isEmpty &&
-                    i.importedAs.map(JsModules.boundName).contains(local.name)
-            ).map(local => canKeep -> (local: Declaration))
+          val standard = !isJs && i.importedEntity.exists(entity =>
+              PythonStandardLibrary.contains(entity.takeWhile(c => c == '_' || c.isLetterOrDigit))
+          )
+          i.call.method.flatMap(_.local).filter(local =>
+              local.closureBindingId.isEmpty &&
+                  i.importedAs.map(JsModules.boundName).contains(local.name)
+          ).map(local => (canKeep, standard, local: Declaration))
         }
     }
     val (keeping, unchanging) = bound.partition(_._1)
-    (unchanging.map(_._2).toSet, keeping.map(_._2).toSet)
+    (
+      unchanging.map(_._3).toSet,
+      keeping.map(_._3).toSet,
+      keeping.filter(_._2).map(_._3).toSet
+    )
   end packageVariables
 
   /** `fs` keeps what is written to a file, `process` the working directory and the listeners. */

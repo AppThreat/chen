@@ -21,3 +21,7 @@ Link: https://github.com/OWNER/REPO/issues/123#issuecomment-456
 - Take the name from the person's GitHub profile. Use their noreply address, `<id>+<login>@users.noreply.github.com` (`gh api users/<login> --jq .id` prints the id), unless they asked for a different address.
 - Put the trailers in every commit that uses the work, and repeat them under `## Credits` in the pull request description. A merge commit keeps only the pull request title, so the description alone does not reach the history.
 - Do not use these trailers for bots, AI tools or yourself.
+
+## Changes that remove data flows
+
+Before merging a change to the data-flow engine or to a tagger that is meant to remove flows, and before a release, run both checks in [tests/flows](tests/flows/README.md). Look at the code of every flow that disappeared, in each language the change can reach, and write programs that try to break the assumption behind the change. Release notes say what was compared and do not claim that nothing was lost.

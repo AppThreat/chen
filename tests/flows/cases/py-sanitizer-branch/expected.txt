@@ -1,0 +1,3 @@
+language python
+options --validation-config validation.json
+report app.py:7 -> app.py:10

@@ -122,4 +122,92 @@ class PythonPackageCallTests extends PySrc2CpgFixture(withOssDataflow = true):
     "be changed by a call on it" in:
       Seq("unread_module", "unread_sibling", "relative", "shadowed", "imported_object")
           .filterNot(reaches(cpg, _)) shouldBe empty
+  "a package object whose result is used" should:
+    def stored(write: String, key: String): Boolean =
+      val cpg = code(s"""
+        |from django.core.cache import cache
+        |
+        |def a(title):
+        |    $write
+        |    after_add(cache.get("$key"))
+        |""".stripMargin)
+      reaches(cpg, "after_add")
+
+    "be changed when the same key is read back" in:
+      stored("added = cache.add(\"cmd\", title)", "cmd") shouldBe true
+      stored("if cache.add(\"job\", title):\n        pass", "job") shouldBe true
+
+    "stay as it was when another key is read" in:
+      stored("added = cache.add(\"cmd\", title)", "other") shouldBe false
+
+  "a built-in type" should:
+    lazy val cpg = code(
+      """
+        |def a(title):
+        |    one = str.strip(title)
+        |    after_strip(str.strip("ls"))
+        |
+        |def b(title):
+        |    str.strip(title)
+        |    after_statement(str.strip("ls"))
+        |
+        |def c(title):
+        |    one = bytes.fromhex(title)
+        |    after_fromhex(bytes.fromhex("6c73"))
+        |
+        |def d(title):
+        |    one = dict.fromkeys(title)
+        |    if one:
+        |        two = dict.fromkeys("ls")
+        |        in_branch(two)
+        |
+        |def e(title):
+        |    own_result(str.strip(title))
+        |
+        |def f(title):
+        |    names = []
+        |    list.append(names, title)
+        |    appended(names)
+        |
+        |def g(title):
+        |    settings = {}
+        |    dict.update(settings, name=title)
+        |    updated(settings["name"])
+        |""".stripMargin,
+      "a.py"
+    ).moreCode(
+      """
+        |from shared.text import Text
+        |
+        |str = Text()
+        |
+        |def h(title):
+        |    str.put(title)
+        |    rebound(str.get())
+        |""".stripMargin,
+      "b.py"
+    ).moreCode(
+      """
+        |def i(title, str):
+        |    str.put(title)
+        |    parameter(str.get())
+        |
+        |def j(title):
+        |    list = Queue()
+        |    list.put(title)
+        |    local_name(list.get())
+        |""".stripMargin,
+      "c.py"
+    )
+
+    "not be changed by a call on it" in:
+      Seq("after_strip", "after_statement", "after_fromhex", "in_branch")
+          .filter(reaches(cpg, _)) shouldBe empty
+
+    "keep the flow into the result and into the object that is handed in" in:
+      Seq("own_result", "appended", "updated").filterNot(reaches(cpg, _)) shouldBe empty
+
+    "be changed where the name stands for something else" in:
+      Seq("rebound", "parameter", "local_name").filterNot(reaches(cpg, _)) shouldBe empty
+
 end PythonPackageCallTests

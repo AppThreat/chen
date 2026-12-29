@@ -33,8 +33,8 @@ runs:
         base="https://github.com/AppThreat/edga/releases/download/v$EDGA_VERSION"
         mkdir -p "$EDGA_BIN"
         cd "$EDGA_BIN"
-        curl -fsSL --retry 3 -o "$asset" "$base/$asset"
-        curl -fsSL --retry 3 -o "$asset.sha256" "$base/$asset.sha256"
+        curl -fsSL --retry 6 --retry-all-errors --retry-max-time 300 -o "$asset" "$base/$asset"
+        curl -fsSL --retry 6 --retry-all-errors --retry-max-time 300 -o "$asset.sha256" "$base/$asset.sha256"
         if command -v sha256sum >/dev/null; then sha256sum -c "$asset.sha256"; else shasum -a 256 -c "$asset.sha256"; fi
         name=edga
         [[ "$asset" == *.exe ]] && name=edga.exe

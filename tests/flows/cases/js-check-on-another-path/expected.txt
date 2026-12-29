@@ -1,0 +1,9 @@
+# https://github.com/AppThreat/chen/issues/405
+language js
+report server.js:8 -> server.js:10
+report server.js:15 -> server.js:17
+report server.js:22 -> server.js:26
+report server.js:31 -> server.js:33
+report server.js:38 -> server.js:42
+report server.js:47 -> server.js:49
+absent server.js:54 -> server.js:56

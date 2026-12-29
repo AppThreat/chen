@@ -683,27 +683,6 @@ object DomRecognizer extends JsFrameworkRecognizer:
     )
   end tagOriginChecks
 
-  private val Predicates = Set(
-    "hasOwn",
-    "hasOwnProperty",
-    "has",
-    "includes",
-    "startsWith",
-    "endsWith",
-    "test",
-    "isFinite",
-    "isInteger",
-    "isSafeInteger",
-    "isNaN",
-    "isArray",
-    "some",
-    "every",
-    "indexOf",
-    "lastIndexOf",
-    "localeCompare",
-    "contains"
-  )
-
   private def tagSanitizers(ctx: JsContext): Unit =
     tagOriginChecks(ctx)
     val sanitizerPackages = HtmlSanitizers.map(_._1).toSeq
@@ -767,24 +746,31 @@ object DomRecognizer extends JsFrameworkRecognizer:
     // A lookup in a Map of constants (`PORTALS.get(partner)`, `new Map([['a', 'https://...']])`)
     // returns one of the code's own values, whatever the key: the key picks, it does not write.
     val constantLookups = ctx.cpg.call.nameExact("get").filter { c =>
-        receiverOf(c).collect { case id: Identifier => JsValues.origin(id) }.exists {
-            case made: Expression =>
-                made.code.trim.matches("(?s)new\\s+Map\\b.*") &&
-                made.ast.isIdentifier.name.forall(n => n == "Map" || n.startsWith("_tmp_")) &&
-                made.ast.isLiteral.nonEmpty
-            case null => false
+        receiverOf(c).collect { case id: Identifier => id }.exists { id =>
+            JsValues.origin(id) match
+              case made: Expression =>
+                  made.code.trim.matches("(?s)new\\s+Map\\b.*") &&
+                  made.ast.isLiteral.nonEmpty &&
+                  JsConstants.isConstantCollection(ctx, id, JsConstants.Part.Elements)
+              case null => false
         }
     }
     ctx.tagger.tag(constantLookups, SANITIZER)
 
     // Predicates and position lookups: their result is a boolean or a number.
-    val predicates = ctx.cpg.call.filter(c => Predicates.contains(callName(c)))
+    val predicates = ctx.cpg.call.filter(PredicateCalls.isPredicate(ctx, _))
     ctx.tagger.tag(predicates, PREDICATE)
 
     // Numeric conversions leave nothing to inject, whatever the sink.
     val numeric = ctx.cpg.call.filter(c =>
         isGlobalCall(c, Set("Number", "parseInt", "parseFloat", "Boolean")) ||
-            (c.name == "isNaN" && isGlobalCall(c, Set("isNaN")))
+            (c.name == "isNaN" && isGlobalCall(c, Set("isNaN"))) ||
+            // `Number.parseInt(x, 10)`, `Math.floor(x)`
+            calleePath(c).exists {
+                case List("Number", "parseInt" | "parseFloat") => true
+                case List("Math", _)                           => true
+                case _                                         => false
+            }
     )
     ctx.tagger.tag(numeric, SANITIZER)
   end tagSanitizers

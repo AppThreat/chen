@@ -285,6 +285,12 @@ on `encodeURIComponent`) neutralises exactly the flows it protects. A call whose
 boolean or a number about its arguments (`allow.has(x)`, `url.startsWith('/')`) is a
 `predicate`: a flow through its result carries nothing.
 
+A value that a check has let through is a `sanitizer` too: what `names.filter((n) => LIST.includes(n))`
+returns, `names[names.findIndex(...)]`, and a list after `every`. The check must admit only values
+that the code names, so `LIST` has to be constant, here or in the module it comes from, and
+`startsWith` or an unanchored pattern does not count. Between the same two places the engine keeps a
+path without checks beside one with them, so a check on one branch does not hide the other.
+
 **What is not a sink.** A value that the code anchors cannot be redirected: a request to
 `/search?q=${q}` or a navigation to `'/search?q=' + q` keeps its origin, and a template `href`
 starting with `/` can never become `javascript:`. A variable in the _path_ of a fixed URL

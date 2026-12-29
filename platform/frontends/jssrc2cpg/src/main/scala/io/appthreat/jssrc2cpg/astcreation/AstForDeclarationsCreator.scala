@@ -648,9 +648,34 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
     call.foreach { c => diffGraph.addEdge(c, impNode, EdgeTypes.IS_CALL_FOR_IMPORT) }
     impNode
 
+  /** The member of the temporary that a property of an object pattern reads. */
+  private def keyAccessAst(
+    element: BabelNodeInfo,
+    key: BabelNodeInfo,
+    computed: Boolean,
+    localTmpName: String
+  ): Ast =
+    val base = tmpReference(element, localTmpName)
+    if computed then
+      createIndexAccessCallAst(
+        Ast(base),
+        astForNodeWithFunctionReference(key.json),
+        element.lineNumber,
+        element.columnNumber
+      )
+    else
+      createFieldAccessCallAst(
+        base,
+        createFieldIdentifierNode(key.code, key.lineNumber, key.columnNumber),
+        element.lineNumber,
+        element.columnNumber
+      )
+  end keyAccessAst
+
   private def convertDestructingObjectElement(
     element: BabelNodeInfo,
     key: BabelNodeInfo,
+    computed: Boolean,
     localTmpName: String
   ): Ast =
     val valueAst = astForNode(element.json)
@@ -659,14 +684,7 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
     diffGraph.addEdge(localAstParentStack.head, localNode, EdgeTypes.AST)
     scope.addVariable(element.code, localNode, MethodScope)
 
-    val fieldAccessTmpNode = tmpReference(element, localTmpName)
-    val keyNode            = createFieldIdentifierNode(key.code, key.lineNumber, key.columnNumber)
-    val accessAst = createFieldAccessCallAst(
-      fieldAccessTmpNode,
-      keyNode,
-      element.lineNumber,
-      element.columnNumber
-    )
+    val accessAst = keyAccessAst(element, key, computed, localTmpName)
     createAssignmentCallAst(
       valueAst,
       accessAst,
@@ -767,6 +785,7 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
   private def convertDestructingObjectElementWithDefault(
     element: BabelNodeInfo,
     key: BabelNodeInfo,
+    computed: Boolean,
     localTmpName: String
   ): Ast =
     val rhsElement = element.json("right")
@@ -782,15 +801,7 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
       case _ => astForNodeWithFunctionReference(lhsElement)
 
     val testAst =
-      val fieldAccessTmpNode = tmpReference(element, localTmpName)
-      val keyNode            = createFieldIdentifierNode(key.code, key.lineNumber, key.columnNumber)
-      val accessAst =
-          createFieldAccessCallAst(
-            fieldAccessTmpNode,
-            keyNode,
-            element.lineNumber,
-            element.columnNumber
-          )
+      val accessAst    = keyAccessAst(element, key, computed, localTmpName)
       val voidCallNode = createVoidCallNode(element.lineNumber, element.columnNumber)
       createEqualsCallAst(
         accessAst,
@@ -798,15 +809,7 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
         element.lineNumber,
         element.columnNumber
       )
-    val falseAst =
-      val fieldAccessTmpNode = tmpReference(element, localTmpName)
-      val keyNode            = createFieldIdentifierNode(key.code, key.lineNumber, key.columnNumber)
-      createFieldAccessCallAst(
-        fieldAccessTmpNode,
-        keyNode,
-        element.lineNumber,
-        element.columnNumber
-      )
+    val falseAst = keyAccessAst(element, key, computed, localTmpName)
     val ternaryNodeAst =
         createTernaryCallAst(
           testAst,
@@ -910,30 +913,29 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
                   val arg1Ast = Ast(tmpReference(nodeInfo, localTmpName))
                   astForSpreadOrRestElement(nodeInfo, Option(arg1Ast))
               case _ =>
+                  // `[k]: v` reads whichever member `k` names, not the member `k`
+                  val computed = safeBool(element, "computed").contains(true)
                   val nodeInfo = createBabelNodeInfo(element("value"))
                   nodeInfo.node match
                     case Identifier =>
                         convertDestructingObjectElement(
                           nodeInfo,
                           createBabelNodeInfo(element("key")),
+                          computed,
                           localTmpName
                         )
                     case AssignmentPattern =>
                         convertDestructingObjectElementWithDefault(
                           nodeInfo,
                           createBabelNodeInfo(element("key")),
+                          computed,
                           localTmpName
                         )
                     case _ =>
                         val key = createBabelNodeInfo(element("key"))
                         convertDestructingTarget(
                           nodeInfo,
-                          createFieldAccessCallAst(
-                            tmpReference(nodeInfo, localTmpName),
-                            createFieldIdentifierNode(key.code, key.lineNumber, key.columnNumber),
-                            nodeInfo.lineNumber,
-                            nodeInfo.columnNumber
-                          ),
+                          keyAccessAst(nodeInfo, key, computed, localTmpName),
                           code
                         )
                   end match
@@ -979,7 +981,7 @@ trait AstForDeclarationsCreator(implicit withSchemaValidation: ValidationMode):
               case _ => Ast()
           }
       case _ =>
-          List(convertDestructingObjectElement(pattern, pattern, localTmpName))
+          List(convertDestructingObjectElement(pattern, pattern, false, localTmpName))
 
     val returnTmpNode = tmpReference(pattern, localTmpName)
     scope.popScope()

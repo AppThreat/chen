@@ -60,16 +60,17 @@ object ValidationBridge:
   private def isNonText(ctx: JsContext, file: String, validator: Expression): Boolean =
     val roots  = schemaRoots(ctx, file)
     val idents = validator.ast.isIdentifier.l.map(_.name).filterNot(_.startsWith("_tmp_")).toSet
-    idents.nonEmpty && idents.forall(roots.contains) &&
-    (validator.ast.isCall.map(callName).l.exists(NonTextValidators.contains) ||
+    val calls  = validator.ast.isCall.map(callName).l
+    // `z.union([z.string(), z.number()])` and `z.number().or(z.string())` still admit text
+    val admitsText = calls.exists(Set("or", "union").contains) &&
+        calls.exists(Set("string", "any", "unknown", "custom").contains)
+    idents.nonEmpty && idents.forall(roots.contains) && !admitsText &&
+    (calls.exists(NonTextValidators.contains) ||
         // `z.string().regex(/^[\w-]+\.png$/)`: text the pattern admits whole
         validator.ast.isCall.filter(c => callName(c) == "regex").exists(
-          _.argument.filter(_.argumentIndex == 1).isLiteral.code.exists(isAnchoredPattern)
+          _.argument.filter(_.argumentIndex == 1).isLiteral.code
+              .exists(JsConstants.isAnchoredPattern)
         ))
-
-  /** A regular expression literal anchored at both ends. */
-  private def isAnchoredPattern(code: String): Boolean =
-      code.startsWith("/^") && code.replaceAll("/[a-z]*$", "").endsWith("$")
 
   /** Keys of the schema's object literal that a non-text validator types. */
   def nonTextKeys(ctx: JsContext, file: String, schema: Expression): Set[String] =
