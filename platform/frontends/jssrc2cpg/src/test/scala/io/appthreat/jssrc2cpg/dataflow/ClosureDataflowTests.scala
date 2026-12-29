@@ -1,9 +1,13 @@
 package io.appthreat.jssrc2cpg.dataflow
 
 import io.appthreat.dataflowengineoss.language.*
+import io.appthreat.dataflowengineoss.passes.reachingdef.ReachingDefPass
 import io.appthreat.jssrc2cpg.testfixtures.DataFlowCodeToCpgSuite
 import io.shiftleft.codepropertygraph.generated.ModifierTypes
+import io.shiftleft.codepropertygraph.generated.EdgeTypes
+import io.shiftleft.codepropertygraph.generated.nodes.NewMethodRef
 import io.shiftleft.semanticcpg.language.*
+import overflowdb.BatchedUpdate
 import io.shiftleft.semanticcpg.language.{ICallResolver, NoResolve}
 
 /** Values that reach a closure through `this`, a captured parameter or a captured local. Every sink
@@ -242,6 +246,37 @@ class ClosureDataflowTests extends DataFlowCodeToCpgSuite:
           cpg.call.nameExact("exec").argument.isIdentifier.refsTo.collectAll[
             io.shiftleft.codepropertygraph.generated.nodes.MethodParameterIn
           ].map(p => (p.name, p.method.name)).l shouldBe List(("this", ":program"))
+      }
+  }
+
+  // what tsc writes for a module: a use of `this`, and calls of an exported function through
+  // `exports`, here from inside that function
+  "an arrow function that refers to itself" should {
+      "be analysed" in {
+          val cpg = code("""
+              |var __importDefault = (this && this.__importDefault) || function (mod) { return mod; };
+              |const strip = (text) => {
+              |  const next = text.replace('..', '');
+              |  return next === text ? text : (0, exports.strip)(next);
+              |};
+              |exports.strip = strip;
+              |function run(input) { sink((0, exports.strip)(input)); }
+              |""".stripMargin)
+          // The reference that type recovery adds to the call in atom, before the data flow is
+          // computed
+          val strip = cpg.method.nameExact("strip").head
+          val inner = strip.ast.isCall.codeExact("(0, exports.strip)(next)").head
+          val diff  = new BatchedUpdate.DiffGraphBuilder
+          val ref   = NewMethodRef().code("strip").methodFullName(strip.fullName).argumentIndex(2)
+          diff.addNode(ref)
+          diff.addEdge(ref, strip, EdgeTypes.REF)
+          diff.addEdge(inner, ref, EdgeTypes.AST)
+          diff.addEdge(inner, ref, EdgeTypes.ARGUMENT)
+          diff.addEdge(strip, ref, EdgeTypes.CONTAINS)
+          BatchedUpdate.applyDiff(cpg.graph, diff)
+          new ReachingDefPass(cpg)(using context.semantics).createAndApply()
+          val source = cpg.method.nameExact("run").parameter.nameExact("input")
+          cpg.call.nameExact("sink").argument(1).reachableBy(source).dedup.size shouldBe 1
       }
   }
 end ClosureDataflowTests
