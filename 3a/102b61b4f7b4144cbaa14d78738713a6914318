@@ -1,0 +1,184 @@
+tests/flows/cases/js-package-write-result-used/used.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-second-field/nestedret.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/py-setattr-magic/descriptor.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-20
+tests/flows/cases/js-package-read-by-callback/persist.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-compiled-commonjs/server.js
+  s_0683cc2ca4b79a::t_7c16e96ecde838 20-23
+  s_0683cc2ca4b79a::t_459b424414da86 1-19
+tests/flows/cases/js-sink-inside-longer-flow/control.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-second-field/ctl.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/README.md
+  s_0683cc2ca4b79a::t_14483f6f1457de 37
+  s_0683cc2ca4b79a::t_c0c1f49be72aef 35-36,38-39
+  s_0683cc2ca4b79a::t_846a64fdfa5c37 1-34,40-45
+tests/flows/cases/js-rest-param-field-lost/literal.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/js-numeric-on-one-path/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-7
+tests/flows/cases/js-numeric-on-one-path/swit.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-11
+tests/flows/cases/js-package-write-result-used/simple.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-rest-param-field-lost/write.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/py-package-result-used/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/js-package-read-by-callback/localforage.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-numeric-on-one-path/loop.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-rest-param-field-lost/body.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/check.py
+  s_0683cc2ca4b79a::t_c0c1f49be72aef 127-143
+  s_0683cc2ca4b79a::t_7c16e96ecde838 1-6,9-29,31-123,149,153-169,172-232,235-293
+  s_0683cc2ca4b79a::t_1121d4299dc384 30
+  s_0683cc2ca4b79a::t_52e579492d9e4a 7-8,124-126,144-148,150-152,170-171,233-234
+tests/flows/cases/js-setter-backing-field/svc.ts
+  s_0683cc2ca4b79a::t_459b424414da86 1-6
+tests/flows/cases/js-check-on-another-path/expected.txt
+  s_0683cc2ca4b79a::t_7c16e96ecde838 1-8
+  s_270faae2607f95::t_8d6ccbcba80586 9
+AGENTS.md
+  s_0683cc2ca4b79a::t_abccdbc53ed3df 24-27
+tests/flows/cases/js-sink-inside-longer-flow/m1.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-setter-backing-field/setterctor.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-package-read-by-callback/storecb.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-7
+tests/flows/cases/py-descriptor-reify/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-18
+tests/flows/cases/js-numeric-on-one-path/tern.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/py-setter/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-21
+tests/flows/cases/js-chosen-by-check/expected.txt
+  s_0683cc2ca4b79a::t_7c16e96ecde838 1-12
+tests/flows/cases/js-read-beside-check/expected.txt
+  s_0683cc2ca4b79a::t_7c16e96ecde838 1-4
+tests/flows/cases/js-rest-param-field-lost/control.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/py-setattr-magic/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-16
+docs/README.md
+  s_0683cc2ca4b79a::t_abccdbc53ed3df 155-157
+tests/flows/cases/py-package-result-used/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-14
+tests/flows/cases/js-rest-param-field-lost/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/py-sanitizer-branch/validation.json
+  s_0683cc2ca4b79a::t_459b424414da86 1
+tests/flows/cases/js-setter-backing-field/setter.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-6
+tests/flows/cases/js-package-write-result-used/memcache.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-package-read-by-callback/simple.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-setter-backing-field/settervalue.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-package-read-by-callback/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/js-package-write-result-used/nconfif.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-12
+tests/flows/projects.json
+  s_0683cc2ca4b79a::t_3cba9df96e04da 2-11
+  s_0683cc2ca4b79a::t_3a1bc10615567d 1,12-13
+tests/flows/cases/py-dict-view/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-sink-inside-longer-flow/m4.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-numeric-on-one-path/trynum.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/js-setter-backing-field/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-7
+tests/flows/cases/py-sanitizer-branch/checks.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-4
+tests/flows/cases/py-descriptor-reify/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-2
+tests/flows/cases/js-chosen-by-check/server.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-18
+tests/flows/cases/js-setter-backing-field/setterobj.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-6
+tests/flows/cases/py-property-call/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-2
+tests/flows/cases/js-second-field/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-3
+tests/flows/cases/py-dict-view/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-42
+tests/flows/cases/py-sanitizer-branch/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-10
+tests/flows/cases/py-setter/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-2
+tests/flows/cases/py-dict-view/control.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-22
+tests/flows/cases/py-package-result-used/control.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/py-property-call/app.py
+  s_0683cc2ca4b79a::t_459b424414da86 1-18
+tests/flows/cases/js-sink-inside-longer-flow/netlify.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-52
+tests/flows/cases/js-sink-inside-longer-flow/import.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/js-setter-backing-field/ctl.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/js-chosen-by-check/names.js
+  s_0683cc2ca4b79a::t_459b424414da86 1
+tests/flows/cases/js-compiled-commonjs/expected.txt
+  s_0683cc2ca4b79a::t_7c16e96ecde838 1-4
+tests/flows/cases/js-sink-inside-longer-flow/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-6
+tests/flows/cases/js-numeric-on-one-path/early.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-8
+tests/flows/cases/py-setattr-magic/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/accepted-losses.txt
+  s_0683cc2ca4b79a::t_b76e3600a8bd89 4-5,9
+  s_0683cc2ca4b79a::t_febbc28cf79540 1-3,6-8
+  s_0683cc2ca4b79a::t_14483f6f1457de 12
+  s_0683cc2ca4b79a::t_3daf8e50250fc4 10-11
+tests/flows/cases/js-package-write-result-used/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-6
+tests/flows/cases/js-check-on-another-path/server.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-60
+tests/flows/cases/js-read-beside-check/server.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-18
+tests/flows/cases/js-numeric-on-one-path/helper.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-5
+tests/flows/cases/js-package-write-result-used/awaitassign.js
+  s_0683cc2ca4b79a::t_459b424414da86 1-9
+tests/flows/cases/py-sanitizer-branch/expected.txt
+  s_0683cc2ca4b79a::t_459b424414da86 1-3
+README.md
+  s_0683cc2ca4b79a::t_abccdbc53ed3df 157-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3a102b61b4f7b4144cbaa14d78738713a6914318",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_270faae2607f95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00e0b33f-588f-4c17-a716-e0e003929d94",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
