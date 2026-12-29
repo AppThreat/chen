@@ -2,7 +2,13 @@ package io.appthreat.dataflowengineoss.passes.reachingdef
 
 import io.appthreat.dataflowengineoss.{GlobalScopeMethodNames, identifierToFirstUsages}
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.nodes.{AstNode, Declaration, Identifier, Method}
+import io.shiftleft.codepropertygraph.generated.nodes.{
+    AstNode,
+    Call,
+    Declaration,
+    Identifier,
+    Method
+}
 import io.shiftleft.semanticcpg.language.*
 
 import java.util.concurrent.ConcurrentHashMap
@@ -55,6 +61,19 @@ final class DdgSharedCache(sharedAcrossMethods: Boolean = true):
             .toList
         val raced = firstLastByDecls.putIfAbsent(decls, computed)
         if raced != null then raced else computed
+
+  private val thisReads = new ConcurrentHashMap[Long, List[(String, Call)]]()
+
+  /** What `arrow` itself reads off `this`, found once: every function around the arrow function
+    * asks for it.
+    */
+  def readsOffThis(arrow: Method)(find: => List[(String, Call)]): List[(String, Call)] =
+    val cached = thisReads.get(arrow.id())
+    if cached != null then cached
+    else
+      val computed = find
+      val raced    = thisReads.putIfAbsent(arrow.id(), computed)
+      if raced != null then raced else computed
 
   @volatile private var javaScriptGraph: Option[Boolean] = None
 

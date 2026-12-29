@@ -27,6 +27,29 @@ class DataFlowTests extends PySrc2CpgFixture(withOssDataflow = true):
       sink.reachableByFlows(source).size shouldBe 1
   }
 
+  "a nested function reading a constant and a tainted parameter" in {
+      val cpg = code("""
+      |import os
+      |def outer(name):
+      |    command = "ls"
+      |    def inner():
+      |        print(name)
+      |        os.system(command)
+      |    inner()
+      |def printed(name):
+      |    def inner():
+      |        os.system(name)
+      |    inner()
+      |outer(source())
+      |printed(source())
+      |""".stripMargin)
+      def reached = cpg.call.nameExact("system").l.filter(
+        _.argument(1).start.reachableByFlows(cpg.call.nameExact("source")).nonEmpty
+      ).flatMap(_.lineNumber)
+      // the parameter reaches the reads of its own name, and no other name in the closure
+      reached shouldBe List(11)
+  }
+
   "intra-procedural 2" in {
       val cpg = code(
         """
