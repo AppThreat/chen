@@ -1,0 +1,39 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 134
+  s_0683cc2ca4b79a::t_8358ce80802a08 135-137
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 77-79,241,267-271
+  s_0683cc2ca4b79a::t_fdb897095d22bf 272-274
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/AstForStatementsCreator.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 708-720,798-836
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/AstForFunctionsCreator.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 26-33,211,245,254,256-269,306-315,320
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/AstForDeclarationsCreator.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 651-674,678,687,788,804,812,916-917,924,931,938,984
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/astcreation/AstForPrimitivesCreator.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 4,51-53
+platform/frontends/jssrc2cpg/src/main/scala/io/appthreat/jssrc2cpg/passes/AstCreationPass.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 23
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/dataflow/FieldAliasDataFlowTests.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 1-144
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/MixedAstCreationPassTest.scala
+  s_0683cc2ca4b79a::t_06dc1097d851eb 950,953-956
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/ast/SimpleAstCreationPassTest.scala
+  s_0683cc2ca4b79a::t_9f1124e1990427 541-544,567-570
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbb137f2277501d7b2178340b9a3d100c2eaf2b2",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
