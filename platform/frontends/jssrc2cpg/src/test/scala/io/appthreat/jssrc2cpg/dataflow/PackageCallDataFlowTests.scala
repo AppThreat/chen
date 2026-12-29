@@ -168,6 +168,118 @@ class PackageCallDataFlowTests extends DataFlowCodeToCpgSuite:
       }
   }
 
+  "a call whose result is used" should {
+      val cpg = code(manifest, "package.json").moreCode(
+        """
+          |const store = require('nconf');
+          |function a(input) { const ok = store.set('a', input); log(ok); sink('assigned', store.get('a')); }
+          |""".stripMargin,
+        "a.js"
+      ).moreCode(
+        """
+          |const store = require('nconf');
+          |async function b(input) { const r = await store.set('b', input); sink('awaited', await store.get('b')); }
+          |""".stripMargin,
+        "b.js"
+      ).moreCode(
+        """
+          |const store = require('nconf');
+          |function c(input) { if (!store.set('c', input)) { return; } sink('tested', store.get('c')); }
+          |""".stripMargin,
+        "c.js"
+      ).moreCode(
+        """
+          |const store = require('nconf');
+          |function d(input, key) { use(store.put(key, input)); sink('passed', store.get(key)); }
+          |""".stripMargin,
+        "d.js"
+      ).moreCode(
+        """
+          |const queue = require('lodash');
+          |function e(input) { const length = queue.push(input); sink('popped', queue.pop()); }
+          |""".stripMargin,
+        "e.js"
+      ).moreCode(
+        """
+          |const queue = require('lodash');
+          |function f(input) { return queue.add(input); }
+          |function g(input) { queue.forEach((item) => sink('returned', item)); }
+          |""".stripMargin,
+        "f.js"
+      )
+
+      "change the package when it is read back" in {
+          Seq("assigned", "awaited", "tested", "passed", "popped")
+              .filterNot(reaches(cpg, _)) shouldBe empty
+      }
+  }
+
+  "a package read by a callback" should {
+      val cpg = code(manifest, "package.json").moreCode(
+        """
+          |const store = require('nconf');
+          |async function a(input) { await store.setItem('a', input); store.getItem('a').then((v) => sink('then', v)); }
+          |""".stripMargin,
+        "a.js"
+      ).moreCode(
+        """
+          |const store = require('nconf');
+          |function b(input) { store.set('b', input); store.each((v, k) => { sink('each', v); }); }
+          |""".stripMargin,
+        "b.js"
+      ).moreCode(
+        """
+          |const queue = require('lodash');
+          |function c(input) { queue.add(input); queue.process((job) => { sink('process', job); }); }
+          |""".stripMargin,
+        "c.js"
+      ).moreCode(
+        """
+          |const queue = require('lodash');
+          |function handle(data) { sink('handler', data); }
+          |function d(input) { queue.emit('data', input); queue.on('data', handle); }
+          |""".stripMargin,
+        "d.js"
+      ).moreCode(
+        """
+          |const queue = require('lodash');
+          |async function e(input) { queue.push(input); for await (const x of queue.consume()) sink('for-await', x); }
+          |""".stripMargin,
+        "e.js"
+      ).moreCode(
+        """
+          |const queue = require('lodash');
+          |function f(input) { queue.push(input); for (const x of queue) sink('iterated', x); }
+          |""".stripMargin,
+        "f.js"
+      )
+
+      "give what it was handed" in {
+          Seq("then", "each", "process", "handler", "for-await", "iterated")
+              .filterNot(reaches(cpg, _)) shouldBe empty
+      }
+  }
+
+  "a pure helper of a package" should {
+      val cpg = code(manifest, "package.json").moreCode(
+        """
+          |const express = require('express');
+          |function a(input) { use(express.static(input)); const r = express.Router(); sink('router', r); }
+          |""".stripMargin,
+        "a.js"
+      ).moreCode(
+        """
+          |const _ = require('lodash');
+          |function b(input) { use(_.get(input, 'a')); sink('other-key', _.get(other, 'b')); sink('helper', _.now()); }
+          |""".stripMargin,
+        "b.js"
+      )
+
+      "not carry what another helper was handed" in {
+          Seq("router", "other-key", "helper").filter(reaches(cpg, _)) shouldBe empty
+      }
+  }
+
   "the limit on definitions" should {
       val cpg = code(manifest, "package.json").moreCode(
         """

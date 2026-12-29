@@ -122,4 +122,22 @@ class PythonPackageCallTests extends PySrc2CpgFixture(withOssDataflow = true):
     "be changed by a call on it" in:
       Seq("unread_module", "unread_sibling", "relative", "shadowed", "imported_object")
           .filterNot(reaches(cpg, _)) shouldBe empty
+  "a package object whose result is used" should:
+    def stored(write: String, key: String): Boolean =
+      val cpg = code(s"""
+        |from django.core.cache import cache
+        |
+        |def a(title):
+        |    $write
+        |    after_add(cache.get("$key"))
+        |""".stripMargin)
+      reaches(cpg, "after_add")
+
+    "be changed when the same key is read back" in:
+      stored("added = cache.add(\"cmd\", title)", "cmd") shouldBe true
+      stored("if cache.add(\"job\", title):\n        pass", "job") shouldBe true
+
+    "stay as it was when another key is read" in:
+      stored("added = cache.add(\"cmd\", title)", "other") shouldBe false
+
 end PythonPackageCallTests
