@@ -61,6 +61,19 @@ private[queryengine] final class CheckedPaths private (
   private def covers(set: Set[String], other: Set[String]): Boolean =
       set == Everything || other.subsetOf(set)
 
+  /** Whether a path that goes from an argument of the call to `next` passes the call: `next` is the
+    * call or an expression built on its result. An expression that reads the variable beside the
+    * call too, as in `parseInt(id) || id`, may have it from there.
+    */
+  private def goesThrough(argument: AstNode, next: AstNode, call: Long): Boolean =
+      next.id() == call || next.ast.id(call).headOption.exists { inner =>
+          argument match
+            case read: Identifier =>
+                val inCall = inner.ast.isIdentifier.id.toSet
+                !next.ast.isIdentifier.nameExact(read.name).exists(i => !inCall.contains(i.id()))
+            case _ => true
+      }
+
   private def blockersOf(path: Vector[PathElement]): Set[String] =
     // The elements a consumer sees: the visible ones, without repetitions of a node.
     val nodes    = new scala.collection.mutable.ArrayBuffer[AstNode](path.size)
@@ -90,7 +103,7 @@ private[queryengine] final class CheckedPaths private (
         // Whether the last node's call is passed depends on what a longer path goes on to, and
         // that node is the same for the whole group, so only the nodes before it are asked.
         index.sanitizerOfArgument.get(id).foreach { call =>
-            if next.id() == call || next.ast.id(call).nonEmpty then
+            if goesThrough(node, next, call) then
               val categories = index.sanitizers(call)
               if categories.isEmpty then everything = true else found ++= categories
         }

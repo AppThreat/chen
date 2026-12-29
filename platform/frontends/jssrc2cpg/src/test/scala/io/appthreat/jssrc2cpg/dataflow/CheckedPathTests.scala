@@ -99,6 +99,21 @@ class CheckedPathTests extends DataFlowCodeToCpgSuite:
       }
   }
 
+  "a value read beside the check of it" should {
+      val cpg = tagged("""
+          |const NAMES = ['ls', 'du'];
+          |function found(req) {
+          |  const names = req.query.names.split(',');
+          |  const used = names.find((name) => NAMES.includes(name)) || names[0];
+          |  run(used);
+          |}
+          |""".stripMargin)
+
+      "keep its path" in {
+          flowsTo(cpg, "run").filter(isUnchecked) should not be empty
+      }
+  }
+
   private def tag(cpg: Cpg, call: String, tags: String*): Unit =
     val diff = new BatchedUpdate.DiffGraphBuilder
     tags.foreach(t => cpg.call.nameExact(call).newTagNode(t).store()(using diff))
@@ -128,11 +143,11 @@ class CheckedPathTests extends DataFlowCodeToCpgSuite:
       }
 
       "give way to a path that has none" in {
-          val unchanged = branches.replace(
+          val withThird = branches.replace(
             "  } else {",
             "  } else if (req.query.url) {"
           )
-          val both = code(unchanged)
+          val both = code(withThird)
           tag(both, "purify", "sanitizer", "sanitizer-xss")
           tag(both, "encode", "sanitizer", "sanitizer-redirect")
           val kept = flowsTo(both, "assign").filter(_.elements.head.code == "req.query.link")
