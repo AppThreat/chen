@@ -1,0 +1,24 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/DdgGenerator.scala
+  s_0683cc2ca4b79a::t_7f23dcdef9d496 261-272,281
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/dataflow/ClosureDataflowTests.scala
+  s_0683cc2ca4b79a::t_8f92ca2911381c 4
+  s_0683cc2ca4b79a::t_d6a0770f109d6b 7-8,10,265-276
+  s_0683cc2ca4b79a::t_bda385ffcf96f2 251-264,278-281
+  s_0683cc2ca4b79a::t_3515d27af5d08b 277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d4652b8aa3ec13b9563d7ac2131dd404a07896fc",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
