@@ -122,7 +122,9 @@ object JsRecognizers:
     AstroRecognizer,
     LitRecognizer,
     EmberRecognizer,
-    JQueryRecognizer
+    JQueryRecognizer,
+    // The packages a server application registers as middleware
+    MiddlewareRecognizer
   )
 
   /** Runs every applicable recognizer, emitting through `tagger`. */

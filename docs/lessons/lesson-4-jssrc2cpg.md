@@ -272,6 +272,11 @@ evidence instead.
 | `NodeRecognizer`                                                          | server HTTP client responses                                                                                                                                                                                                                                                                 | `child_process` (also through `promisify`), `fs`, `vm`, computed `require`, SQL strings (pg, mysql2, sqlite3, `@appthreat/sqlite3`, better-sqlite3, `node:sqlite`, knex, prisma, db0, ...)                             |
 | `LitRecognizer`, `JQueryRecognizer`, `EmberRecognizer`, `AstroRecognizer` | `@property()`, ajax responses, `model(params)`, the `Astro` global, endpoint/middleware/action context                                                                                                                                                                                       | `unsafeHTML`, `.innerHTML=${}`, `$(html)`, `.html()`, `$.globalEval`, `htmlSafe`, `redirect()`                                                                                                                         |
 
+**Registered middleware.** `MiddlewareRecognizer` tags what an application registers from an npm
+package, such as `helmet()` in `app.use(helmet())`, as `framework-middleware`. A request passes
+through it whether or not a value from outside reaches the call. The tag is neither a source nor a
+sink; the package URL beside it comes from the SBOM, if there is one.
+
 **Vocabulary.** Sources are `framework-input` (attacker data) or `service-ingress` (remote data).
 Sinks are `framework-output`, `code-execution`, `http-client` (`ssrf` on the server), `sql`,
 `shell-exec` and `file-io`, and HTML/navigation sinks also carry a category - `xss` or `redirect` -
