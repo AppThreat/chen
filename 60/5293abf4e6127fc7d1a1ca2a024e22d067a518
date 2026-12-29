@@ -1,0 +1,26 @@
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/dataflow/FieldAliasDataFlowTests.scala
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 204-229,231
+  s_0683cc2ca4b79a::t_e3e64dd2bfbf32 230,232
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0683cc2ca4b79a::t_34221d273ba344 520-522
+  s_0683cc2ca4b79a::t_c5f40f63f2ddcf 21-23,150-153,212-213,218-220,223-229,308-347,364-371,490,506,508-509,519
+  s_0683cc2ca4b79a::t_9534d6fc6bbf72 523
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "605293abf4e6127fc7d1a1ca2a024e22d067a518",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}

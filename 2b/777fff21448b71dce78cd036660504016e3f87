@@ -1,0 +1,33 @@
+build.sbt
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 3
+docs/v4/api.md
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 15,44
+docs/v4/cpg2.md
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 5
+docs/README.md
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 89-90
+codemeta.json
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 10
+docs/v4/overflowdb2.md
+  s_0683cc2ca4b79a::t_472e8f600bc1e6 6
+docs/lessons/lesson-4-jssrc2cpg.md
+  s_0683cc2ca4b79a::t_b1fc2f8bfd2798 288-293
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/passes/cfg/MixedCfgCreationPassTest.scala
+  s_0683cc2ca4b79a::t_8a0f089c78fb8d 174-175,177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b777fff21448b71dce78cd036660504016e3f87",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
