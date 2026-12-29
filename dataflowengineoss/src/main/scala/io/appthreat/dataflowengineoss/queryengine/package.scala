@@ -7,9 +7,9 @@ package object queryengine:
   /** The TaskFingerprint uniquely identifies a task.
     */
   /** @param fieldContext
-    *   the field whose read brought the walk here, when it entered a callee because the caller read
-    *   one field of an object the callee had written. Part of the fingerprint because the same node
-    *   reached through a read of a different field is a different question with a different answer.
+    *   the fields that are read next off the object at `sink`, as [[FieldAsked]] found them. Part
+    *   of the fingerprint because the same node reached through a read of a different field is a
+    *   different question with a different answer.
     */
   case class TaskFingerprint(
     sink: CfgNode,

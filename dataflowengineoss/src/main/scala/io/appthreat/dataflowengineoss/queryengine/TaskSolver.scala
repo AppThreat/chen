@@ -89,6 +89,7 @@ class TaskSolver(
   )(implicit semantics: Semantics): Vector[ReachableByResult] =
 
     val curNode = path.head.node
+    val asked   = fieldAskedAt(path)
 
     /** For each parent of the current node, determined via `expandIn`, check if results are
       * available in the result table. If not, determine results recursively.
@@ -113,24 +114,7 @@ class TaskSolver(
       * somewhere the attribution cannot follow keeps its flow.
       */
     def narrowToFieldContext(parents: Vector[PathElement]): Vector[PathElement] =
-        task.fingerprint.fieldContext match
-          case Some(field) if curNode.isInstanceOf[MethodParameterOut] =>
-              // writtenFieldOf walks each parent's arguments; compute it once into the partition
-              // key instead of re-deriving it in a second pass over the field writes.
-              val (fieldWrites, others) =
-                  parents.map(p => p -> writtenFieldOf(p.node)).partition(_._2.isDefined)
-              if fieldWrites.isEmpty then parents
-              else
-                others.map(_._1) ++ fieldWrites.collect {
-                    case (p, Some(written)) if written == field => p
-                }
-          case _ => parents
-
-    def writtenFieldOf(node: StoredNode): Option[String] =
-        node match
-          case call: Call if call.name == Operators.fieldAccess =>
-              call.argument.collectAll[FieldIdentifier].headOption.map(_.canonicalName)
-          case _ => None
+        FieldAsked.narrow(curNode, parents, asked)
 
     def deduplicateWithinTask(vec: Vector[ReachableByResult]): Vector[ReachableByResult] =
         // One result is its own group (and the grouping below would return it unchanged).
@@ -144,7 +128,7 @@ class TaskSolver(
                 val last = result.path.lastOption.map(x =>
                     (x.node, x.callSiteStack, x.isOutputArg)
                 ).get
-                (head, last, result.partial, result.callDepth)
+                (head, last, result.partial, result.callDepth, fieldAskedAt(result.path))
               }
               .map { case (_, list) =>
                   val lenIdPathPairs = list.map(x => (x.path.length, x)).toList
@@ -207,7 +191,7 @@ class TaskSolver(
             first.node.asInstanceOf[CfgNode],
             callSiteStack,
             callDepth,
-            task.fingerprint.fieldContext
+            fieldAskedAt(first +: remainder)
           )
         ).map { res =>
             res.map { r =>
@@ -283,7 +267,7 @@ class TaskSolver(
       curNode.asInstanceOf[CfgNode],
       task.callSiteStack,
       task.callDepth,
-      task.fingerprint.fieldContext
+      asked
     )
     table.updateWith(key) {
         case Some(existingValue) => Some(existingValue ++ res)
@@ -291,6 +275,9 @@ class TaskSolver(
     }
     res
   end results
+
+  private def fieldAskedAt(path: Vector[PathElement]): Option[String] =
+      FieldAsked.of(path, task.fingerprint.fieldContext)
 
   private def isArgOrRetOfMethodWeCameFrom(call: Call, path: Vector[PathElement]): Boolean =
       path match

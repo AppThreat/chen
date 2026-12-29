@@ -177,7 +177,14 @@ class ObjectTests extends JavaDataflowFixture:
 
   it should "not find a path to a void printer via a safe field" in {
       val (source, sink) = getMultiFnSourceSink("test7", "printT")
-      sink.reachableBy(source).size shouldBe 0
+      sink.isCall.reachableBy(source).size shouldBe 0
+  }
+
+  // The bare `this` under `this.t` is the object as a whole, and the object does hold the value
+  // that the constructor stored in `s`. Only the read of `t` is clean.
+  it should "still reach the object that a void printer reads the safe field from" in {
+      val (source, sink) = getMultiFnSourceSink("test7", "printT")
+      sink.isIdentifier.name("this").reachableBy(source).size shouldBe 1
   }
 
   it should "not find a path if `MALICIOUS` is overwritten via a setter" in {
