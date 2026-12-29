@@ -1,0 +1,21 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CheckedPaths.scala
+  s_0683cc2ca4b79a::t_ccf1cde8399214 8-9,80-83,85,128,165-175
+  s_0683cc2ca4b79a::t_10acd19f9008ee 176
+  s_0683cc2ca4b79a::t_c02487b76f364d 177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "316a21227a17d7f5ccd62db8cdda01596506ad15",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
