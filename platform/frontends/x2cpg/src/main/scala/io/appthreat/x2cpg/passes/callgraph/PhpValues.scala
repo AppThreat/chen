@@ -281,7 +281,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     val written  = variableWrites.get(key).toList.flatten
     val elements = variableElements.get(key).toList.flatten
     val global   = isGlobal(method, name)
-    val param    = method.parameter.find(p => p.name == name && p.index > 0)
+    val param    = parametersOf(method).get(name)
 
     val assigned = written.flatMap(of(_, depth)).toSet ++
         Option.when(elements.nonEmpty)(Elements(elements))
@@ -317,6 +317,14 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       else (all - Open) ++ checked.map(Instance(_, exact = false))
   end computeVariable
 
+  private val parameterCache = mutable.LongMap.empty[Map[String, MethodParameterIn]]
+
+  private def parametersOf(method: Method): Map[String, MethodParameterIn] =
+      parameterCache.getOrElseUpdate(
+        method.id(),
+        method.parameter.filter(_.index > 0).map(p => p.name -> p).toMap
+      )
+
   private def ofParameter(param: MethodParameterIn, depth: Int): Values =
       declaredClass(param.typeFullName, param.method).getOrElse {
           val (arguments, areAll) = argumentsFor(param, depth)
@@ -324,10 +332,15 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
           else arguments.flatMap(of(_, depth)).toSet ++ Option.when(!areAll)(Unknown)
       }
 
+  private val classesInType = mutable.HashMap.empty[String, List[String]]
+
   /** The objects of a declared type, `None` when the type says nothing about a class. */
   private def declaredClass(typeName: String, method: Method): Option[Values] =
-    val members = typeName.split("[|&]").map(_.trim.stripPrefix("?")).filter(_.nonEmpty).toList
-    val named   = members.filterNot(m => Untyped.contains(lower(m)))
+    val named = classesInType.getOrElseUpdate(
+      typeName,
+      typeName.split("[|&]").map(_.trim.stripPrefix("?")).filter(_.nonEmpty).toList
+          .filterNot(m => Untyped.contains(lower(m)))
+    )
     Option.when(named.nonEmpty) {
         named.flatMap { cls =>
             classes.named(cls, method) match
@@ -344,21 +357,39 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       cpg.literal.flatMap(PhpCallbacks.literal).map(t => lower(t.drop(t.lastIndexOf(':') + 1)))
           .toSet
 
+  /** The calls that are linked to a method, and one more than are looked at if there are more. */
+  private def callersOf(method: Method): List[Call] =
+      callerCache.getOrElseUpdate(
+        method.id(),
+        method._callIn.collectAll[Call].take(MaxCallers + 1).toList
+      )
+
+  private val callerCache = mutable.LongMap.empty[List[Call]]
+
   /** What the project's calls pass to a parameter, and whether that is all it is given. A call that
     * hands the function on as a value is not looked for, nor the default value.
     */
   private def argumentsFor(param: MethodParameterIn, depth: Int): (List[Expression], Boolean) =
     val method = param.method
-    val direct = method._callIn.collectAll[Call].toList
-    val calls =
-        if direct.nonEmpty || method.typeDecl.isEmpty then direct
-        else
-          val candidates = callsByName.getOrElse(lower(method.name), Nil)
+    val direct = callersOf(method)
+    if direct.nonEmpty || method.typeDecl.isEmpty then
+      argumentCache.getOrElseUpdate(param.id(), argumentsOf(direct, param))
+    else
+      val candidates = callsByName.getOrElse(lower(method.name), Nil)
+      val calls =
           if candidates.sizeIs > MaxCallers then Nil
           else candidates.filter(classes.callees(_, depth).contains(method))
+      argumentsOf(calls, param)
+
+  private val argumentCache = mutable.LongMap.empty[(List[Expression], Boolean)]
+
+  private def argumentsOf(
+    calls: List[Call],
+    param: MethodParameterIn
+  ): (List[Expression], Boolean) =
     val arguments = calls.take(MaxCallers).map(_.argumentOption(param.index))
     val areAll = calls.sizeIs <= MaxCallers && arguments.forall(_.isDefined) &&
-        !textsInCode.contains(lower(method.name))
+        !textsInCode.contains(lower(param.method.name))
     (arguments.flatten, areAll)
 
   // ---- properties ----

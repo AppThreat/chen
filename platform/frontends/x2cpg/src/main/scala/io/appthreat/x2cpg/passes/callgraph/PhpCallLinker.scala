@@ -260,7 +260,9 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
   /** The class the call is written in. */
   private def lexicalClass(call: Call): Option[TypeDecl] =
-      Option(call.method).flatMap(_.typeDecl)
+      Option(call.method).flatMap(m => writingClasses.getOrElseUpdate(m.id(), m.typeDecl))
+
+  private val writingClasses = mutable.LongMap.empty[Option[TypeDecl]]
 
   private def resolve(call: Call, name: String, depth: Int): Resolution =
     val receiver = call.argumentOption(0)
@@ -430,7 +432,12 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
   /** The class whose `$this` a method has: a closure has that of the method it is written in. */
   private def enclosingClass(method: Method): Option[TypeDecl] =
-      method.typeDecl.orElse(outerMethod(method).flatMap(enclosingClass))
+      enclosingClasses.getOrElseUpdate(
+        method.id(),
+        method.typeDecl.orElse(outerMethod(method).flatMap(enclosingClass))
+      )
+
+  private val enclosingClasses = mutable.HashMap.empty[Long, Option[TypeDecl]]
 
   private lazy val referencesTo: Map[String, MethodRef] =
       cpg.methodRef.map(r => r.methodFullName -> r).toMap
@@ -477,6 +484,9 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
           }
       }.flatMap(r => r.static ++ r.virtual).distinct
 
+  /** The project's functions a call is linked to before this pass. */
+  private val linkedCallees = mutable.LongMap.empty[List[Method]]
+
   private lazy val values = new PhpValues(
     cpg,
     new PhpValues.Classes:
@@ -488,7 +498,10 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
           a == b || ancestors(a).contains(b) || ancestors(b).contains(a)
       def outer(method: Method): Option[Method] = outerMethod(method)
       def callees(call: Call, depth: Int): List[Method] =
-        val linked = call._callOut.collectAll[Method].filterNot(_.isExternal).toList
+        val linked = linkedCallees.getOrElseUpdate(
+          call.id(),
+          call._callOut.collectAll[Method].filterNot(_.isExternal).toList
+        )
         if linked.nonEmpty then linked
         else
           val r = resolve(call, lower(call.name), depth)
