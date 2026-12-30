@@ -1,0 +1,23 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/DefaultSemantics.scala
+  s_d9484b000d276e::t_ab0bb8baf7fd49 189,223-232
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CallSemantics.scala
+  s_d9484b000d276e::t_4b73812d0f378a 3,18-20,23-31
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_d9484b000d276e::t_0ae4d665058963 417-449
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "61ed99d6b89c8d18a1f975a952daa8979e6df029",
+  "prompts": {},
+  "sessions": {
+    "s_d9484b000d276e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0f0680a-0f29-43a1-9d7d-1ef4caf423c6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
