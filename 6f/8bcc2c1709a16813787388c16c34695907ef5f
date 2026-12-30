@@ -1,0 +1,21 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_d9484b000d276e::t_f4cf1e0b0330d7 238-242
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_d9484b000d276e::t_6367f753390273 450-463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6f8bcc2c1709a16813787388c16c34695907ef5f",
+  "prompts": {},
+  "sessions": {
+    "s_d9484b000d276e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0f0680a-0f29-43a1-9d7d-1ef4caf423c6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
