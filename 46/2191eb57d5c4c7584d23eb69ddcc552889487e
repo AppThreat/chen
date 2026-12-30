@@ -1,0 +1,21 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpCallLinker.scala
+  s_d9484b000d276e::t_64166ad5916fae 263-265,435-440,487-489,501-504
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_d9484b000d276e::t_2b733c0cc95742 284,320-327,335-336,339-343,360-368,374-379,382-389,392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "462191eb57d5c4c7584d23eb69ddcc552889487e",
+  "prompts": {},
+  "sessions": {
+    "s_d9484b000d276e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0f0680a-0f29-43a1-9d7d-1ef4caf423c6",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
