@@ -4,9 +4,10 @@ import io.shiftleft.codepropertygraph.generated.nodes.{AstNode, Call, CfgNode}
 
 package object queryengine:
 
-  /** The TaskFingerprint uniquely identifies a task.
-    */
-  /** @param fieldContext
+  /** The TaskFingerprint uniquely identifies a task. Its hash is kept, since hashing walks the
+    * whole call-site stack.
+    *
+    * @param fieldContext
     *   the fields that are read next off the object at `sink`, as [[FieldAsked]] found them. Part
     *   of the fingerprint because the same node reached through a read of a different field is a
     *   different question with a different answer.
@@ -16,7 +17,8 @@ package object queryengine:
     callSiteStack: List[Call],
     callDepth: Int,
     fieldContext: Option[String] = None
-  )
+  ):
+    override val hashCode: Int = scala.runtime.ScalaRunTime._hashCode(this)
 
   /** A (partial) result, informing about a path that exists from a source to another node in the
     * graph.

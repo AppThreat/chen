@@ -43,9 +43,10 @@ class HeldTaskCompletionTests extends AnyWordSpec:
       val held    = ReachableByTask(List(atSink, atMiddle), path(initialPath))
       HeldTaskCompletion(List(held), results, CheckedPaths.forQuery(List(sink), List(source)))
           .completeHeldTasks()
-      results.getOrElse(atSink, Nil).map(_.path.map(e =>
-          e.node.asInstanceOf[Call].name
-      ).toList).toSet
+      names(results.getOrElse(atSink, Nil))
+
+    def names(entries: List[TableEntry]): Set[List[String]] =
+        entries.map(_.path.map(_.node.asInstanceOf[Call].name).toList).toSet
   end Table
 
   "a held task" should {
@@ -78,6 +79,46 @@ class HeldTaskCompletionTests extends AnyWordSpec:
             List(source, b, c, middle),
             List(source, a, b, c, middle)
           )(a, sink) shouldBe Set(List("source", "b", "c", "middle", "a", "sink"))
+      }
+
+      "be completed up to the parent before the node that repeats" in {
+          val t = Table()
+          import t.*
+          val List(atSink, atB, atMiddle) =
+              List(sink, b, middle).map(TaskFingerprint(_, Nil, 0)): @unchecked
+          val known   = TableEntry(Vector(source, a, middle).map(PathElement(_)))
+          val results = mutable.Map(atMiddle -> List(known))
+          val held = ReachableByTask(
+            List(atSink, atB, atMiddle),
+            Vector(b, a, sink).map(PathElement(_))
+          )
+          val heldAtB = ReachableByTask(List(atSink, atB), Vector(b, a, sink).map(PathElement(_)))
+          HeldTaskCompletion(
+            List(held, heldAtB),
+            results,
+            CheckedPaths.forQuery(List(sink), List(source))
+          ).completeHeldTasks()
+          names(results.getOrElse(atB, Nil)) shouldBe Set(List("source", "a", "middle", "b"))
+          results.getOrElse(atSink, Nil) shouldBe empty
+      }
+
+      "be completed when a node is on the path once for each of two calls" in {
+          val t = Table()
+          import t.*
+          val List(atSink, atMiddle) =
+              List(sink, middle).map(TaskFingerprint(_, Nil, 0)): @unchecked
+          val known = TableEntry(Vector(
+            PathElement(source),
+            PathElement(a, callSiteStack = List(c)),
+            PathElement(middle)
+          ))
+          val results = mutable.Map(atMiddle -> List(known))
+          val held =
+              ReachableByTask(List(atSink, atMiddle), Vector(a, sink).map(PathElement(_)))
+          HeldTaskCompletion(List(held), results, CheckedPaths.forQuery(List(sink), List(source)))
+              .completeHeldTasks()
+          names(results.getOrElse(atSink, Nil)) shouldBe
+              Set(List("source", "a", "middle", "a", "sink"))
       }
   }
 end HeldTaskCompletionTests
