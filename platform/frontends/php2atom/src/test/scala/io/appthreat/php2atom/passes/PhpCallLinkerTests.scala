@@ -138,4 +138,19 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
       targets(cpg, "apply_filters(\"one\",1)") shouldBe List("a", "apply_filters")
       targets(cpg, "apply_filters(\"two\",2)") shouldBe List("apply_filters", "b")
   }
+
+  "a hook reaches a function that a wrapper named like WordPress's own registers" in {
+      val cpg = code("""<?php
+        |class Loader { function add_action($hook, $component, $method) { add_action($hook, [$component, $method]); } }
+        |class Swapped { function add_filter($f, $hook) { add_filter($hook, $f); } }
+        |class Job { function run($v) {} }
+        |function a($v) {}
+        |$loader = new Loader(); $loader->add_action("init", new Job(), "run");
+        |$swapped = new Swapped(); $swapped->add_filter("a", "title");
+        |do_action("init", 1); apply_filters("title", 2);
+        |""".stripMargin)
+
+      targets(cpg, "do_action(\"init\",1)") should contain("Job->run")
+      targets(cpg, "apply_filters(\"title\",2)") should contain("a")
+  }
 end PhpCallLinkerTests

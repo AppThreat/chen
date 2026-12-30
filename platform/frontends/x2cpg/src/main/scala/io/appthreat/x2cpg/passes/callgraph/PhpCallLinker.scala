@@ -549,16 +549,22 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
           }
       }.groupMapReduce(_._1)(_._2)(_ ++ _)
 
-  /** Whether a registration is WordPress's own function for it handing on its parameters, as
-    * `add_action` does to `add_filter`. The calls to that function are read themselves. Taken
-    * together, their hooks and their functions would no longer say which belongs to which.
+  /** Whether a registration is made by a function for it that hands on its own hook and function,
+    * as WordPress's `add_action` does to `add_filter`. The calls to that function are read
+    * themselves. Taken together, their hooks and their functions would no longer say which belongs
+    * to which. A function that takes them in another order, or builds one of them, is no such case.
     */
   private def isPassedOn(registration: Call): Boolean =
       PhpCallbacks.HookRegistrations.contains(registration.method.name) &&
-          registration.argumentOption(1).exists {
-              case hook: Identifier => hook._refOut.exists(_.isInstanceOf[MethodParameterIn])
-              case _                => false
-          }
+          List(1, 2).forall(i => registration.argumentOption(i).exists(isParameter(_, i)))
+
+  private def isParameter(argument: Expression, index: Int): Boolean =
+      argument match
+        case i: Identifier => i._refOut.exists {
+                case p: MethodParameterIn => p.index == index
+                case _                    => false
+            }
+        case _ => false
 
   /** The functions a call to a function that calls back runs. */
   private def calledBack(call: Call): Callbacks =
