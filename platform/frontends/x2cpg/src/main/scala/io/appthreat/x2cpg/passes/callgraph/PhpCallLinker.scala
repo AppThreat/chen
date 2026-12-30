@@ -539,13 +539,26 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
   /** The functions registered for each WordPress hook, by the name of the hook. */
   private lazy val hooks: Map[String, Callbacks] =
-      cpg.call.filter(c => PhpCallbacks.HookRegistrations.contains(c.name)).l.flatMap { call =>
+      cpg.call.filter(c =>
+          PhpCallbacks.HookRegistrations.contains(c.name) && !isPassedOn(c)
+      ).l.flatMap { call =>
           call.argumentOption(2).toList.map(f => callbacks(values.of(f, 0))).flatMap { registered =>
               call.argumentOption(1).toList.flatMap(values.of(_, 0)).collect {
                   case PhpValue.Text(hook) => hook -> registered
               }
           }
       }.groupMapReduce(_._1)(_._2)(_ ++ _)
+
+  /** Whether a registration is WordPress's own function for it handing on its parameters, as
+    * `add_action` does to `add_filter`. The calls to that function are read themselves. Taken
+    * together, their hooks and their functions would no longer say which belongs to which.
+    */
+  private def isPassedOn(registration: Call): Boolean =
+      PhpCallbacks.HookRegistrations.contains(registration.method.name) &&
+          registration.argumentOption(1).exists {
+              case hook: Identifier => hook._refOut.exists(_.isInstanceOf[MethodParameterIn])
+              case _                => false
+          }
 
   /** The functions a call to a function that calls back runs. */
   private def calledBack(call: Call): Callbacks =

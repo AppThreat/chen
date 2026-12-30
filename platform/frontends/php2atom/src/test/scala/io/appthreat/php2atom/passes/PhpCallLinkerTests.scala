@@ -123,4 +123,19 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
       cpg.call.where(_.tag.nameExact(PhpCallbacks.UnknownCallbackTag)).name.l.sorted shouldBe
           List("apply_filters", "call_user_func")
   }
+
+  "a hook reaches only its own functions when WordPress itself is in the project" in {
+      val cpg = code("""<?php
+        |class WP_Hook { function add_filter($hook, $f) { $this->callbacks[$hook][] = $f; } }
+        |function add_filter($hook, $f) { global $all; $all[$hook] = new WP_Hook(); $all[$hook]->add_filter($hook, $f); }
+        |function add_action($hook, $f) { return add_filter($hook, $f); }
+        |function apply_filters($hook, $v) { return $v; }
+        |function a($v) {} function b($v) {} function c($v) {}
+        |add_filter("one", "a"); add_action("two", "b"); add_action("three", "c");
+        |apply_filters("one", 1); apply_filters("two", 2);
+        |""".stripMargin)
+
+      targets(cpg, "apply_filters(\"one\",1)") shouldBe List("a", "apply_filters")
+      targets(cpg, "apply_filters(\"two\",2)") shouldBe List("apply_filters", "b")
+  }
 end PhpCallLinkerTests
