@@ -333,9 +333,7 @@ object Engine:
       isCallToInternalMethod(call) && semanticsForCall(call).isEmpty
 
   def semanticsForCall(call: Call)(implicit semantics: Semantics): List[FlowSemantic] =
-      Engine.methodsForCall(call).flatMap { method =>
-          semantics.forMethod(method.fullName)
-      }
+      CallSemantics.of(call).toList
 end Engine
 
 /** The execution context for the data flow engine.

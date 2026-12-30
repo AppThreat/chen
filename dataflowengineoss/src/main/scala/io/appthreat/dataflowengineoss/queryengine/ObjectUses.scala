@@ -146,7 +146,7 @@ private[queryengine] object ObjectUses:
     cache.objects.get(key) match
       case Some(known) => known
       case None =>
-          val use = usesOf(Scope(graph, declaring(method, name), name, 0, mutable.Set.empty))
+          val use = usesOf(Scope(graph, declaring(method, name), name, 0, mutable.Map.empty))
           val aliased =
               if use.shared.exists(use.through.contains) then Open(fields = use.shared)
               else Closed
@@ -198,18 +198,28 @@ private[queryengine] object ObjectUses:
 
   /** One name of an object in one method. `calls` is the number of calls the object was passed
     * through to get here, and `seen` the names that were read already, by the depth they were read
-    * at. A name read before has added what it says. `fields` is the number of fields passed to a
-    * method to get here, and `path` says for each name on the way how many were passed before it.
+    * at, see [[isUnread]]. `fields` is the number of fields passed to a method to get here, and
+    * `path` says for each name on the way how many were passed before it.
     */
   private final case class Scope(
     graph: overflowdb.Graph,
     home: Method,
     name: String,
     calls: Int,
-    seen: mutable.Set[(Long, String, Int)],
+    seen: mutable.Map[(Long, String, Int), Int],
     fields: Int = 0,
     path: Map[(Long, String, Int), Int] = Map.empty
   )
+
+  /** Whether the name is still to be read here. One read before has added what it says, but for one
+    * thing: whether it leads back to a method on the way, which is then passed a field of what it
+    * was given. That was asked for as many fields as had been passed at that time. Where `g(o)` was
+    * read before `g(o.next)`, `g` is therefore read again.
+    */
+  private def isUnread(scope: Scope, name: (Long, String, Int)): Boolean =
+    val isUnread = scope.seen.get(name).forall(_ < scope.fields)
+    if isUnread then scope.seen(name) = scope.fields
+    isUnread
 
   /** What one use says: the fields it opens, the fields it writes where the walk sees it, and
     * whether it gives the object a second name. `shared` are the fields that hold a value that may
@@ -238,7 +248,7 @@ private[queryengine] object ObjectUses:
     val key = (scope.home.id(), scope.name, scope.calls.min(MaxCalls + 1))
     // a method that passes itself a field again could be followed without end
     if scope.calls > MaxDepth || scope.path.get(key).exists(_ < scope.fields) then Escapes
-    else if !scope.seen.add(key) then Unused
+    else if !isUnread(scope, key) then Unused
     else
       val inner = scope.copy(path = scope.path.updated(key, scope.fields))
       namedIn(scope.graph, scope.home, scope.name)
@@ -371,7 +381,7 @@ private[queryengine] object ObjectUses:
       else Use(open = only(), written = only(), shared = shared)
     else
       // a field starts with an empty set, and the fields passed on below it share that set
-      val asked   = if scope.fields > 0 then scope else scope.copy(seen = mutable.Set.empty)
+      val asked   = if scope.fields > 0 then scope else scope.copy(seen = mutable.Map.empty)
       val changed = changesValue(asked, access, aliased = false)
       val through = changed || isWrittenThrough(access)
       Use(open = only(changed), through = field.filter(_ => through).toSet)
@@ -500,7 +510,7 @@ private[queryengine] object ObjectUses:
   private def isAliasChanged(scope: Scope, alias: Identifier): Boolean =
     val home = declaring(scope.home, alias.name)
     // a depth below zero, since `usesOf` can have read the same name as the object itself
-    scope.seen.add((home.id(), alias.name, -1 - scope.calls.min(MaxCalls + 1))) &&
+    isUnread(scope, (home.id(), alias.name, -1 - scope.calls.min(MaxCalls + 1))) &&
     namedIn(scope.graph, home, alias.name).exists(value =>
         !(value.argumentIndex == 1 && value.inCall.exists(_.name == Operators.assignment)) &&
             changesValue(scope, value, aliased = true)

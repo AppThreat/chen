@@ -1,5 +1,6 @@
 package io.appthreat.dataflowengineoss.language.nodemethods
 
+import io.appthreat.dataflowengineoss.queryengine.CallSemantics
 import io.appthreat.dataflowengineoss.semanticsloader.{
     FlowMapping,
     FlowSemantic,
@@ -8,9 +9,8 @@ import io.appthreat.dataflowengineoss.semanticsloader.{
     Semantics
 }
 import io.appthreat.dataflowengineoss.semanticsloader.*
-import io.shiftleft.codepropertygraph.generated.nodes.{Call, Expression, Method}
+import io.shiftleft.codepropertygraph.generated.nodes.{Call, Expression}
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.language.NoResolve
 
 class ExpressionMethods[NodeType <: Expression](val node: NodeType) extends AnyVal:
 
@@ -98,23 +98,10 @@ class ExpressionMethods[NodeType <: Expression](val node: NodeType) extends AnyV
   end hasDefinedFlowTo
 
   /** Retrieve flow semantic for the call this argument is a part of.
+    *
+    * This runs up to three times per DDG-edge validation (isUsed, isDefined, hasDefinedFlowTo)
+    * inside slicing repeats, so the callees are streamed from the CALL edges and not collected.
     */
   def semanticsForCallByArg(implicit semantics: Semantics): Iterator[FlowSemantic] =
-      argToMethods(node).flatMap { method =>
-          semantics.forMethod(method.fullName)
-      }
-
-  /** The methods called by the call this argument belongs to, as an iterator view.
-    *
-    * `NoResolve.getCalledMethods` materialises an `ArrayBuffer` per invocation, and this lookup
-    * runs up to three times per DDG-edge validation (isUsed, isDefined, hasDefinedFlowTo) inside
-    * slicing repeats - on a tree the size of FFmpeg's libavformat that buffer churn is one of the
-    * largest allocation sites in the whole run. For NoResolve the callee methods are exactly the
-    * CALL edges out of the call node, streamed here without an intermediate collection.
-    */
-  private def argToMethods(arg: Expression): Iterator[Method] =
-      arg.inCall.flatMap { call =>
-          if call.nonEmpty then call._callOut.collect { case m: Method => m }
-          else Iterator.empty[Method]
-      }
+      node.inCall.flatMap(CallSemantics.of(_))
 end ExpressionMethods

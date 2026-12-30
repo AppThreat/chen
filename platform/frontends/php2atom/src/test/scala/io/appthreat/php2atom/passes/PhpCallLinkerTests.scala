@@ -4,6 +4,7 @@ import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
 import io.appthreat.x2cpg.passes.callgraph.PhpCallLinker
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
 
 class PhpCallLinkerTests extends PhpCode2CpgFixture:
 
@@ -95,5 +96,61 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
         callees shouldBe callees.distinct
         callees.size shouldBe 1
       }
+  }
+
+  "a call that calls back reaches the functions it may be given" in {
+      val cpg = code("""<?php
+        |function a($v) {} function b($v) {} function c($v) {}
+        |function run($f) { call_user_func($f, 1); }
+        |run("a"); run("b");
+        |add_filter("hook", "c"); apply_filters("hook", 2);
+        |""".stripMargin)
+
+      targets(cpg, "call_user_func($f,1)") shouldBe List("a", "b", "call_user_func")
+      targets(cpg, "apply_filters(\"hook\",2)") shouldBe List("apply_filters", "c")
+      cpg.call.where(_.tag.nameExact(PhpCallbacks.UnknownCallbackTag)).code.l shouldBe Nil
+  }
+
+  "a call that may also call back a function outside the project is tagged" in {
+      val cpg = code("""<?php
+        |function a($v) {}
+        |function run($f) { call_user_func($f, 1); }
+        |run("a"); run("urlencode");
+        |add_filter("hook", "a"); add_filter("hook", "trim"); apply_filters("hook", 2);
+        |array_map("a", $x);
+        |""".stripMargin)
+
+      cpg.call.where(_.tag.nameExact(PhpCallbacks.UnknownCallbackTag)).name.l.sorted shouldBe
+          List("apply_filters", "call_user_func")
+  }
+
+  "a hook reaches only its own functions when WordPress itself is in the project" in {
+      val cpg = code("""<?php
+        |class WP_Hook { function add_filter($hook, $f) { $this->callbacks[$hook][] = $f; } }
+        |function add_filter($hook, $f) { global $all; $all[$hook] = new WP_Hook(); $all[$hook]->add_filter($hook, $f); }
+        |function add_action($hook, $f) { return add_filter($hook, $f); }
+        |function apply_filters($hook, $v) { return $v; }
+        |function a($v) {} function b($v) {} function c($v) {}
+        |add_filter("one", "a"); add_action("two", "b"); add_action("three", "c");
+        |apply_filters("one", 1); apply_filters("two", 2);
+        |""".stripMargin)
+
+      targets(cpg, "apply_filters(\"one\",1)") shouldBe List("a", "apply_filters")
+      targets(cpg, "apply_filters(\"two\",2)") shouldBe List("apply_filters", "b")
+  }
+
+  "a hook reaches a function that a wrapper named like WordPress's own registers" in {
+      val cpg = code("""<?php
+        |class Loader { function add_action($hook, $component, $method) { add_action($hook, [$component, $method]); } }
+        |class Swapped { function add_filter($f, $hook) { add_filter($hook, $f); } }
+        |class Job { function run($v) {} }
+        |function a($v) {}
+        |$loader = new Loader(); $loader->add_action("init", new Job(), "run");
+        |$swapped = new Swapped(); $swapped->add_filter("a", "title");
+        |do_action("init", 1); apply_filters("title", 2);
+        |""".stripMargin)
+
+      targets(cpg, "do_action(\"init\",1)") should contain("Job->run")
+      targets(cpg, "apply_filters(\"title\",2)") should contain("a")
   }
 end PhpCallLinkerTests

@@ -1,9 +1,16 @@
 package io.appthreat.dataflowengineoss.queryengine
 
 import io.appthreat.dataflowengineoss.queryengine.Engine.argToOutputParams
+import io.appthreat.dataflowengineoss.semanticsloader.Semantics
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
+import io.shiftleft.codepropertygraph.generated.{
+    DispatchTypes,
+    EvaluationStrategies,
+    Languages,
+    Operators
+}
 import io.shiftleft.codepropertygraph.generated.nodes.{
+    AstNode,
     Call,
     CfgNode,
     Expression,
@@ -12,12 +19,11 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Method,
     MethodParameterIn,
     MethodParameterOut,
-    MethodRef,
-    Return
+    MethodRef
 }
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.language.NoResolve
-import io.shiftleft.semanticcpg.utils.ArgumentBinding
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks}
 import org.slf4j.{Logger, LoggerFactory}
 
 import scala.collection.concurrent.TrieMap
@@ -36,13 +42,13 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
 
   private def removeTasksWithLoopsAndTooHighCallDepth(tasks: Vector[ReachableByTask])
     : Vector[ReachableByTask] =
-    val tasksWithValidCallDepth = if context.config.maxCallDepth == -1 then
-      tasks
-    else
-      tasks.filter(_.callDepth <= context.config.maxCallDepth)
+    val tasksWithValidCallDepth = tasks.filterNot(t => isTooDeep(t.callDepth))
     tasksWithValidCallDepth.filter { t =>
         t.taskStack.dedup.size == t.taskStack.size
     }
+
+  private def isTooDeep(callDepth: Int): Boolean =
+      context.config.maxCallDepth != -1 && callDepth > context.config.maxCallDepth
 
   /** Create new tasks from all results that start in a parameter. In essence, we want to traverse
     * to corresponding arguments of call sites, but we need to be careful here not to create
@@ -128,32 +134,41 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     val forCalls = outArgsAndCalls.flatMap { case (result, outArg, path, callDepth) =>
         outArg.toList.flatMap {
             case call: Call =>
-                val methodReturns = call.toList
-                    .flatMap(x => NoResolve.getCalledMethods(x).methodReturn.map(y => (x, y)))
-                    .iterator
+                val callees      = NoResolve.getCalledMethods(call).toList
+                val resultOrigin = ResultOrigin(call, callees)(using context.semantics)
+                val methodReturns =
+                    callees.filter(resultOrigin.isFollowed).methodReturn.map(y => (call, y))
 
-                val byCallee = methodReturns.map { case (call, methodReturn) =>
+                def handedOn(args: Iterable[Expression]): Vector[ReachableByTask] =
+                    withinExpansionLimit(args.toVector.map { arg =>
+                        ReachableByTask(
+                          result.taskStack :+
+                              TaskFingerprint(arg, result.callSiteStack, callDepth),
+                          path
+                        )
+                    })
+                def everyArgument =
+                    (call.receiver.l ++ call.argument.l).filterNot(resultOrigin.function.contains)
+
+                lazy val byCallee = methodReturns.map { case (call, methodReturn) =>
                     val method = methodReturn.method
                     val returnStatements =
-                        methodReturn._reachingDefIn.toList.collect { case r: Return => r }
+                        GeneratorYield.valuesHandedOut(methodReturn)
                     // Explorability, not externality: a callee the engine can descend into
                     // (internal with a body, or an external method parsed with its body by
                     // `python-deps=full`) is descended into via its return statements. Only an
                     // opaque callee - external and bodyless, or a stub - gets the permissive
                     // default in which every argument and the receiver taint the call result.
                     if !MethodExplorability.isExplorable(method) then
-                      val newPath = path
-                      withinExpansionLimit((call.receiver.l ++ call.argument.l).toVector.map {
-                          arg =>
-                            val taskStack = result.taskStack :+ TaskFingerprint(
-                              arg,
-                              result.callSiteStack,
-                              callDepth
-                            )
-                            ReachableByTask(taskStack, newPath)
-                      })
+                      handedOn(everyArgument)
                     else if summaryProvesUntaintableReturn(method) then
                       Vector.empty
+                    else if isTooDeep(callDepth + 1) &&
+                      resultOrigin.isFoundByValue(result.callSiteStack)
+                    then
+                      // The body of this callee is out of reach, so the call counts as one that
+                      // is not resolved.
+                      handedOn(everyArgument)
                     else
                       returnStatements.toVector.map { returnStatement =>
                         val newPath =
@@ -169,7 +184,12 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                       }
                     end if
                 }.toVector
-                calleesWithinExpansionLimit(byCallee)
+                resultOrigin.unfilteredValue.orElse(resultOrigin.refiredValue(
+                  result.callSiteStack
+                )).map(handedOn(_)).getOrElse(
+                  calleesWithinExpansionLimit(byCallee) ++
+                      resultOrigin.valueOfUnknownHandler.map(handedOn(_)).getOrElse(Vector.empty)
+                )
             case _ => Vector.empty
         }
     }
@@ -186,7 +206,20 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                   case List(callSite) if !arg.inCall.contains(callSite) =>
                       argToOutputParams(arg).filter(isWritten).l
                   case _ => List[MethodParameterOut]()
-                withinExpansionLimit(outParams.toVector
+                // PHP passes a copy, so past the call the variable holds what it held before. With
+                // no call site on the stack the output parameter leads there. It is followed only
+                // in functions that were called back. Following it in every callee takes the
+                // query many times as long on a large project.
+                val pastCall = Option.when(
+                  ArgumentBinding.isPhp(arg) &&
+                      result.callSiteStack.exists(PhpCallbacks.of(_).isDefined) &&
+                      isReadAfterCall(arg, path) &&
+                      !argToOutputParams(arg).exists(isByReference)
+                )(ReachableByTask(
+                  result.taskStack :+ TaskFingerprint(arg, result.callSiteStack, callDepth),
+                  path
+                ))
+                pastCall ++ withinExpansionLimit(outParams.toVector
                     // Only callees the engine can explore have output parameters worth
                     // expanding into; a bodyless external method's "out parameter" is the
                     // permissive default's fiction, not a place taint can pass through.
@@ -217,7 +250,7 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                 val methodReturns = methodRef._refOut.collectAll[Method].methodReturn
                 methodReturns.flatMap { methodReturn =>
                   val returnStatements =
-                      methodReturn._reachingDefIn.toList.collect { case r: Return => r }
+                      GeneratorYield.valuesHandedOut(methodReturn)
                   returnStatements.map { returnStatement =>
                     val newPath =
                         Vector(PathElement(methodReturn, result.callSiteStack)) ++ path
@@ -235,6 +268,26 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     }
     forCalls ++ forArgs ++ forMethodRefs
   end tasksForUnresolvedOutArgs
+
+  /** Whether the walk came to `arg`, the head of `path`, from a use of the variable after the call
+    * and not from the call itself or an expression around it. The read of a property is left out:
+    * which properties of the object the function sets is not known.
+    */
+  private def isReadAfterCall(arg: Expression, path: Vector[PathElement]): Boolean =
+      path.lift(1).map(_.node).exists { next =>
+        val calls = next match
+          case c: Call       => c :: c.inCall.l
+          case e: Expression => e.inCall.l
+          case _             => Nil
+        val isAround = Iterator.iterate[AstNode](arg)(_.astParent)
+            .takeWhile(n => n != null && !n.isInstanceOf[Method]).contains(next)
+        !isAround && !calls.exists(c =>
+            c.name == Operators.fieldAccess || arg.inCall.contains(c)
+        )
+      }
+
+  private def isByReference(param: MethodParameterOut): Boolean =
+      param.paramIn.exists(_.evaluationStrategy == EvaluationStrategies.BY_REFERENCE)
 
   /** Whether the method itself assigns to the parameter or to a part of it. */
   private def isWritten(param: MethodParameterOut): Boolean =
@@ -292,6 +345,68 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     )
     Vector.empty
 end TaskCreator
+
+/** Which callees give a call its result. All of them do, except where PHP calls a function back:
+  * `array_filter($a, $f)` returns elements of `$a` and `array_map($f, $a)` what `$f` returns.
+  */
+private class ResultOrigin(call: Call, callees: List[Method])(implicit semantics: Semantics):
+  private lazy val isPhp = ArgumentBinding.isPhp(call)
+
+  private val dispatcher =
+      if callees.sizeIs < 2 then None
+      else
+        PhpCallbacks.of(call).filter(_ =>
+            callees.exists(PhpCallbacks.of(call, _).isDefined)
+        ).filter(_ => isPhp)
+
+  /** The argument that is the result as it stands, when nothing is known to change it. */
+  def unfilteredValue: Option[List[Expression]] =
+      PhpCallbacks.unfilteredValue(call, callees).filter(_ => isPhp)
+
+  /** The value of a filter that is run again by one of its own handlers. The handlers are being
+    * followed already, and following them once more from each of them grows with every level.
+    */
+  def refiredValue(callSites: List[Call]): Option[List[Expression]] =
+      dispatcher.filter(d =>
+          d.function == PhpCallbacks.NoFunction && callSites.exists(isSameHook)
+      ).flatMap(_ => PhpCallbacks.filteredValue(call))
+
+  private def isSameHook(other: Call): Boolean =
+      other.name == call.name &&
+          other.argumentOption(1).map(_.code) == call.argumentOption(1).map(_.code)
+
+  /** Whether PHP finds the callee by a value: this is a call `$o->m()`, or one that calls back, or
+    * it is made by a function that was called back, for which one of `callSites` is the call that
+    * did so.
+    */
+  def isFoundByValue(callSites: List[Call]): Boolean =
+      isPhp && (call.dispatchType == DispatchTypes.DYNAMIC_DISPATCH ||
+          (call :: callSites).exists(PhpCallbacks.of(_).isDefined))
+
+  /** The argument that is the function called back; its result is not the call's by itself. */
+  val function: Option[Expression] = dispatcher.flatMap(PhpCallbacks.functionArgument(call, _))
+
+  /** What a filter of WordPress with known handlers returns when none of them runs, or one the
+    * graph does not have.
+    */
+  def valueOfUnknownHandler: Option[List[Expression]] =
+      dispatcher.filter(_ => mayCallUnknown).flatMap(_ => PhpCallbacks.filteredValue(call))
+
+  private lazy val mayCallUnknown = PhpCallbacks.mayCallUnknown(call)
+
+  def isFollowed(callee: Method): Boolean =
+      dispatcher.forall { d =>
+        val isCallback = PhpCallbacks.of(call, callee).isDefined
+        // a function the graph does not have returns something made of what it is given
+        val isUnknownCallback =
+            !isCallback && mayCallUnknown && d.function != PhpCallbacks.NoFunction
+        d.result match
+          case PhpCallbacks.Result.OfCallback =>
+              isUnknownCallback || isCallback && !CallSemantics.blocks(callee)
+          case PhpCallbacks.Result.OfArguments => !isCallback
+          case PhpCallbacks.Result.OfBoth      => !isCallback || !CallSemantics.blocks(callee)
+      }
+end ResultOrigin
 
 /** The expressions that supply a method's parameter from outside the method: an argument of a call
   * to the method, or, where a call is handed a reference to the method (a callback), what that call

@@ -6,6 +6,7 @@ import io.appthreat.dataflowengineoss.passes.reachingdef.{
     ReachingDefPass,
     GlobalVariableDefUsePass,
     MemberDefUsePass,
+    PhpSharedValuePass,
     StaticMemberDefUsePass
 }
 import io.appthreat.dataflowengineoss.semanticsloader.{FlowSemantic, Semantics}
@@ -65,7 +66,8 @@ class OssDataFlow(opts: OssDataFlowOptions)(implicit
           reachingDefPass,
           new StaticMemberDefUsePass(cpg),
           new GlobalVariableDefUsePass(cpg),
-          new MemberDefUsePass(cpg)
+          new MemberDefUsePass(cpg),
+          new PhpSharedValuePass(cpg)
         )
     enhancementExecList.zipWithIndex.foreach { case (pass, index) =>
         runPass(pass, context, storeUndoInfo, index)

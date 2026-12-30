@@ -1,6 +1,12 @@
 package io.appthreat.php2atom.astcreation
 
-import io.appthreat.php2atom.astcreation.AstCreator.{NameConstants, TypeConstants, operatorSymbols}
+import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.Sources
+import io.appthreat.php2atom.astcreation.AstCreator.{
+    NameConstants,
+    TypeConstants,
+    VariableName,
+    operatorSymbols
+}
 import io.appthreat.php2atom.datastructures.ArrayIndexTracker
 import io.appthreat.php2atom.parser.Domain.*
 import io.appthreat.php2atom.parser.Domain.PhpModifiers.containsAccessModifier
@@ -11,6 +17,7 @@ import io.appthreat.x2cpg.passes.callgraph.PhpCallLinker
 import io.appthreat.x2cpg.utils.AstPropertiesUtil.RootProperties
 import io.appthreat.x2cpg.utils.NodeBuilders.*
 import io.appthreat.x2cpg.{Ast, AstCreatorBase, AstNodeBuilder, ValidationMode}
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import io.shiftleft.codepropertygraph.generated.*
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.IntervalKeyPool
@@ -359,6 +366,10 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     scope.addToScope(param.name, paramNode)
     param.paramType.foreach(t => tagWrittenNames(paramNode, t.members, "decltype"))
     param.default.foreach(tagDefaultValueNames(paramNode, _))
+    if param.default.isDefined then
+      val optional = NewTag().name(ArgumentBinding.ParameterKindTag).value(ArgumentBinding.Optional)
+      diffGraph.addNode(optional)
+      diffGraph.addEdge(paramNode, optional, EdgeTypes.TAGGED_BY)
 
     val annotationAsts = astsForAttributeGroups(param.attributeGroups)
     Ast(paramNode).withChildren(annotationAsts)
@@ -1332,10 +1343,16 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     Ast(member)
 
   private def astForCatchStmt(stmt: PhpCatchStmt): Ast =
-    // TODO Add variable at some point. Current implementation is consistent with C++.
+    // The caught variable is written in the block's code only, as nothing assigns it here.
     // The caught classes are references of their own, kept first in the handler's block.
     val typeRefs = stmt.types.map(astForClassNameRef)
-    Ast(blockNode(stmt)).withChildren(typeRefs ++ stmt.stmts.flatMap(astsForStmt))
+    val variable = stmt.variable.collect { case PhpVariable(PhpNameExpr(name, _, _), _) =>
+        s" $$$name"
+    }.getOrElse("")
+    val code = s"catch (${stmt.types.map(_.name).mkString(" | ")}$variable)"
+    Ast(blockNode(stmt, code, TypeConstants.Any)).withChildren(
+      typeRefs ++ stmt.stmts.flatMap(astsForStmt)
+    )
 
   private def astsForSwitchCase(caseStmt: PhpCaseStmt): List[Ast] =
     val maybeConditionAst = caseStmt.condition.map(astForExpr)
@@ -1538,9 +1555,13 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
                 identifierNode(arg, "...", "...", TypeConstants.VariadicPlaceholder)
             Ast(identifier)
 
+  /** `$name`; `$$name` is the identifier `name` with the code `$$name`, and `${"name"}` is `$name`.
+    */
   private def astForVariableExpr(variable: PhpVariable): Ast =
-    // TODO Need to figure out variable variables. Maybe represent as some kind of call?
-    val valueAst = astForExpr(variable.value)
+    val valueAst = variable.value match
+      case PhpString(VariableName(name), attributes) =>
+          astForNameExpr(PhpNameExpr(name, attributes))
+      case value => astForExpr(value)
 
     valueAst.root.collect { case root: ExpressionNew =>
         root.code = s"$$${root.code}"
@@ -1965,11 +1986,43 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         .withChildren(maybeKey.toList)
         .withChildren(maybeVal.toList)
 
+  /** The variables of the enclosing function that an arrow function reads: it captures them all by
+    * value without a `use`.
+    */
+  private def capturedByArrow(arrow: PhpClosureExpr): List[PhpClosureUse] =
+    val names = scala.collection.mutable.LinkedHashSet.empty[String]
+    def walk(value: Any): Unit = value match
+      case PhpVariable(PhpNameExpr(name, _, _), _) => names += name
+      case inner: PhpClosureExpr if inner.isArrowFunc =>
+          names ++= capturedByArrow(inner).collect {
+              case PhpClosureUse(PhpVariable(PhpNameExpr(name, _, _), _), _, _) => name
+          }
+      case inner: PhpClosureExpr => inner.uses.foreach(u => walk(u.variable))
+      case _: PhpClassLikeStmt   => ()
+      case it: Iterable[?]       => it.foreach(walk)
+      case p: Product            => p.productIterator.foreach(walk)
+      case _                     => ()
+    walk(arrow.stmts)
+    names.toList
+        .filterNot(n =>
+            n == NameConstants.This || arrow.params.exists(_.name == n) ||
+                Sources.superglobals.contains(n)
+        )
+        .map(n =>
+            PhpClosureUse(
+              PhpVariable(PhpNameExpr(n, arrow.attributes), arrow.attributes),
+              byRef = false,
+              arrow.attributes
+            )
+        )
+  end capturedByArrow
+
   private def astForClosureExpr(closureExpr: PhpClosureExpr): Ast =
     val methodName = scope.getScopedClosureName
     val methodRef  = methodRefNode(closureExpr, methodName, methodName, TypeConstants.Any)
 
-    val localsForUses = closureExpr.uses.flatMap { closureUse =>
+    val uses = if closureExpr.isArrowFunc then capturedByArrow(closureExpr) else closureExpr.uses
+    val localsForUses = uses.flatMap { closureUse =>
       val variableAst = astForExpr(closureUse.variable)
       val codePref    = if closureUse.byRef then "&" else ""
 
@@ -2049,8 +2102,9 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     )
 
     val usesCode = localsForUses match
-      case Nil    => ""
-      case locals => s" use(${locals.map(_.code).mkString(", ")})"
+      case _ if closureExpr.isArrowFunc => ""
+      case Nil                          => ""
+      case locals                       => s" use(${locals.map(_.code).mkString(", ")})"
     methodAst.root.collect { case method: NewMethod => method }.foreach { methodNode =>
         methodNode.code(methodNode.code ++ usesCode)
     }
@@ -2295,7 +2349,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val fieldAst = expr.name match
       case name: PhpNameExpr =>
-          Ast(newFieldIdentifierNode(name.name, line(expr), column = column(expr)))
+          val field = newFieldIdentifierNode(name.name, line(expr), column = column(expr))
+          Ast(if expr.isStatic then field.code(s"$$${name.name}") else field)
       case other => astForExpr(other)
 
     val accessSymbol =
@@ -2421,6 +2476,9 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 end AstCreator
 
 object AstCreator:
+  /** A quoted string that is the name of a variable. */
+  private val VariableName = "[\"']([A-Za-z_\\x80-\\uffff][A-Za-z0-9_\\x80-\\uffff]*)[\"']".r
+
   /** The byte offsets at which each line of a file starts, the first being 0. */
   def lineStartsOf(path: String): Array[Int] =
       scala.util.Try {

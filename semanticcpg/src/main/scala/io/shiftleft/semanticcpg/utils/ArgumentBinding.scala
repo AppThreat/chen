@@ -56,6 +56,11 @@ object ArgumentBinding:
   val PositionalOnly   = "positional-only"
   val KeywordOnly      = "keyword-only"
 
+  /** The kind of a PHP parameter with a default value, which a call may leave out. */
+  val Optional = "optional"
+
+  def isOptional(param: MethodParameterIn): Boolean = hasKind(param, Optional)
+
   def isKeywordVariadic(param: MethodParameterIn): Boolean =
       param.isVariadic && (param.code.startsWith("**") || param.code.startsWith("..."))
 
@@ -133,12 +138,35 @@ object ArgumentBinding:
   /** The arguments of `call` that bind `param`. */
   def argumentsBinding(call: Call, param: MethodParameterIn): Iterator[Expression] =
     lazy val signature = Signature.of(param.method)
-    call._argumentOut.collect { case arg: Expression if binds(arg, param, signature) => arg }
+    def byPosition =
+        call._argumentOut.collect { case arg: Expression if binds(arg, param, signature) => arg }
+    if !isPhp(call) then byPosition
+    else
+      PhpCallbacks.of(call, param.method) match
+        case Some(dispatcher) =>
+            PhpCallbacks.argumentsBinding(call, dispatcher, param).iterator
+        // `__call($name, $arguments)` receives all the arguments as one array
+        case None if param.index > 0 && PhpCallbacks.isMagicCall(call, param.method) =>
+            call._argumentOut.collect {
+                case arg: Expression if param.index == 2 && arg.argumentIndex > 0 => arg
+            }
+        case None => byPosition
 
   /** The parameters of the callee `params` that `arg` binds. */
   def parametersBound(arg: Expression, params: Seq[MethodParameterIn]): Seq[MethodParameterIn] =
     lazy val signature = new Signature(params)
-    params.filter(binds(arg, _, signature))
+    def byPosition     = params.filter(binds(arg, _, signature))
+    if params.isEmpty || !isPhp(arg) then byPosition
+    else
+      val method = params.head.method
+      arg._argumentIn.collectFirst { case call: Call => call } match
+        case Some(call)
+            if PhpCallbacks.of(call, method).isDefined || PhpCallbacks.isMagicCall(
+              call,
+              method
+            ) =>
+            params.filter(argumentsBinding(call, _).contains(arg))
+        case _ => byPosition
 
   private val StubParameterName = "p\\d+".r
 
@@ -238,6 +266,8 @@ object ArgumentBinding:
       !param.isVariadic && param.code.startsWith(s"${param.name}:")
 
   private def isRuby(node: StoredNode): Boolean = languageOf(node) == Languages.RUBYSRC
+
+  def isPhp(node: StoredNode): Boolean = languageOf(node) == Languages.PHP
 
   private val languages =
       java.util.Collections.synchronizedMap(new java.util.WeakHashMap[overflowdb.Graph, String]())

@@ -1,0 +1,51 @@
+package io.appthreat.dataflowengineoss.queryengine
+
+import io.appthreat.dataflowengineoss.semanticsloader.{FlowSemantic, Semantics}
+import io.shiftleft.codepropertygraph.generated.nodes.{Call, Method}
+import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding.isPhp
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
+
+/** The declared semantics of the functions a call runs, as they apply to the arguments of the call.
+  */
+object CallSemantics:
+
+  def of(call: Call)(implicit semantics: Semantics): Iterator[FlowSemantic] =
+    val callees = call._callOut.collect { case m: Method => m }
+    if !callees.hasNext then Iterator.empty
+    else
+      val first = callees.next()
+      if !callees.hasNext then semantics.forMethod(first.fullName).iterator
+      else ofSeveral(call, first :: callees.toList).iterator
+
+  /** Whether nothing the function is given comes out of it, as for a sanitizer. */
+  def blocks(callee: Method)(implicit semantics: Semantics): Boolean =
+      semantics.forMethod(callee.fullName).exists(_.mappings.isEmpty)
+
+  /** Whether the call runs a function it is given by value, and that can only be a sanitizer:
+    * `call_user_func("esc_html", $x)`.
+    */
+  def callsBackSanitizer(call: Call)(implicit semantics: Semantics): Boolean =
+      call._callOut.drop(1).hasNext && isPhp(call) &&
+          onlySanitizers(call, call._callOut.collect { case m: Method => m }.toList)
+
+  // The parameters of a function called back are not the arguments of `call_user_func`, so what is
+  // declared for them says nothing about these. Only a call that can run nothing but sanitizers
+  // is one itself.
+  private def onlySanitizers(call: Call, callees: List[Method])(implicit
+    semantics: Semantics
+  ): Boolean =
+      PhpCallbacks.of(call).exists(_.result == PhpCallbacks.Result.OfCallback) && {
+          val calledBack = callees.filter(PhpCallbacks.of(call, _).isDefined)
+          calledBack.nonEmpty && calledBack.forall(blocks) && !PhpCallbacks.mayCallUnknown(call)
+      }
+
+  private def ofSeveral(call: Call, callees: List[Method])(implicit
+    semantics: Semantics
+  ): List[FlowSemantic] =
+    val applying =
+        if PhpCallbacks.of(call).isEmpty || !isPhp(call) || onlySanitizers(call, callees) then
+          callees
+        else callees.filter(PhpCallbacks.of(call, _).isEmpty)
+    applying.flatMap(m => semantics.forMethod(m.fullName))
+end CallSemantics

@@ -92,6 +92,20 @@ final class DdgSharedCache(sharedAcrossMethods: Boolean = true):
           js
       }
 
+  @volatile private var phpGraph: Option[Boolean] = None
+
+  /** True when the graph is PHP, which names variables and elements at run time (see
+    * [[PhpDefUse]]). Answered once per graph.
+    */
+  def isPhp(method: Method): Boolean =
+      phpGraph.getOrElse {
+          val php = Cpg(using method.graph).metaData.language.headOption.contains(
+            io.shiftleft.codepropertygraph.generated.Languages.PHP
+          )
+          phpGraph = Some(php)
+          php
+      }
+
   @volatile private var globalScopeHolders: Set[Long] = null
 
   /** Whether a global-scope method (see [[GlobalScopeMethodNames]]) is `method` or lies in its AST.

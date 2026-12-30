@@ -296,6 +296,55 @@ class FieldSensitivityTests extends DataFlowCodeToCpgSuite:
       )) shouldBe Set("tree.t")
   }
 
+  /** `f` hands an object to `g` and then a field of it, and `g` hands the object back. */
+  private def handBack(inF: String, inG: String): String =
+      s"""function f(node, t, n) {
+         |  if (n > 0) { g(node, t, n - 1); g(node.left, t, n - 1); $inF }
+         |}
+         |function g(node, t, n) {
+         |  if (n > 0) { f(node, t, n - 1); $inG }
+         |}""".stripMargin
+
+  private val nested = "{ left: { left: { left: { p: 'ls' }, p: 'ls' } } }"
+
+  "a field is open when two functions pass on an object and then a field of it" in {
+      val write = "node.left.p = t;"
+      List(handBack(inF = "", inG = write), handBack(inF = write, inG = "")).foreach {
+          functions =>
+              reached(handler(
+                s"""const tree = { t: req.query.t, p: 'ls', left: $nested };
+                   |f(tree.left.left, tree.t, 5);
+                   |exec(tree.left.left.left.p);
+                   |exec(tree.p);""".stripMargin,
+                before = functions
+              )) shouldBe Set("tree.left.left.left.p")
+      }
+  }
+
+  "two functions that pass on an object and then a field of it leave other objects apart" in {
+      reached(handler(
+        s"""const tree = { t: req.query.t, p: 'ls', left: $nested };
+           |const other = { p: 'ls', left: $nested };
+           |f(other.left.left, other.p, 5);
+           |exec(other.left.left.left.p);
+           |exec(other.p);
+           |exec(tree.left.left.left.p);
+           |exec(tree.p);""".stripMargin,
+        before = handBack(inF = "", inG = "node.left.p = t;")
+      )) shouldBe Set.empty
+  }
+
+  "a field stays closed when an object and then a field of it are passed on to be read" in {
+      reached(handler(
+        s"""const tree = { t: req.query.t, p: 'ls', left: $nested };
+           |f(tree.left.left, tree.t);
+           |exec(tree.left.left.left.p);
+           |exec(tree.p);""".stripMargin,
+        before = """function f(node, t) { g(node, t); g(node.left, t); }
+                   |function g(node, t) { console.log(node.p); }""".stripMargin
+      )) shouldBe Set.empty
+  }
+
   "a copy of an object keeps the tainted field" in {
       reached(handler(
         """const o = { t: req.query.t, p: 'ls' };

@@ -51,13 +51,18 @@ private[queryengine] final class CheckedPaths private (
       val blocked = group.map(r => blockersOf(pathOf(r)) -> r)
       val sets    = blocked.map(_._1).distinct
       if sets.sizeIs == 1 then List(longest(group))
+      else kept(sets).map(set => longest(blocked.collect { case (`set`, result) => result }))
+
+  /** The sets of blockers of which a path is kept: those that no other set undercuts, and at most
+    * [[MaxKept]] of them, the smallest first.
+    */
+  def kept(sets: List[Set[String]]): List[Set[String]] =
+      if sets.sizeIs <= 1 then sets
       else
         sets
             .filterNot(set => sets.exists(other => other != set && covers(set, other)))
             .sortBy(set => (set == Everything, set.size, set.toList.sorted.mkString(",")))
             .take(MaxKept)
-            .map(set => longest(blocked.collect { case (`set`, result) => result }))
-  end select
 
   /** Whether every flow that `other` stops is also stopped by `set`. */
   private def covers(set: Set[String], other: Set[String]): Boolean =
@@ -76,56 +81,75 @@ private[queryengine] final class CheckedPaths private (
             case _ => true
       }
 
-  private def blockersOf(path: Vector[PathElement]): Set[String] =
-      if path.exists(element => index.concerns(element.node.id())) then blockersOn(path)
-      else Set.empty
+  /** The things on the path that can stop a flow. */
+  def blockersOf(path: Vector[PathElement]): Set[String] = read(path).blockers
 
-  private def blockersOn(path: Vector[PathElement]): Set[String] =
-    // The elements a consumer sees: the visible ones, without repetitions of a node.
-    val nodes    = new mutable.ArrayBuffer[AstNode](path.size)
-    var previous = -1L
-    path.foreach { element =>
-      val id = element.node.id()
-      if id != previous && (element.visible || startingPoints.contains(id)) then
-        nodes += element.node
-        previous = id
-    }
-    val found      = Set.newBuilder[String]
-    var everything = false
-    var i          = 0
-    while !everything && i < nodes.size do
-      val node = nodes(i)
-      val id   = node.id()
-      index.neutralizers.get(id).foreach(found ++= _)
-      index.sanitizers.get(id).foreach { categories =>
-          if categories.isEmpty then everything = true else found ++= categories
+  /** Whether the path has a node that can make a difference to the blockers. Most have none. */
+  def concerns(path: Vector[PathElement]): Boolean =
+      !index.isEmpty && path.exists(element => index.concerns(element.node.id()))
+
+  def concerns(node: AstNode): Boolean = index.concerns(node.id())
+
+  /** The last node that a consumer sees. */
+  def lastSeen(path: Vector[PathElement]): Option[AstNode] =
+      path.reverseIterator.find(isSeen).map(_.node)
+
+  private def isSeen(element: PathElement): Boolean =
+      element.visible || startingPoints.contains(element.node.id())
+
+  /** Reads a path from its start on, or the rest of one whose first part was read before. */
+  def read(path: Vector[PathElement], before: Reading = Reading.Nothing): Reading =
+      if index.isEmpty then before
+      else
+        var last     = before.last
+        var blockers = before.blockers
+        path.foreach { element =>
+          // The elements a consumer sees: the visible ones, without repetitions of a node.
+          val id = element.node.id()
+          if (blockers ne Everything) && !last.exists(_.id() == id) &&
+            isSeen(element)
+          then
+            if index.concerns(id) || last.exists(node => index.concerns(node.id())) then
+              blockers = withBlockersAt(element.node, last, blockers)
+            last = Some(element.node)
+        }
+        Reading(last, blockers)
+
+  /** The blockers with those of a node and of the step to it from the one before. */
+  private def withBlockersAt(
+    node: AstNode,
+    previous: Option[AstNode],
+    blockers: Set[String]
+  ): Set[String] =
+    val id         = node.id()
+    val found      = Set.newBuilder[String].addAll(blockers)
+    var everything = index.predicates.contains(id)
+    index.neutralizers.get(id).foreach(found ++= _)
+
+    def sanitizedFor(categories: Set[String]): Unit =
+        if categories.isEmpty then everything = true else found ++= categories
+    index.sanitizers.get(id).foreach(sanitizedFor)
+
+    previous.foreach { argument =>
+      index.predicateOfArgument.get(argument.id()).foreach { call =>
+          if index.predicateOfArgument.get(id).contains(call) then everything = true
       }
-      if index.predicates.contains(id) then everything = true
-      if i + 1 < nodes.size then
-        val next = nodes(i + 1)
-        index.predicateOfArgument.get(id).foreach { call =>
-            if index.predicateOfArgument.get(next.id()).contains(call) then everything = true
-        }
-        // Whether the last node's call is passed depends on what a longer path goes on to, and
-        // that node is the same for the whole group, so only the nodes before it are asked.
-        index.sanitizerOfArgument.get(id).foreach { call =>
-            if goesThrough(node, next, call) then
-              val categories = index.sanitizers(call)
-              if categories.isEmpty then everything = true else found ++= categories
-        }
-        // A step from a variable's definition to a call that reads it through a checked argument
-        index.checkedReads.get(next.id()).foreach { names =>
-          val variable = node match
-            case identifier: Identifier   => Some(identifier.name)
-            case param: MethodParameterIn => Some(param.name)
-            case _                        => None
-          if variable.exists(names.contains) then everything = true
-        }
-      end if
-      i += 1
-    end while
+      // Whether the last node's call is passed depends on what a longer path goes on to, and
+      // that node is the same for the whole group, so only the nodes before it are asked.
+      index.sanitizerOfArgument.get(argument.id()).foreach { call =>
+          if goesThrough(argument, node, call) then sanitizedFor(index.sanitizers(call))
+      }
+      // A step from a variable's definition to a call that reads it through a checked argument
+      index.checkedReads.get(id).foreach { names =>
+        val variable = argument match
+          case identifier: Identifier   => Some(identifier.name)
+          case param: MethodParameterIn => Some(param.name)
+          case _                        => None
+        if variable.exists(names.contains) then everything = true
+      }
+    }
     if everything then Everything else found.result()
-  end blockersOn
+  end withBlockersAt
 end CheckedPaths
 
 private[queryengine] object CheckedPaths:
@@ -137,6 +161,12 @@ private[queryengine] object CheckedPaths:
   val MaxKept = 4
 
   private val Everything: Set[String] = Set("*")
+
+  /** What was read of a path: its last node that a consumer sees, and its blockers. */
+  final case class Reading(last: Option[AstNode], blockers: Set[String])
+
+  object Reading:
+    val Nothing: Reading = Reading(None, Set.empty)
 
   private val Predicate      = "predicate"
   private val Sanitizer      = "sanitizer"
