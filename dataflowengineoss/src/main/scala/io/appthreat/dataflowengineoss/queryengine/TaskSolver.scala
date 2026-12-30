@@ -9,6 +9,8 @@ import io.appthreat.dataflowengineoss.semanticsloader.Semantics
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.{toCfgNodeMethods, toExpressionMethods, *}
+import io.shiftleft.semanticcpg.utils.ArgumentBinding.isPhp
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
 
 import java.util.concurrent.Callable
 import scala.collection.mutable
@@ -232,7 +234,11 @@ class TaskSolver(
               // callees keep today's behaviour (stop at the start node too), so no other
               // configuration changes.
               && !(path.sizeIs <= 1 && isExplorableExternalCall(call)) =>
-          createPartialResultForOutputArgOrRet()
+          // The same holds for a PHP call the walk begins at: `$db->query($sql)` is a finding for
+          // what is in `$sql`, also when the class of `$db` is part of the project.
+          if path.sizeIs <= 1 && isPhpOperation(call) then
+            createPartialResultForOutputArgOrRet() ++ computeResultsForParents()
+          else createPartialResultForOutputArgOrRet()
 
       // Case 4: we have reached an argument to an internal method without semantic (output argument) and
       // this isn't the start node nor is it the argument for the parameter we just expanded => return partial result and stop traversing
@@ -244,10 +250,20 @@ class TaskSolver(
               && !arg.inCall.headOption.exists(c =>
                   isExplorableExternalCall(c) && path.headOption.exists(_.node == c)
               )
-              && !arg.inCall.headOption.exists(x => isArgOrRetOfMethodWeCameFrom(x, path)) =>
+              && !arg.inCall.headOption.exists(x => isArgOrRetOfMethodWeCameFrom(x, path))
+              && !(path.sizeIs == 2 && arg.inCall.contains(path.last.node) &&
+                  arg.inCall.exists(isPhpOperation)) =>
           createPartialResultForOutputArgOrRet()
 
       case _: MethodRef => createPartialResultForOutputArgOrRet()
+
+      // A filter of WordPress without a known handler: only one argument is its result
+      case call: Call
+          if isPhp(call) && PhpCallbacks.unfilteredValue(
+            call,
+            methodsForCall(call)
+          ).isDefined =>
+          createPartialResultForOutputArgOrRet()
 
       // All other cases: expand into parents
       case _ =>
@@ -269,6 +285,14 @@ class TaskSolver(
 
   private def fieldAskedAt(path: Vector[PathElement]): Option[String] =
       FieldAsked.of(path, task.fingerprint.fieldContext)
+
+  /** Whether a walk that begins at this PHP call asks about what the call does, as for
+    * `$db->query($sql)`, and not about its result. A call that is an argument of another function,
+    * `f(g($x))`, is a value there, unless a tag marks the call itself.
+    */
+  private def isPhpOperation(call: Call): Boolean =
+      isPhp(call) && (call._taggedByOut.hasNext ||
+          !call.inCall.exists(outer => !outer.name.startsWith("<operator>")))
 
   private def isArgOrRetOfMethodWeCameFrom(call: Call, path: Vector[PathElement]): Boolean =
       path match

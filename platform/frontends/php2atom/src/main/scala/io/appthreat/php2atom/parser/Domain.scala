@@ -1005,7 +1005,7 @@ object Domain:
     val key    = Option.unless(json("key").isNull)(readExpr(json("key")))
     val value  = readExpr(json("value"))
     val byRef  = json("byRef").bool
-    val unpack = json("byRef").bool
+    val unpack = json("unpack").bool
 
     PhpArrayItem(key, value, byRef, unpack, PhpAttributes(json))
 
@@ -1064,7 +1064,11 @@ object Domain:
         else
           readNameOrExpr(json, "class")
 
-    val name = readNameOrExpr(json, "name")
+    // `C::$name` names the property as `->name` does; the `$` is no variable
+    val name = json("name") match
+      case field: Obj if isStatic && field("nodeType").str == "VarLikeIdentifier" =>
+          readName(field)
+      case _ => readNameOrExpr(json, "name")
 
     PhpPropertyFetchExpr(expr, name, isNullsafe, isStatic, PhpAttributes(json))
 

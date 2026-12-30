@@ -9,6 +9,7 @@ import io.appthreat.dataflowengineoss.{
 import io.appthreat.dataflowengineoss.queryengine.AccessPathUsage.toTrackedBaseAndAccessPathSimple
 import io.appthreat.dataflowengineoss.queryengine.ImplicitReceiver
 import io.appthreat.x2cpg.Defines
+import io.shiftleft.codepropertygraph.generated.EvaluationStrategies
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, Operators, PropertyNames}
 import io.shiftleft.semanticcpg.language.*
@@ -53,8 +54,13 @@ class DdgGenerator(
     val allNodes = in.keys.toList
     // three refinements of the def-use edges are for JavaScript only: the whole base chain of a
     // member read, the callee of a call, and closure captures
-    val javaScript    = sharedCache.isJavaScript(method)
-    val usageAnalyzer = new UsageAnalyzer(problem, in, matchBaseChain = javaScript)
+    val javaScript = sharedCache.isJavaScript(method)
+    // PHP writes and reads variables and elements whose names it computes
+    val isPhp = sharedCache.isPhp(method)
+    val php = Option.when(isPhp)(new PhpDefUse(method, in, numberToNode))
+        .filterNot(_.isTrivial)
+    val usageAnalyzer =
+        new UsageAnalyzer(problem, in, matchBaseChain = javaScript, php = php)
 
     /** Add an edge from the entry node to each node that does not have other incoming definitions.
       */
@@ -87,6 +93,18 @@ class DdgGenerator(
               addEdge(node, block, nodeToEdgeLabel(node))
               addEdge(block, towards)
           case _ => // Do nothing
+    def addDefinition(definition: StoredNode, use: StoredNode): Unit =
+      val seen = if isPhp then PhpDefUse.elementSeen(definition, use) else Some(definition)
+      seen.filter(_ != use).foreach(d => addEdge(d, use, nodeToEdgeLabel(d)))
+
+    def addEdgesFromUncertainWrites(names: PhpDefUse, node: StoredNode): Unit =
+        usageAnalyzer.usedIncomingDefs(node).foreach { (use, ins) =>
+          val known = ins.map(numberToNode)
+          names.reaching(node, use).distinct.filterNot(known.contains).foreach { write =>
+              addEdge(write, use, nodeToEdgeLabel(write))
+          }
+        }
+
     /** Adds incoming edges to arguments of call sites, including edges between arguments of the
       * same call site.
       */
@@ -96,8 +114,12 @@ class DdgGenerator(
           ins.foreach { in =>
             val inNode = numberToNode(in)
             if inNode != use then
-              addEdge(inNode, use, nodeToEdgeLabel(inNode))
+              addDefinition(inNode, use)
           }
+      }
+      php.foreach { names =>
+        addEdgesFromUncertainWrites(names, call)
+        names.variablesRead(call).foreach(v => addEdge(v, call, nodeToEdgeLabel(v)))
       }
 
       // For all calls, assume that input arguments
@@ -151,13 +173,28 @@ class DdgGenerator(
                   .filterNot(x => numberToNode.get(x).contains(use))
                   .flatMap(numberToNode.get)
                   .foreach { inElemNode =>
-                      addEdge(inElemNode, use, nodeToEdgeLabel(inElemNode))
+                      addDefinition(inElemNode, use)
                   }
               if inElements.isEmpty then
                 addEdge(method, ret)
           case (_, _) =>
       }
+      php.foreach(addEdgesFromUncertainWrites(_, ret))
       addEdge(ret, method.methodReturn, "<RET>")
+
+    /** A generator hands the key and the value of each `yield` to the code that iterates over it,
+      * as a function hands on what it returns.
+      */
+    def addEdgesToYield(yielded: ControlStructure): Unit =
+      usageAnalyzer.uses(yielded).collectAll[Block].foreach(addEdgeForBlock(_, yielded))
+      usageAnalyzer.usedIncomingDefs(yielded).foreach { (use, inElements) =>
+        addEdge(use, yielded, nodeToEdgeLabel(use))
+        inElements.flatMap(numberToNode.get).filter(_ != use).foreach { inNode =>
+            addDefinition(inNode, use)
+        }
+      }
+      php.foreach(addEdgesFromUncertainWrites(_, yielded))
+      addEdge(yielded, method.methodReturn, "<RET>")
 
     def addEdgesToMethodParameterOut(paramOut: MethodParameterOut): Unit =
       // There is always an edge from the method input parameter
@@ -173,6 +210,49 @@ class DdgGenerator(
             addEdge(inElemNode, paramOut, edgeLabel)
           }
       }
+
+    /** PHP passes by value unless the parameter is written `&$p`. The caller then sees no new value
+      * of the parameter, nor of an element of it when it holds an array, only the properties set on
+      * an object. A parameter by reference has the last value assigned to it.
+      */
+    def addEdgesToPhpParameterOut(paramOut: MethodParameterOut): Unit =
+      val paramIn     = paramOut.paramIn.l
+      val byReference = paramIn.exists(_.evaluationStrategy == EvaluationStrategies.BY_REFERENCE)
+      paramIn.foreach { p =>
+          if !byReference || problem.flowGraph.asInstanceOf[ReachingDefFlowGraph].nodeToNumber
+                .get(p).exists(in(paramOut).contains)
+          then addEdge(p, paramOut, p.name)
+      }
+      val uncertain =
+          php.toList.flatMap(names => names.reaching(paramOut, paramOut)).filterNot(d =>
+              !byReference && d.isInstanceOf[Call] && !PhpDefUse.isPropertyWrite(d)
+          )
+      (usageAnalyzer.usedIncomingDefs(paramOut).values.flatten.map(numberToNode) ++ uncertain)
+          .toList.distinct
+          .filter(d => byReference || !PhpDefUse.staysInCallee(d, paramIn))
+          .foreach(d => addEdge(d, paramOut, nodeToEdgeLabel(d)))
+
+    /** The operand of a `throw` and the results of a `match` are no arguments, so nothing else
+      * links them to their definitions, or a result to what takes the value of the `match`.
+      */
+    def addEdgesToStatementValues(): Unit =
+        method._controlStructureViaContainsOut.foreach { statement =>
+            PhpDefUse.valuesOf(statement).foreach { value =>
+              value match
+                case block: Block =>
+                    block.astChildren.lastOption.collect { case i: Identifier => i }.foreach { i =>
+                        addDefinitionsOf(i, block)
+                    }
+                case i: Identifier => addDefinitionsOf(i, i)
+                case _             =>
+              PhpDefUse.takerOf(statement).foreach(addEdge(value, _, nodeToEdgeLabel(value)))
+            }
+        }
+
+    def addDefinitionsOf(use: Identifier, target: StoredNode): Unit =
+        in(use).toList.flatMap(numberToNode.get)
+            .filter(d => d != use && usageAnalyzer.isUsing(use, d))
+            .foreach(d => addEdge(d, target, nodeToEdgeLabel(d)))
 
     def addEdgesToExitNode(exitNode: MethodReturn): Unit =
         in(exitNode).foreach { i =>
@@ -332,13 +412,13 @@ class DdgGenerator(
           .foreach { case (src, dst) =>
               addEdge(src, dst, nodeToEdgeLabel(src))
           }
-      // JavaScript: every read of a captured variable inside the closure sees the outer value, not
-      // only the first one. Components define their handlers and effects as closures over what
-      // they read at the top (`const next = params.get('next'); useEffect(() => { if (next)
-      // location.href = next })`), and a use in the closure defines nothing for a later use to be
-      // reached from, so an edge to the first read alone (the `if (next)` test) left the read in
-      // the sink unconnected.
-      if javaScript then
+      // JavaScript and PHP: every read of a captured variable inside the closure sees the outer
+      // value, not only the first one. Components define their handlers and effects as closures
+      // over what they read at the top (`const next = params.get('next'); useEffect(() => {
+      // if (next) location.href = next })`), and a use in the closure defines nothing for a later
+      // use to be reached from, so an edge to the first read alone (the `if (next)` test) left the
+      // read in the sink unconnected.
+      if javaScript || isPhp then
         method._identifierViaContainsOut.foreach { identifier =>
             firstUsages(identifier).foreach { usage =>
                 if usage.method != method &&
@@ -347,7 +427,13 @@ class DdgGenerator(
                   )
                 then
                   addEdge(identifier, usage, nodeToEdgeLabel(identifier))
-                  accessOn(usage).foreach(addEdge(identifier, _, nodeToEdgeLabel(identifier)))
+                  if javaScript then
+                    accessOn(usage).foreach(addEdge(identifier, _, nodeToEdgeLabel(identifier)))
+                  // `$a["k"] = v` before the closure and `$a["k"]` in it
+                  if isPhp then
+                    PhpDefUse.sameElement(identifier, usage).foreach { (write, read) =>
+                        addEdge(write, read, nodeToEdgeLabel(write))
+                    }
             }
         }
       method.parameter.foreach { param =>
@@ -385,12 +471,15 @@ class DdgGenerator(
 
     addEdgesFromEntryNode()
     allNodes.foreach {
-        case call: Call                   => addEdgesToCallSite(call)
-        case ret: Return                  => addEdgesToReturn(ret)
-        case paramOut: MethodParameterOut => addEdgesToMethodParameterOut(paramOut)
-        case _                            =>
+        case call: Call                            => addEdgesToCallSite(call)
+        case ret: Return                           => addEdgesToReturn(ret)
+        case GeneratorYield(yielded)               => addEdgesToYield(yielded)
+        case paramOut: MethodParameterOut if isPhp => addEdgesToPhpParameterOut(paramOut)
+        case paramOut: MethodParameterOut          => addEdgesToMethodParameterOut(paramOut)
+        case _                                     =>
     }
 
+    if isPhp then addEdgesToStatementValues()
     addEdgesToCapturedIdentifiersAndParameters()
     addEdgesToExitNode(method.methodReturn)
     addEdgesFromLoneIdentifiersToExit(method)
@@ -459,7 +548,8 @@ end DdgGenerator
 private class UsageAnalyzer(
   problem: DataFlowProblem[StoredNode, mutable.BitSet],
   in: Map[StoredNode, Set[Definition]],
-  matchBaseChain: Boolean = false
+  matchBaseChain: Boolean = false,
+  php: Option[PhpDefUse] = None
 ):
 
   val numberToNode: Map[Definition, StoredNode] =
@@ -478,7 +568,7 @@ private class UsageAnalyzer(
   private val indirectionAccessSet = Set(Operators.addressOf, Operators.indirection)
   val usedIncomingDefs: Map[StoredNode, Map[StoredNode, Set[Definition]]] = initUsedIncomingDefs()
 
-  /** Only `Call`, `Return` and `MethodParameterOut` nodes ever have non-empty `uses` (see
+  /** Only `Call`, `Return`, `yield` and `MethodParameterOut` nodes ever have non-empty `uses` (see
     * [[uses]]), so only they can have non-empty used-incoming-defs. We therefore compute entries
     * for those nodes alone and default every other node to the empty map - identical to mapping
     * over all nodes (which produced empty maps for the rest) but without allocating an entry, and
@@ -489,6 +579,7 @@ private class UsageAnalyzer(
           case node: Call               => node -> usedIncomingDefsForNode(node)
           case node: Return             => node -> usedIncomingDefsForNode(node)
           case node: MethodParameterOut => node -> usedIncomingDefsForNode(node)
+          case GeneratorYield(node)     => node -> usedIncomingDefsForNode(node)
       }.toMap.withDefaultValue(Map.empty[StoredNode, Set[Definition]])
 
   /** The definitions of `use` that reach `node`. */
@@ -504,10 +595,9 @@ private class UsageAnalyzer(
       }.toMap
 
   def isUsing(use: StoredNode, inElemNode: StoredNode): Boolean =
-      sameVariable(use, inElemNode) || isContainer(use, inElemNode) || isPart(
-        use,
-        inElemNode
-      ) || isAlias(use, inElemNode)
+      !php.exists(_.confusesNames(use, inElemNode)) &&
+          (sameVariable(use, inElemNode) || isContainer(use, inElemNode) ||
+              isPart(use, inElemNode) || isAlias(use, inElemNode))
 
   /** Determine whether the node `use` describes a container for `inElement`, e.g., use = `ptr`
     * while inElement = `ptr->foo`, or use = `buf` while inElement = `buf + len`: a call that writes
@@ -593,7 +683,9 @@ private class UsageAnalyzer(
 
   def uses(node: StoredNode): Set[StoredNode] =
     val n: Set[StoredNode] = node match
-      case ret: Return                  => ret.astChildren.collect { case x: Expression => x }.toSet
+      case ret: Return => ret.astChildren.collect { case x: Expression => x }.toSet
+      case GeneratorYield(yielded) =>
+          yielded.astChildren.collect { case x: Expression => x }.toSet
       case call: Call                   => call.argument.filterNot(ImplicitReceiver.matches).toSet
       case paramOut: MethodParameterOut => Set(paramOut)
       case _                            => Set()

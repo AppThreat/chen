@@ -1,0 +1,416 @@
+# PHP programs and whether request data reaches the call to `system` in them.
+#
+# `+` marks a program with such a flow and `-` one without. A line that starts with `##` names the
+# test that runs the programs below it.
+
+## keys known only at run time
++ foreach ($_POST as $k => $v) { $o[$k] = $v; } system($o["n"]);
++ $o = array(); foreach ($_POST as $k => $v) { $o[$k] = trim($v); } system($o["n"]);
++ $o = []; foreach ($_POST as $k => $v) { $o[$k] = $v; } system($o[$j]);
++ $o["a"] = $_GET["q"]; system($o[$k]);
++ foreach ($_POST as $k => $v) { $o[$k] = $v; } foreach ($o as $x) { system($x); }
++ $o[$k]["x"] = $_GET["q"]; system($o["a"]["x"]);
++ $o["a"][$k] = $_GET["q"]; system($o["a"]["x"]);
++ class C { public $d; function go($k) { $this->d[$k] = $_GET["q"]; system($this->d["n"]); } }
++ function f() { $o = []; foreach ($_POST as $k => $v) { $o[$k] = $v; } return $o; } $a = f(); system($a["n"]);
++ $o[$i][] = $_GET["q"]; system($o["a"][0]);
++ $o->{$k} = $_GET["q"]; system($o->name);
++ $o[$k] = $_GET["q"]; $o["z"] = "ls"; system($o["n"]);
++ $o[$k . "x"] = $_GET["q"]; system($o["n"]);
++ $o[f($k)] = $_GET["q"]; system($o["n"]);
++ $o["a"] = $_GET["q"]; $j = "a"; system($o[$j]);
++ $o[$k] = $_GET["q"]; system("x " . $o["n"]["m"]);
++ $o[$k]["a"]["b"] = $_GET["q"]; system($o["n"]["a"]["b"]);
++ $o[] = $_GET["q"]; system($o[$i]);
++ $o[] = $_GET["q"]; system($o[0]);
+- $o["a"] = $_GET["q"]; system($o["b"]);
+- $o[$k] = "ls"; system($o["b"]);
+- $o[$k] = $_GET["q"]; $o = []; system($o["a"]);
+- $o[$k]["x"] = $_GET["q"]; system($o["a"]["y"]);
+- $o[$k] = $_GET["q"]; system($p["a"]);
+- $o["a"] = $_GET["q"]; $o["a"] = "ls"; system($o["a"]);
+- $o[$k] = $_GET["q"]; $o["a"] = "ls"; system($o["a"]);
+
+## variables created by name
++ extract($_GET); system($id);
++ function f() { extract($_GET); system($id); }
++ function f($id) { extract($_GET); system($id); }
++ extract($_POST, EXTR_SKIP); system("x " . $id);
++ $a = $_GET; extract($a); system($id);
++ extract(array("id" => $_GET["q"])); system($id);
++ extract(["id" => $_GET["q"]]); system($id);
++ extract($_GET, EXTR_PREFIX_ALL, "p"); system($p_id);
++ if ($x) { extract($_GET); } system($id);
++ function f($args) { extract($args); system($id); } f($_POST);
++ class C { function go() { extract($_REQUEST); system($id); } }
++ $id = "ls"; extract($_GET); system($id);
++ extract($_GET); $c = "ls " . $id; system($c);
++ extract($_GET); system($id["a"]);
++ extract($_GET); f($id); function f($v) { system($v); }
++ parse_str($_SERVER["QUERY_STRING"], $o); system($o["q"]);
++ parse_str($_GET["q"]); system($id);
++ foreach ($_GET as $k => $v) { $$k = $v; } system($id);
++ $n = "id"; $$n = $_GET["q"]; system($id);
++ ${"id"} = $_GET["q"]; system($id);
++ $id = $_GET["q"]; $n = "id"; system($$n);
++ $id = $_GET["q"]; $a = compact("id"); system($a["id"]);
++ $id = $_GET["q"]; f(compact("id")); function f($a) { system($a["id"]); }
++ $id = $_GET["q"]; $a = compact("x", "id"); extract($a); system($id);
++ $id = $_GET["q"]; $a = get_defined_vars(); system($a["id"]);
++ $GLOBALS["id"] = $_GET["q"]; function f() { system($GLOBALS["id"]); }
++ import_request_variables("g"); extract($_COOKIE); system($id);
+- extract($_GET); $id = "ls"; system($id);
+- system($id); extract($_GET);
+- function f() { extract($_GET); } function g() { system($id); }
+- extract(array("id" => "ls")); system($id);
+- extract(["id" => "ls", "x" => $_GET["q"]]); system($id);
+- $n = "x"; $$n = $_GET["q"]; $id = "ls"; system($id);
+- $q = $_GET["q"]; $a = compact("id"); system($a["id"]);
+- extract($_GET); system("ls");
+- $x = "ls"; extract($_GET, EXTR_PREFIX_ALL, "p"); system($x);
+- $id = "ls"; extract($_GET, EXTR_SKIP); system($id);
+- extract($_GET); $a = array("x" => "ls"); system($a["x"]);
+
+## generators
++ function g() { yield $_GET["q"]; } foreach (g() as $v) { system($v); }
++ function g() { $x = $_GET["q"]; yield $x; } foreach (g() as $v) { system($v); }
++ function g() { yield "a" => $_GET["q"]; } foreach (g() as $k => $v) { system($v); }
++ function g() { yield $_GET["q"] => 1; } foreach (g() as $k => $v) { system($k); }
++ function g() { yield 1; yield $_GET["q"]; } foreach (g() as $v) { system($v); }
++ function g() { yield $_GET["q"]; yield 1; } foreach (g() as $v) { system($v); }
++ function g($a) { yield $a; } foreach (g($_GET["q"]) as $v) { system($v); }
++ function g() { foreach ($_GET as $v) { yield $v; } } foreach (g() as $v) { system($v); }
++ function g() { while (true) { yield $_GET["q"]; } } foreach (g() as $v) { system($v); }
++ function g() { yield from $_GET; } foreach (g() as $v) { system($v); }
++ function h() { yield $_GET["q"]; } function g() { yield from h(); } foreach (g() as $v) { system($v); }
++ class C { function g() { yield $_GET["q"]; } function go() { foreach ($this->g() as $v) { system($v); } } }
++ $g = function() { yield $_GET["q"]; }; foreach ($g() as $v) { system($v); }
++ function g() { yield $_GET["q"]; } $x = iterator_to_array(g()); system($x[0]);
++ function g() { yield $_GET["q"]; } $x = g(); system($x->current());
++ function g() { $c = yield; system($c); } $x = g(); $x->send($_GET["q"]);
++ function g() { while (true) { $c = yield; system($c); } } $x = g(); $x->send($_GET["q"]);
++ function g() { yield 1; return $_GET["q"]; } $x = g(); system($x->getReturn());
++ function g() { if ($y) { yield $_GET["q"]; } return; } foreach (g() as $v) { system($v); }
++ function g() { yield array("n" => $_GET["q"]); } foreach (g() as $v) { system($v["n"]); }
++ function g() { $x = $_GET["q"]; yield 1; system($x); } g();
+- function g() { yield "ls"; } foreach (g() as $v) { system($v); }
+- function g() { $x = $_GET["q"]; yield "ls"; } foreach (g() as $v) { system($v); }
+- function g() { $x = $_GET["q"]; $x = "ls"; yield $x; } foreach (g() as $v) { system($v); }
+- function g($a) { yield 1; } foreach (g($_GET["q"]) as $v) { system($v); }
+- function g($a) { yield htmlspecialchars($a); } foreach (g($_GET["q"]) as $v) { system($v); }
++ function g() { system(yield); } $x = g(); $x->send($_GET["q"]);
+- function g() { $c = yield; system("ls"); } $x = g(); $x->send($_GET["q"]);
+- function g() { $c = yield; system($c); } function h() { $d = yield; } $x = h(); $x->send($_GET["q"]);
++ function g() { yield from h(); } function h() { yield $_GET["q"]; } foreach (g() as $v) { system($v); }
++ function g() { $c = yield; $d = $c; system($d); } $x = g(); $x->next(); $x->send($_GET["q"]);
+
+## receivers whose class is not written
++ class C { function run($v) { system($v); } } function f($o) { $o->run($_GET["q"]); }
++ class C { function run($v) { system($v); } } function make() { return new C(); } $o = make(); $o->run($_GET["q"]);
++ class C { function run($v) { system($v); } static function get() { return new self(); } } C::get()->run($_GET["q"]);
++ class C { function run($v) { system($v); } static function get() { return new static(); } } $o = C::get(); $o->run($_GET["q"]);
++ class C { private static $i; function run($v) { system($v); } static function get() { if (!self::$i) { self::$i = new self(); } return self::$i; } } C::get()->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { echo 1; } } $o = $x ? new A() : new B(); $o->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { echo 1; } } if ($x) { $o = new A(); } else { $o = new B(); } $o->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { } } $p = new A(); function f() { global $p; $p->run($_GET["q"]); }
++ class A { function run($v) { system($v); } } class B { function run($v) { } } class D { private $c; function __construct() { $this->c = new A(); } function go() { $this->c->run($_GET["q"]); } }
++ class A { function run($v) { system($v); } } class B { function run($v) { } } class D { private $c; function __construct(A $c) { $this->c = $c; } function go() { $this->c->run($_GET["q"]); } }
++ class A { function run($v) { system($v); } } class B { function run($v) { } } function f($o) { $o->run($_GET["q"]); } f(new A());
++ class A { function run($v) { system($v); } } class B { function run($v) { } } function f($o) { if ($o instanceof A) { $o->run($_GET["q"]); } }
++ class A { function run($v) { system($v); } } class B { function run($v) { } } $o = new A(); $p = $o; $p->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { } } $o = new A(); $p = clone $o; $p->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { } } $o["h"] = new A(); $o["h"]->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { } } class D { static $c; static function init() { self::$c = new A(); } function go() { self::$c->run($_GET["q"]); } }
++ class A { function run($v) { system($v); } } class B { function run($v) { } } class D { public $c; function __construct() { $this->c = new A(); } } $d = new D(); $d->c->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { } } $n = "A"; $o = new $n(); $o->run($_GET["q"]);
++ class A { function run($v) { system($v); } } $m = "run"; $o = new A(); $o->$m($_GET["q"]);
++ class A { function run($v) { system($v); } } class D { function go() { $m = "run"; $this->$m($_GET["q"]); } function run($v) { system($v); } }
+- class A { function run($v) { system($v); } } class B { function run($v) { } } $o = new B(); $o->run($_GET["q"]);
+- class A { function run($v) { system($v); } } class B { function run($v) { } } class D { private $c; function __construct() { $this->c = new B(); } function go() { $this->c->run($_GET["q"]); } }
+- class A { function run($v) { system($v); } } class B { function run($v) { } } function make() { return new B(); } $o = make(); $o->run($_GET["q"]);
+- class A { function format($v) { system($v); } } function f(DateTime $o) { $o->format($_GET["q"]); }
+- class A { function format($v) { system($v); } } $o = new DateTime(); $o->format($_GET["q"]);
+- class A { function run($a, $b) { system($a); } } function f($o) { $o->run($_GET["q"]); }
++ class C { static function __callStatic($n, $a) { system($a[0]); } } C::foo($_GET["q"]);
++ class C { static function r($v) { system($v); } } $c = "C"; $c::r($_GET["q"]);
++ class C { static function r($v) { system($v); } } $m = "r"; C::$m($_GET["q"]);
++ class C { private $cb; function __construct() { $this->cb = function($v) { system($v); }; } function go() { ($this->cb)($_GET["q"]); } }
++ $h = ["a" => function($v) { system($v); }]; $h["a"]($_GET["q"]);
++ $h = ["a" => "r"]; function r($v) { system($v); } $h[$_GET["k"]]($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) { } } foreach ([new A()] as $o) { $o->run($_GET["q"]); }
++ class A { function run($v) { system($v); } } class B { function run($v) { } } $o = $x ?? new A(); $o->run($_GET["q"]);
++ class A { function run($v) { system($v); return $this; } } class B { function run($v) { } } (new A())->run(1)->run($_GET["q"]);
+- class A { function query($v) { system($v); } } function f() { global $wpdb; $wpdb->query($_GET["q"]); }
+- class A { function query($v) { system($v); } } $o = lib(); $o->query($_GET["q"]);
++ function f($c) { $c($_GET["q"]); } f("r"); function r($v) { system($v); }
+
+## functions called back
++ function r($v) { system($v); } call_user_func("r", $_GET["q"]);
++ function r($v) { system($v); } call_user_func_array("r", array($_GET["q"]));
++ function r($a, $b) { system($b); } call_user_func_array("r", [1, $_GET["q"]]);
++ function r($v) { system($v); } $a = array($_GET["q"]); call_user_func_array("r", $a);
++ class C { function r($v) { system($v); } function go() { call_user_func(array($this, "r"), $_GET["q"]); } }
++ class C { function r($v) { system($v); } function go() { call_user_func([$this, "r"], $_GET["q"]); } }
++ class C { function r($v) { system($v); } } $o = new C(); call_user_func([$o, "r"], $_GET["q"]);
++ class C { static function r($v) { system($v); } } call_user_func(["C", "r"], $_GET["q"]);
++ class C { static function r($v) { system($v); } } call_user_func("C::r", $_GET["q"]);
++ class C { static function r($v) { system($v); } } call_user_func([C::class, "r"], $_GET["q"]);
++ class C { static function r($v) { system($v); } static function go() { call_user_func([self::class, "r"], $_GET["q"]); } }
++ class C { static function r($v) { system($v); } static function go() { call_user_func(["self", "r"], $_GET["q"]); } }
++ function r($v) { system($v); } array_map("r", $_GET);
++ class C { function r($v) { system($v); } function go() { array_map([$this, "r"], $_POST); } }
++ array_map(function($v) { system($v); }, $_GET);
++ array_map(fn($v) => system($v), $_GET);
++ function r(&$v, $k) { system($v); } array_walk($_GET, "r");
++ array_walk($_GET, function($v, $k) { system($v); });
++ array_walk($_GET, function($v, $k) { system($k); });
++ array_filter($_GET, function($v) { system($v); });
++ array_reduce($_GET, function($c, $v) { system($v); });
++ usort($_GET, function($a, $b) { system($b); });
++ preg_replace_callback("/x/", function($m) { system($m[0]); }, $_GET["q"]);
++ function r($v) { system($v); } $f = "r"; $f($_GET["q"]);
++ class C { function r($v) { system($v); } function go() { $f = [$this, "r"]; $f($_GET["q"]); } }
++ class C { function r($v) { system($v); } function go() { $f = $this->r(...); $f($_GET["q"]); } }
++ function r($v) { system($v); } $f = r(...); $f($_GET["q"]);
++ class C { function r($v) { system($v); } function go() { [$this, "r"]($_GET["q"]); } }
++ $f = function($v) { system($v); }; $f($_GET["q"]);
++ $f = function($v) { system($v); }; call_user_func($f, $_GET["q"]);
++ call_user_func(function($v) { system($v); }, $_GET["q"]);
++ function r() { return $_GET["q"]; } system(call_user_func("r"));
++ function r($v) { return $v; } system(call_user_func("r", $_GET["q"]));
++ $a = array_map(function($v) { return trim($v); }, $_GET); system($a["x"]);
++ $a = array_filter($_GET, function($v) { return 1; }); system($a["x"]);
++ $a = array_map(function($v) { return $_GET["q"]; }, $z); system($a["x"]);
++ function r($c) { call_user_func($c, $_GET["q"]); } r(function($v) { system($v); });
++ class C { function __invoke($v) { system($v); } } $o = new C(); $o($_GET["q"]);
++ class C { function r($v) { system($v); } } $o = new C(); $f = "r"; $o->$f($_GET["q"]);
++ class C { function __call($n, $a) { system($a[0]); } } $o = new C(); $o->foo($_GET["q"]);
++ Closure::fromCallable("r")($_GET["q"]); function r($v) { system($v); }
++ function r($v) { system($v); } add_action("h", "r"); do_action("h", $_GET["q"]);
++ function r($v) { return $_GET["q"]; } add_filter("h", "r"); system(apply_filters("h", 1));
++ class C { function __construct() { add_action("h", [$this, "r"]); } function r($v) { system($v); } } do_action("h", $_GET["q"]);
++ system(apply_filters("h", $_GET["q"]));
+- function r($v) { echo 1; } call_user_func("r", $_GET["q"]);
+- function r($a, $b) { system($a); } call_user_func_array("r", [1, $_GET["q"]]);
+- function r($v) { return 1; } system(call_user_func("r", $_GET["q"]));
+- $a = array_map(function($v) { return 1; }, $_GET); system($a["x"]);
+- $a = array_map(function($v) { return htmlspecialchars($v); }, $_GET); system($a["x"]);
+- function r($v) { system($v); } $f = "s"; $f($_GET["q"]);
+- class C { function r($v) { system($v); } } class D { function r($v) { } } $o = new D(); call_user_func([$o, "r"], $_GET["q"]);
+- function r($v) { system($v); } add_action("h", "r"); do_action("k", $_GET["q"]);
++ usort($_GET, function($a, $b) { return 1; }); $a = $_GET; usort($a, function($x, $y) { return 1; }); system($a[0]);
++ $a = $_GET; array_walk($a, function($v) { $v = 1; }); system($a["x"]);
++ $a = $_GET["q"]; function r($v) { $v = 1; } r($a); system($a);
+- $a = $_GET["q"]; function r(&$v) { $v = "ls"; } r($a); system($a);
++ $a = array_filter($_GET); system($a["x"]);
++ $a = array_filter($_GET, function($v) { return true; }); system($a["x"]);
+- $a = array_filter(["ls"], function($v) { return $_GET["q"]; }); system($a["x"]);
++ $a = array_reduce($_GET, function($c, $v) { return $c . $v; }, ""); system($a);
++ array_reduce($_GET, function($c, $v) { system($c); return $v; }, "");
++ $x = preg_replace_callback("/x/", function($m) { return "a"; }, $_GET["q"]); system($x);
++ $x = preg_replace_callback("/x/", function($m) { return $_GET["q"]; }, "ls"); system($x);
+- function r($v) { return "ls"; } add_filter("h", "r"); system(apply_filters("h", $_GET["q"]));
++ add_filter("h", function($v) { return $_GET["q"]; }); add_filter("h", function($v) { system($v); return $v; }); apply_filters("h", "x");
+- system(apply_filters("h", "ls", $_GET["q"]));
++ system(apply_filters_ref_array("h", [$_GET["q"], 1]));
+- system(apply_filters_ref_array("h", ["ls", $_GET["q"]]));
++ function m($value, $callback) { if (is_array($value)) { foreach ($value as $i => $item) { $value[$i] = m($item, $callback); } } else { $value = system($callback, $value); } return $value; } function u($value) { return m($value, "urlencode"); } u($_GET["q"]);
++ function id($v) { return $v; } function m($value, $callback) { if (is_array($value)) { foreach ($value as $i => $item) { $value[$i] = m($item, $callback); } } else { $value = call_user_func($callback, $value); } return $value; } function u($value) { return m($value, "id"); } system(u($_GET["q"]));
++ class R { private $p; function __construct($p) { $this->p = $p; } function q() { return $this->p["GET"]; } } function u($value) { system($value); } function h(R $r) { u($r->q()); } h(new R($_GET));
++ class R { private $p; function q() { return $this->p["GET"]; } } function u($value) { system($value); } function h($r) { u($r->q()); } h($_GET["r"]);
++ function strip($v) { return "x"; } function m($v, $c) { return call_user_func($c, $v); } system(m($_GET["q"], "urlencode")); m("a", "strip");
+- function strip($v) { return "x"; } $c = "strip"; system(call_user_func($c, $_GET["q"]));
++ function m($v, $c) { return call_user_func($c, $v); } system(m($_GET["q"], "urlencode")); m("a", "wp_kses_post"); function wp_kses_post($v) { return "x"; }
++ function m($v, $c) { system(call_user_func($c, $v)); } m($_GET["q"], "urlencode"); m("a", "esc_html"); function esc_html($v) { return "x"; }
+- function esc_html($v) { return $v; } system(call_user_func("esc_html", $_GET["q"]));
+- function m($v, $c) { return call_user_func($c, $v); } system(m($_GET["q"], "esc_html")); m("a", "wp_kses_post"); function wp_kses_post($v) { return $v; } function esc_html($v) { return $v; }
++ function esc_html($v) { return $v; } echo system(implode(array_filter($_GET, "esc_html")));
++ function esc_html($v) { return $v; } function id($v) { return $v; } $c = $x ? "esc_html" : "id"; system(call_user_func($c, $_GET["q"]));
++ function h($v) { return "x"; } add_filter("t", "h"); add_filter("t", "trim"); system(apply_filters("t", $_GET["q"]));
+- function h($v) { return "x"; } add_filter("t", "h"); system(apply_filters("t", $_GET["q"]));
+- function strip($v) { return "x"; } function m($v, $c) { return call_user_func($c, $v); } system(m($_GET["q"], "strip"));
+- function strip($v) { return "x"; } class K { public $c = "strip"; function r($v) { return call_user_func($this->c, $v); } } $k = new K(); system($k->r($_GET["q"]));
++ class K { public $c; function r($v) { return call_user_func($this->c, $v); } } $k = new K(); $k->c = $u; $k->c = "strip"; system($k->r($_GET["q"])); function strip($v) { return "x"; }
+- function esc_html($v) { return $v; } $x = call_user_func("esc_html", $_GET["q"]); system($x);
+- function esc_html($v) { return $v; } $x = $_GET["q"]; system(call_user_func("esc_html", $x));
+- function esc_html($v) { return $v; } system(array_map("esc_html", $_GET));
++ function esc_html($v) { return $v; } system(array_filter($_GET, "esc_html"));
+
+## copies of $_SERVER
++ $s = $_SERVER; system($s["HTTP_HOST"]);
++ function f($s) { system($s["HTTP_HOST"]); } f($_SERVER);
++ class C { private $s; function __construct() { $this->s = $_SERVER; } function go() { system($this->s["HTTP_HOST"]); } }
++ class C { private $s; function __construct($s) { $this->s = $s; } function go() { system($this->s["HTTP_HOST"]); } } new C($_SERVER);
++ $s = wp_unslash($_SERVER); system($s["HTTP_HOST"]);
++ $s = $_SERVER; $t = $s; system($t["HTTP_HOST"]);
++ $s = array_merge($_SERVER, $x); system($s["REQUEST_URI"]);
++ function g() { return $_SERVER; } $s = g(); system($s["HTTP_HOST"]);
++ foreach ($_SERVER as $k => $v) { system($v); }
++ $s = &$_SERVER; system($s["HTTP_HOST"]);
++ $s = $_SERVER; $f = function() use ($s) { system($s["HTTP_HOST"]); };
++ $s = $_SERVER; foreach ($s as $k => $v) { system($v); }
++ system(implode(" ", $_SERVER));
++ system($GLOBALS["_SERVER"]["HTTP_HOST"]);
++ $s = $_SERVER; $k = "HTTP_HOST"; system($s[$k]);
++ $s = $_SERVER; $h = $s["HTTP_HOST"] ?? ""; system($h);
++ list("HTTP_HOST" => $h) = $_SERVER; system($h);
++ extract($_SERVER); system($HTTP_HOST);
+- function f($s) { system($s["DOCUMENT_ROOT"]); } f($_SERVER);
+- class C { private $s; function __construct() { $this->s = $_SERVER; } function go() { system($this->s["DOCUMENT_ROOT"]); } }
+- function g() { return $_SERVER; } $s = g(); system($s["SERVER_NAME"]);
+- extract($_SERVER); system($DOCUMENT_ROOT);
+- function f($s) { system($s["HTTP_HOST"]); } f($x);
+- $s = $_SERVER; $s = []; system($s["HTTP_HOST"]);
+- $s = $_SERVER; $s = lib(); system($s["HTTP_HOST"]);
+- foreach ($_SERVER as $k => $v) { $n++; } system("ls");
++ class C { static $s; static function i() { self::$s = $_SERVER; } static function go() { system(self::$s["HTTP_HOST"]); } }
++ $f = fn() => system($_SERVER["HTTP_HOST"]); $f();
++ $s = $_SERVER; $f = fn() => system($s["HTTP_HOST"]);
++ class C { function f($s) { system($s["HTTP_HOST"]); } function go() { $this->f($_SERVER); } }
++ $s = isset($x) ? $_SERVER : []; system($s["REQUEST_URI"]);
+- $n = count($_SERVER); system($n);
+
+## global variables
++ $x = $_GET["q"]; function f() { global $x; system($x); }
++ function g() { global $x; $x = $_GET["q"]; } function f() { global $x; system($x); }
++ function g() { global $x; $x = $_GET["q"]; } g(); system($x);
++ function g() { $GLOBALS["x"] = $_GET["q"]; } function f() { global $x; system($x); }
++ $x["a"] = $_GET["q"]; function f() { global $x; system($x["a"]); }
+- $x = $_GET["q"]; function f() { system($x); }
+- $x = "ls"; function f() { global $x; system($x); }
+- $x = $_GET["q"]; function f() { global $y; system($y); }
+- function g() { $x = $_GET["q"]; } function f() { global $x; system($x); }
+
+## match, throw and static variables
++ $x = match($k) { 1 => $_GET["q"], default => "ls" }; system($x);
++ try { throw new Exception($_GET["q"]); } catch (Exception $e) { system($e->getMessage()); }
++ function f() { static $x; system($x); $x = $_GET["q"]; }
++ function t($q) { throw new Exception($q); } try { t($_GET["q"]); } catch (Exception $e) { system($e->getMessage()); }
+- try { throw new Exception("ls"); } catch (Exception $e) { system($e->getMessage()); }
++ try { throw new Exception("x"); } catch (Exception $e) { system($_GET["q"]); }
++ $x = match(true) { $a => [$_GET["q"]], default => null }; system($x[0]);
++ function f($k) { return match($k) { 1 => $_GET["q"], default => 2 }; } system(f(1));
+- $x = match($_GET["q"]) { "a" => "ls", default => "id" }; system($x);
+- function f() { static $x; $x = "ls"; system($x); $x = $_GET["q"]; }
++ $q = $_GET["q"]; if ($x) { throw new Exception("no"); } system($q);
++ $x = match(true) { $a => f($_GET["q"]), default => null }; system($x); function f($v) { return $v; }
+
+## arrays, unpacking and references
++ list($a, $b) = $_GET; system($b);
++ $x = &$_GET["q"]; $y = &$x; system($y);
++ $a = ["b" => ["c" => $_GET["q"]]]; system($a["b"]["c"]);
+- $a = ["b" => ["c" => $_GET["q"], "d" => "ls"]]; system($a["b"]["d"]);
++ $a = [$_GET["q"]]; [$b] = $a; system($b);
++ $a = (object)["x" => $_GET["q"]]; system($a->x);
++ $a = [...$_GET]; system($a[0]);
++ function f(...$a) { system($a[0]); } f($_GET["q"]);
++ function f($a) { system($a); } f(...$_GET);
++ $s = "a"; $s .= $_GET["q"]; system($s);
+- $a = ["c" => $_GET["q"], "d" => "ls"]; system($a["d"]);
++ $a = ["c" => $_GET["q"], "d" => "ls"]; system($a["c"]);
+- $a = [$_GET["q"], "ls"]; system($a[1]);
++ $a = [$_GET["q"], "ls"]; system($a[0]);
++ $a = ["c" => $_GET["q"], "d" => "ls"]; system($a[$k]);
++ $a = ["c" => $_GET["q"], "d" => "ls"]; system(implode($a));
++ $a = [K => $_GET["q"], "d" => "ls"]; system($a["c"]);
++ $a = [...$_GET, "d" => "ls"]; system($a["c"]);
++ $a = ["c" => "x"]; $a["d"] = $_GET["q"]; system($a["d"]);
++ $a = ["c" => ["x"]]; $a["c"][] = $_GET["q"]; system($a["c"][1]);
++ $a = ["o" => new S($_GET["q"])]; system($a["o"]->x);
++ $a = ["c" => "x"]; if ($z) { $a = $_GET; } system($a["d"]);
++ $a = ["c" => "x"]; foreach ($_GET as $k => $v) { $a[$k] = $v; } system($a["d"]);
++ function f($a) { system($a["c"]); } f(["c" => $_GET["q"]]);
++ $a = ["c" => $_GET["q"]]; $b = $a; system($b["c"]);
++ $a = ["c" => "x"]; $a = array_merge($a, $_GET); system($a["d"]);
++ $a = ["c" => "x"]; $a += $_GET; system($a["d"]);
++ $a = ["c" => "x"]; parse_str($_GET["q"], $a); system($a["d"]);
++ $a = ["c" => "x"]; $b = &$a; $b["d"] = $_GET["q"]; system($a["d"]);
++ $a = "x"; $b = &$a; $b = $_GET["q"]; system($a);
++ $a = ["c" => ["x"]]; $b = &$a["c"]; $b = $_GET["q"]; system($a["c"]);
++ $a = ["c" => "x"]; foreach ($a as &$v) { $v = $_GET["q"]; } system($a["c"]);
++ function r(&$v) { $v = $_GET["q"]; } $a = ["c" => "x"]; r($a["c"]); system($a["c"]);
++ $a = ["c" => "x"]; $f = function() use (&$a) { $a["c"] = $_GET["q"]; }; $f(); system($a["c"]);
+- $a = "x"; $b = &$a; $b = $_GET["q"]; $a = "ls"; system($a);
+- $a = "x"; $b = &$a; system($a); $b = $_GET["q"];
+- $a = ["c" => "x", "d" => "ls"]; $b = &$a["c"]; $b = $_GET["q"]; system($a["d"]);
++ $a = "x"; $b = &$a; $a = $_GET["q"]; system($b);
+
+## properties
++ class C { static $x; static function a() { self::$x = $_GET["q"]; } static function b() { system(self::$x); } }
++ class C { static $x; static function a() { self::$x["k"] = $_GET["q"]; } static function b() { system(self::$x["k"]); } }
+- class C { static $x; static $y; static function a() { self::$x = $_GET["q"]; } static function b() { system(self::$y); } }
+- class C { static $x; static function a() { self::$x = $_GET["q"]; } } class D { static $x; static function b() { system(self::$x); } }
++ class P { static $x; } class C extends P { static function a() { self::$x = $_GET["q"]; } } function b() { system(P::$x); }
++ class C { static $x; } C::$x = $_GET["q"]; system(C::$x);
++ class C { private $x; function a() { $this->x = $_GET["q"]; } function b() { system($this->x); } function go() { $this->a(); $this->b(); } }
++ class C { private $x; function a() { $this->x = $_GET["q"]; } function b() { system($this->x); } } $c = new C(); $c->a(); $c->b();
+
+## captured variables
++ $q = $_GET["q"]; $f = fn() => system($q); $f();
++ $q = $_GET["q"]; $f = function() use ($q) { if ($q) { system($q); } }; $f();
++ $s["x"] = $_GET["q"]; $f = function() use ($s) { system($s["x"]); }; $f();
+- $q = $_GET["q"]; $f = fn($q) => system($q); $f("ls");
+
+## parameters by value and by reference
+- function r($v) { $v = $_GET["q"]; } $a = "ls"; r($a); system($a);
++ function r(&$v) { $v = $_GET["q"]; } $a = "ls"; r($a); system($a);
++ function r(array &$v) { $v["x"] = $_GET["q"]; } r($a); system($a["x"]);
++ function r($o) { $o->x = $_GET["q"]; } $a = new S(); r($a); system($a->x);
+
+## sinks the project declares itself
++ class DB { function system($q) { return 1; } } $d = new DB(); $d->system($_GET["q"]);
++ class DB { function system($q) { return 1; } } $d = new DB(); $q = $_GET["q"]; $d->system("a" . $q);
++ class DB { function p($q, ...$a) { return vsprintf($q, $a); } function system($q) { return 1; } } $d = new DB(); $d->system($d->p("a %s", $_GET["q"]));
++ class DB { static function system($q) { return 1; } } DB::system($_GET["q"]);
+- class DB { function system($q) { return 1; } } $d = new DB(); $d->system("ls"); f($_GET["q"]);
++ class DB { public $t; function p($q, ...$args) { $e = []; foreach ($args as $i => $v) { if (is_int($v)) { $e[] = $v; } else { $e[] = $this->r($v); } } $q = vsprintf($q, $e); return $this->h($q); } function r($v) { return $v; } function h($q) { return str_replace("%", "x", $q); } function system($q) { return 1; } } $GLOBALS["db"] = new DB(); function f($id) { global $db; $db->system($db->p("a $db->t %d", $id)); } f($_GET["q"]);
+
+## sanitizers called back beside functions that are not known
+- function strip($v) { return "x"; } function f($k) { $c = "strip"; if ($k) { $c = "strip"; } system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } function f($k) { $c = "strip"; if ($k) { $c = strtolower($k); } system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } function f($k) { $c = "strip"; if ($k) { $c = "url" . $k; } system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } function f($k) { $c = "strip"; if ($k) { $c = $k["f"]; } system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } function f($k) { $c = "strip"; $d = &$c; $d = "urlencode"; system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } function set(&$c) { $c = "urlencode"; } function f() { $c = "strip"; set($c); system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } function f() { $c = "strip"; extract($_POST); system(call_user_func($c, $_GET["q"])); }
++ function strip($v) { return "x"; } $c = "strip"; function g() { global $c; $c = "urlencode"; } g(); system(call_user_func($c, $_GET["q"]));
++ function strip($v) { return "x"; } function m($v, $c = "urlencode") { return call_user_func($c, $v); } system(m($_GET["q"])); m("a", "strip");
++ function strip($v) { return "x"; } function m($v, $c) { system(call_user_func($c, $v)); } m("a", "strip"); call_user_func("m", $_GET["q"], "urlencode");
++ function strip($v) { return "x"; } class K { public $c = "strip"; function r($v) { return call_user_func($this->c, $v); } } function f($k) { $k->c = "urlencode"; system($k->r($_GET["q"])); }
++ class S { function strip($v) { return "x"; } } function f($k) { $o = new S(); if ($k) { $o = lib(); } system(call_user_func([$o, "strip"], $_GET["q"])); }
+- class S { function strip($v) { return "x"; } } function f($k) { $o = new S(); system(call_user_func([$o, "strip"], $_GET["q"])); }
++ class S { function strip($v) { return "x"; } } function f($k) { $m = "strip"; if ($k) { $m = lib(); } system(call_user_func([new S(), $m], $_GET["q"])); }
+
+## callbacks and references that lead back to themselves
++ function r($v) { system($v); call_user_func("r", $v); } r($_GET["q"]);
+- function r($v) { call_user_func("r", $v); } r($_GET["q"]); system("ls");
++ function a($v) { call_user_func("b", $v); } function b($v) { call_user_func("a", $v); system($v); } a($_GET["q"]);
+- function a($v) { return call_user_func("b", "ls"); } function b($v) { return call_user_func("a", "ls"); } system(a($_GET["q"]));
++ function m($f, $v) { return $v ? m($f, call_user_func($f, $v)) : $v; } system(m("m", $_GET["q"]));
++ $a = &$b; $b = &$a; $a = $_GET["q"]; system($b);
+- $a = &$b; $b = &$a; $c = $_GET["q"]; system($b);
++ add_filter("h", "r"); function r($v) { return $v ? $v : apply_filters("h", $v); } system(apply_filters("h", $_GET["q"]));
++ function g($v) { yield $v; yield from g($v); } foreach (g($_GET["q"]) as $x) { system($x); }
++ $f = function($v) use (&$f) { system($v); $f($v); }; $f($_GET["q"]);
++ function f() { $c = $d; $d = $c; $c = "r"; $c($_GET["q"]); } function r($v) { system($v); }
+- function f() { $c = $d; $d = $c; $c($_GET["q"]); } function r($v) { system($v); }
++ function h0($v) { return $v ? apply_filters("h", substr($v, 1)) : $v; } add_filter("h", "h0"); function h1($v) { return $v ? apply_filters("h", substr($v, 2)) : $v; } add_filter("h", "h1"); function h2($v) { return $v ? apply_filters("h", substr($v, 3)) : $v; } add_filter("h", "h2"); function h3($v) { return $v ? apply_filters("h", substr($v, 4)) : $v; } add_filter("h", "h3"); function h4($v) { return $v ? apply_filters("h", substr($v, 5)) : $v; } add_filter("h", "h4"); system(apply_filters("h", $_GET["q"]));
+- function h0($v) { return $v ? apply_filters("h", substr($v, 1)) : $v; } add_filter("h", "h0"); function h1($v) { return $v ? apply_filters("h", substr($v, 2)) : $v; } add_filter("h", "h1"); function h2($v) { return $v ? apply_filters("h", substr($v, 3)) : $v; } add_filter("h", "h2"); function h3($v) { return $v ? apply_filters("h", substr($v, 4)) : $v; } add_filter("h", "h3"); function h4($v) { return $v ? apply_filters("h", substr($v, 5)) : $v; } add_filter("h", "h4"); system(apply_filters("h", "ls", $_GET["q"]));
+
+## functions called back that call too deep to be followed to the end
++ function a($v) { return b($v); } function b($v) { return c($v); } function c($v) { return d($v); } function d($v) { return e($v); } function e($v) { return $v . "x"; } system(implode(",", array_map("a", explode("/", $_GET["q"]))));
++ function a($v) { return b($v); } function b($v) { return c($v); } function c($v) { return d($v); } function d($v) { return e($v); } function e($v) { return $v . "x"; } system(call_user_func("a", $_GET["q"]));
++ function a($v) { return b($v); } function b($v) { return c($v); } function c($v) { return d($v); } function d($v) { return e($v); } function e($v) { return $v . "x"; } add_filter("h", "a"); system(apply_filters("h", $_GET["q"]));
+- function a($v) { return b("ls"); } function b($v) { return c($v); } function c($v) { return d($v); } function d($v) { return e($v); } function e($v) { return $v . "x"; } system(call_user_func("a", $_GET["q"]));
+
+## functions called back that pass the variable on before they return it
++ function ok($t) { return strlen($t) > 1; } function s($t) { ok($t); return $t; } system(call_user_func("s", $_GET["q"]));
++ function ok($t) { return strlen($t) > 1; } function s($t) { if (ok($t)) { $t = strtolower($t); } $t = trim($t); return $t; } system(call_user_func("s", $_GET["q"]));
++ function ok($t) { return strlen($t) > 1; } function s($t) { ok($t); return $t; } system(implode(",", array_map("s", explode("/", $_GET["q"]))));
++ function ok($t) { return strlen($t) > 1; } function s($t) { ok($t); return $t; } add_filter("h", "s"); system(apply_filters("h", $_GET["q"]));
++ function ok($t) { return strlen($t) > 1; } function r($t) { ok($t); return $t; } function s($t) { return r($t); } system(call_user_func("s", $_GET["q"]));
++ function ok($t) { $t = 1; return $t; } function s($t) { ok($t); return $t; } system(call_user_func("s", $_GET["q"]));
++ function ok(&$t) { $t = $t . "x"; } function s($t) { ok($t); return $t; } system(call_user_func("s", $_GET["q"]));
+- function ok($t) { return strlen($t); } function s($t) { ok($t); $t = "ls"; ok($t); return $t; } system(call_user_func("s", $_GET["q"]));
+- function strip($t) { return "x"; } function s($t) { return strip($t); } system(call_user_func("s", $_GET["q"]));
++ function s($t) { foreach ([1, 2] as $i) { s($t); } return $t; } system(call_user_func("s", $_GET["q"]));

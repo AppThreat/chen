@@ -223,7 +223,7 @@ object MethodFlowSummary:
     // default. The query engine already draws the line here: it collects exactly the `Return`
     // predecessors of METHOD_RETURN when it descends into a callee.
     val returnBoundaryIds: Set[Long] =
-        methodReturn.in(EdgeTypes.REACHING_DEF).asScala.collect { case r: Return => r.id }.toSet
+        GeneratorYield.valuesHandedOut(methodReturn).map(_.id()).toSet
 
     // Output-parameter boundary nodes, indexed by their parameter index.
     val paramOutIdToIndex: Map[Long, Int] =

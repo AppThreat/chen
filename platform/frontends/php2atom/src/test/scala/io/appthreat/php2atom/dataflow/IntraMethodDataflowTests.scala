@@ -119,6 +119,13 @@ class IntraMethodDataflowTests extends PhpCode2CpgFixture(runOssDataflow = true)
       }
   }
 
+  "an argument of a function whose result does not depend on it should not reach a sink" in {
+      flowsThrough("""<?php
+        |function strip($v) { return "x"; }
+        |sink(strip(input()));
+        |""".stripMargin) shouldBe 0
+  }
+
   "a value reaching a sink from many calls should not be lost to the number of them" in {
       val functions = (1 to 120).map(i => s"function f$i() { return 'c$i'; }").mkString("\n")
       val calls     = (1 to 120).map(i => s"f$i()").mkString(" . ")

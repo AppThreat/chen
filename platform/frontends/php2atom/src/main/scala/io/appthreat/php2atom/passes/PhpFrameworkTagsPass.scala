@@ -184,31 +184,46 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
       Iterator.iterate(Option(node))(_.flatMap(n => Option(n.astParent)))
           .takeWhile(_.isDefined).flatten.collectFirst { case m: Method => m }
 
-  /** `$s = $_SERVER; $s['HTTP_USER_AGENT']`: a read of an attacker-controlled literal key from a
-    * variable that is only ever assigned the whole `$_SERVER`, in the same method.
+  /** The request input read from `$_SERVER` where [[superglobalReads]] does not see it: an
+    * attacker-controlled key of a copy of the array, any value where the keys are gone (`foreach`,
+    * `implode`), and the variables that `extract` makes of the keys.
     */
   private def serverCopyReads: Iterator[Expression] =
-    val copies = atom.call.nameExact(Operators.assignment).filter(
-      _.argumentOption(2).exists(superglobalName(_).contains("_SERVER"))
-    ).l
-    copies.flatMap { copy =>
-        copy.argumentOption(1).collect { case i: Identifier => i.name }
-            .flatMap(name => enclosingMethod(copy).map(_ -> name))
-    }.distinct.iterator.flatMap { (method, name) =>
-      val uses = method.ast.isIdentifier.nameExact(name).l
-      val assignedOtherwise = method.parameter.name.l.contains(name) || uses.exists(u =>
-          u.argumentIndex == 1 && u.inCall.exists(c =>
-              c.name.startsWith(Operators.assignment) &&
-                  !c.argumentOption(2).exists(superglobalName(_).contains("_SERVER"))
-          )
-      )
-      if assignedOtherwise then Nil
-      else
-        uses.flatMap(elementOf).filter(access =>
-            literalKey(access).isDefined && isTaintedServerKey(access)
-        ).map(outermost).filter(isRead)
-    }
-  end serverCopyReads
+    val copies =
+        new ServerArrayCopies(atom, e => superglobalName(e).contains("_SERVER") && !isTarget(e))
+    copies.reads.iterator.flatMap { copy =>
+        elementOf(copy) match
+          case Some(access) if superglobalName(copy).contains("_SERVER") => None
+          case Some(access)            => Option.when(isTaintedServerKey(access))(outermost(access))
+          case None if losesKeys(copy) => Some(copy)
+          case None                    => extractedFrom(copy)
+    }.filter(isRead)
+
+  private def isTarget(e: Expression): Boolean =
+      e.argumentIndex == 1 && e.inCall.exists(_.name == Operators.assignment)
+
+  /** Whether the array is iterated over, or handed to a function that joins its values. */
+  private def losesKeys(copy: Expression): Boolean =
+      copy.inCall.exists { c =>
+          ServerArrayCopies.MixingValues.contains(c.name) ||
+          c.name == Operators.assignment && copy.argumentIndex == 2 &&
+          c.argumentOption(1).exists {
+              case i: Identifier => i.name.startsWith("iter_")
+              case _             => false
+          }
+      }
+
+  /** The variables named like an attacker-controlled key in a function that calls `extract` on the
+    * array and assigns them nothing itself.
+    */
+  private def extractedFrom(copy: Expression): List[Expression] =
+      copy.inCall.filter(_.name == "extract").flatMap { call =>
+        val names = Option(call.method).iterator.ast.isIdentifier.filter(i =>
+            i.method == call.method && isTaintedServerKey(i.name)
+        ).l
+        val assigned = names.filter(isTarget).map(_.name).toSet
+        names.filterNot(i => assigned.contains(i.name))
+      }.l
 
   /** Reads of a superglobal that the script has replaced with constants before them: `$_POST =
     * array("q" => "ls"); system($_POST["q"]);`. Only an assignment that is a statement of the
@@ -259,12 +274,14 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
   private def isTaintedServerKey(call: Call): Boolean =
       literalKey(call) match
         // A dynamically computed key can be anything - treat it as a source.
-        case None => true
-        case Some(key) =>
-            WordPress.taintedServerKeys.exists(_.equalsIgnoreCase(key)) ||
-            WordPress.taintedServerKeyPrefixes.exists(p =>
-                key.regionMatches(true, 0, p, 0, p.length)
-            )
+        case None      => true
+        case Some(key) => isTaintedServerKey(key)
+
+  private def isTaintedServerKey(key: String): Boolean =
+      WordPress.taintedServerKeys.exists(_.equalsIgnoreCase(key)) ||
+          WordPress.taintedServerKeyPrefixes.exists(p =>
+              key.regionMatches(true, 0, p, 0, p.length)
+          )
 
   // --------------------------------------------------------------------------------------------
   // Sinks

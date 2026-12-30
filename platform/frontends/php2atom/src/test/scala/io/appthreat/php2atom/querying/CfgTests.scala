@@ -2,7 +2,8 @@ package io.appthreat.php2atom.querying
 
 import io.appthreat.php2atom.parser.Domain.PhpOperators
 import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
-import io.shiftleft.codepropertygraph.generated.nodes.{Call, JumpTarget}
+import io.shiftleft.codepropertygraph.generated.ControlStructureTypes
+import io.shiftleft.codepropertygraph.generated.nodes.{Call, ControlStructure, JumpTarget}
 import io.shiftleft.semanticcpg.language.*
 
 class CfgTests extends PhpCode2CpgFixture:
@@ -283,6 +284,21 @@ class CfgTests extends PhpCode2CpgFixture:
 
       "find that sink2 is not controlled by cond" in {
           cpg.call.name("sink2").controlledBy.collectAll[Call].name.toSet should not contain "cond"
+      }
+  }
+
+  "the operand of a throw and of a yield is evaluated before the statement" in {
+      val cpg = code("""<?php
+          |function foo() { throw bar(); }
+          |function gen() { yield baz(); after(); }
+          |""".stripMargin)
+
+      inside(cpg.call.name("bar").cfgNext.l) { case List(thrown: ControlStructure) =>
+          thrown.controlStructureType shouldBe ControlStructureTypes.THROW
+      }
+      inside(cpg.call.name("baz").cfgNext.l) { case List(handedOut: ControlStructure) =>
+          handedOut.controlStructureType shouldBe ControlStructureTypes.YIELD
+          handedOut.cfgNext.isCall.name.l shouldBe List("after")
       }
   }
 end CfgTests

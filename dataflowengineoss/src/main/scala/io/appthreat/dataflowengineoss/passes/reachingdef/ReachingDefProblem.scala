@@ -295,6 +295,12 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
 
   private lazy val staticReceivers = StaticReceivers(method)
 
+  /** PHP's `$$name`, which php2atom writes as the identifier `name` with the code `$$name`: it is
+    * another variable than `$name`, so neither replaces the other's value.
+    */
+  private def isVariableVariable(identifier: Identifier): Boolean =
+      identifier.code != null && identifier.code.startsWith("$$")
+
   /** Restricts the types of nodes that represent definitions.
     */
   private def hasValidGenType(node: Expression): Boolean =
@@ -320,7 +326,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
       try
         method.ast
             .collect {
-                case identifier: Identifier if identifier != null && identifier.name != null =>
+                case identifier: Identifier
+                    if identifier != null && identifier.name != null &&
+                        !isVariableVariable(identifier) =>
                     (identifier.name, identifier)
                 case methodParameterIn: MethodParameterIn
                     if methodParameterIn != null && methodParameterIn.name != null =>
@@ -421,6 +429,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
         case param: MethodParameterIn =>
             allIdentifiers(param.name).iterator
                 .filter(x => x.id != param.id)
+        case identifier: Identifier if isVariableVariable(identifier) => Iterator.empty
         case identifier: Identifier =>
             val sameIdentifiers = allIdentifiers(identifier.name).iterator
                 .filter(x => x.id != identifier.id)

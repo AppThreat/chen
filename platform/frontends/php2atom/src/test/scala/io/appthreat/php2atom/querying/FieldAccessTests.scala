@@ -83,12 +83,12 @@ class FieldAccessTests extends PhpCode2CpgFixture:
           fieldAccess.lineNumber shouldBe Some(2)
 
           inside(fieldAccess.argument.l) {
-              case List(classIdentifier: TypeRef, fieldIdentifier: Identifier) =>
+              case List(classIdentifier: TypeRef, fieldIdentifier: FieldIdentifier) =>
                   classIdentifier.typeFullName shouldBe "className"
                   classIdentifier.code shouldBe "className"
                   classIdentifier.lineNumber shouldBe Some(2)
 
-                  fieldIdentifier.name shouldBe "field"
+                  fieldIdentifier.canonicalName shouldBe "field"
                   fieldIdentifier.code shouldBe "$field"
                   fieldIdentifier.lineNumber shouldBe Some(2)
           }

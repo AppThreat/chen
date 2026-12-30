@@ -1,5 +1,7 @@
 package io.appthreat.dataflowengineoss.queryengine
 
+import io.shiftleft.codepropertygraph.generated.nodes.{AstNode, Call}
+
 import scala.collection.mutable
 import scala.collection.parallel.CollectionConverters.*
 
@@ -25,21 +27,14 @@ class HeldTaskCompletion private[queryengine] (
 
   /** Add results produced by held task until no more change can be observed.
     *
-    * We use the following simple algorithm (that can possibly be optimized in the future):
-    *
-    * For each held `task`, we keep a Boolean `changed(task)`, which indicates whether new results
-    * for the `task` were produced. We initialize the Booleans to be true. Computation is terminated
-    * when all Booleans are false, that is, when no more changes in the result table can be
-    * observed.
-    *
-    * If we do detect a change, we determine all tasks for which changed results exist and recompute
-    * their results. We compare the results with those produced previously (stored in
-    * `resultsProducedByTask`). If any new results were created, `changed` is set to true for the
-    * result's table entry and `resultsProductByTask` is updated.
+    * In each round, every held task is completed with those entries of its table cell that the
+    * round before added, and the results are added to the table. In the first round these are all
+    * entries. What a task makes of an entry does not depend on the other entries, so an entry is
+    * looked at once. The computation ends when no result changes the table any more.
     */
   def completeHeldTasks(): Unit =
 
-    deduplicateResultTable()
+    val table = mutable.HashMap.from(resultTable.view.mapValues(BestEntries(checkedPaths, _)))
     val toProcess =
         heldTasks.distinct.sortBy(x =>
             (
@@ -49,35 +44,21 @@ class HeldTaskCompletion private[queryengine] (
               x.fingerprint.fieldContext
             )
         )
-    var resultsProducedByTask: Map[ReachableByTask, Set[(TaskFingerprint, TableEntry)]] = Map()
+    var added = table.view.mapValues(_.takeAdded()).toMap
 
-    def allChanged  = toProcess.map { task => task.fingerprint -> true }.toMap
-    def noneChanged = toProcess.map { t => t.fingerprint -> false }.toMap
-
-    var changed: Map[TaskFingerprint, Boolean] = allChanged
-
-    while changed.values.toList.contains(true) do
-      val taskResultsPairs = toProcess
-          .filter(t => changed(t.fingerprint))
+    while added.nonEmpty do
+      val results = toProcess
+          .filter(t => added.contains(t.fingerprint))
           .par
-          .map { t =>
-            val resultsForTask = resultsForHeldTask(t).toSet
-            val newResults     = resultsForTask -- resultsProducedByTask.getOrElse(t, Set())
-            (t, resultsForTask, newResults)
-          }
-          .filter { case (_, _, newResults) => newResults.nonEmpty }
+          .map(t => resultsForHeldTask(t, added(t.fingerprint)))
           .seq
-
-      changed = noneChanged
-      taskResultsPairs.foreach { case (t, resultsForTask, newResults) =>
-          addCompletedTasksToMainTable(newResults.toList)
-          newResults.foreach { case (fingerprint, _) =>
-              changed += fingerprint -> true
-          }
-          resultsProducedByTask += (t -> resultsForTask)
-      }
-    end while
-    deduplicateResultTable()
+      val changed = results.iterator.flatten.collect {
+          case (fingerprint, entry)
+              if table.getOrElseUpdate(fingerprint, BestEntries(checkedPaths, Nil)).add(entry) =>
+              fingerprint
+      }.toSet
+      added = changed.iterator.map(f => f -> table(f).takeAdded()).toMap
+    table.foreach((fingerprint, entries) => resultTable.put(fingerprint, entries.toList))
   end completeHeldTasks
 
   /** In essence, completing a held task simply means appending the path stored in the held task to
@@ -85,16 +66,22 @@ class HeldTaskCompletion private[queryengine] (
     * result for each task of the parent task's `taskStack`, so that we do not only get a new result
     * for the sink, but one for each of the parent nodes on the way.
     */
-  private def resultsForHeldTask(heldTask: ReachableByTask): List[(TaskFingerprint, TableEntry)] =
+  private def resultsForHeldTask(
+    heldTask: ReachableByTask,
+    entries: List[Best]
+  ): List[(TaskFingerprint, TableEntry)] =
       // Create a flat list of results by computing results for each
       // table entry and appending them.
-      resultTable.get(heldTask.fingerprint) match
-        case Some(results) =>
-            results
-                .flatMap { r =>
-                    createResultsForHeldTaskAndTableResult(heldTask, r)
-                }
-        case None => List()
+      entries.flatMap { case Best(longest, shortest) =>
+          val completed = createResultsForHeldTaskAndTableResult(heldTask, longest)
+          // The longest path may pass through a node of the path it is appended to. The shortest one
+          // then still shows that the two ends are connected.
+          if (shortest eq longest) || completed.sizeIs == heldTask.taskStack.size - 1 then completed
+          else
+            val found = completed.map(_._1).toSet
+            completed ++ createResultsForHeldTaskAndTableResult(heldTask, shortest)
+                .filterNot((fingerprint, _) => found(fingerprint))
+      }
 
   /** This method creates a list of results from a held task and a table entry by appending paths of
     * the held task to the path stored in the held task (`initialPath`) up to each of its parent
@@ -136,58 +123,89 @@ class HeldTaskCompletion private[queryengine] (
               x.callSiteStack == y.callSiteStack
       )
     }
-
-  private def addCompletedTasksToMainTable(results: List[(TaskFingerprint, TableEntry)]): Unit =
-      results.groupBy(_._1).foreach { case (fingerprint, resultList) =>
-          val entries = resultList.map(_._2)
-          val old     = resultTable.getOrElse(fingerprint, Vector()).toList
-          resultTable.put(fingerprint, deduplicateTableEntries(old ++ entries))
-      }
-
-  private def deduplicateResultTable(): Unit =
-      resultTable.keys.foreach { key =>
-        val results = resultTable(key)
-        resultTable.put(key, deduplicateTableEntries(results))
-      }
-
-  /** This method deduplicates the list of entries stored in a table cell.
-    *
-    * We treat entries as the same if their start and end point are the same. Points are given by
-    * nodes in the graph, the `callSiteStack` and the `isOutputArg` flag.
-    *
-    * For a group of flows that we treat as the same, [[CheckedPaths]] keeps one flow for each set
-    * of checks that no other flow of the group undercuts, usually a single one: the flow with the
-    * maximum length. If there are multiple flows with maximum length, then we compute a string
-    * representation of the flows - taking into account all fields
-    *   - and select the flow with maximum length that is smallest in terms of this string
-    *     representation.
-    */
-  private def deduplicateTableEntries(list: List[TableEntry]): List[TableEntry] =
-      // One entry is its own group (and the grouping below would return it unchanged).
-      if list.sizeIs <= 1 then list
-      else
-        list
-            .groupBy { result =>
-              val head =
-                  result.path.headOption.map(x => (x.node, x.callSiteStack, x.isOutputArg)).get
-              val last =
-                  result.path.lastOption.map(x => (x.node, x.callSiteStack, x.isOutputArg)).get
-              (head, last)
-            }
-            .flatMap { case (_, list) =>
-                checkedPaths.select(list)(_.path) { x =>
-                    x.path
-                        .map(x =>
-                            (
-                              x.node.id,
-                              x.callSiteStack.map(_.id),
-                              x.visible,
-                              x.isOutputArg,
-                              x.outEdgeLabel
-                            ).toString
-                        )
-                        .mkString("-")
-                }
-            }
-            .toList
 end HeldTaskCompletion
+
+/** The results of one table cell without duplicates.
+  *
+  * We treat entries as the same if their start and end point are the same. Points are given by
+  * nodes in the graph, the `callSiteStack` and the `isOutputArg` flag.
+  *
+  * Of a group of flows that we treat as the same, [[CheckedPaths]] decides which sets of checks one
+  * flow is kept for, usually a single one. For each of them we keep the flow with the maximum
+  * length. If there are multiple flows with maximum length, we keep the one that is smallest in
+  * terms of a string representation that takes into account all fields. The shortest one is kept
+  * beside it for completing tasks, and is not a result of its own.
+  */
+private[queryengine] class BestEntries(checkedPaths: CheckedPaths):
+  import BestEntries.*
+
+  private val groups = mutable.LinkedHashMap.empty[(Point, Point), Map[Set[String], Best]]
+  private val added  = mutable.LinkedHashSet.empty[((Point, Point), Set[String])]
+
+  def toList: List[TableEntry] =
+      groups.valuesIterator.flatMap(_.valuesIterator).map(_.longest).toList
+
+  /** What was added since the last call, as it is now. */
+  def takeAdded(): List[Best] =
+    val result = added.toList.flatMap((ends, blockers) => groups(ends).get(blockers))
+    added.clear()
+    result
+
+  /** Adds the entry, unless those that are there are at least as good. Returns whether it was
+    * added.
+    */
+  def add(entry: TableEntry): Boolean =
+    val ends     = (point(entry.path.head), point(entry.path.last))
+    val blockers = checkedPaths.blockersOf(entry.path)
+    val group    = groups.getOrElse(ends, Map.empty)
+    group.get(blockers) match
+      case Some(best) =>
+          val isLongest  = isBetter(entry.path, best.longest)
+          val isShortest = entry.path.length < best.shortest.path.length
+          if isLongest || isShortest then
+            added += ((ends, blockers))
+            groups(ends) = group.updated(
+              blockers,
+              Best(
+                if isLongest then entry else best.longest,
+                if isShortest then entry else best.shortest
+              )
+            )
+          isLongest || isShortest
+      case None =>
+          val sets    = checkedPaths.kept(blockers :: group.keys.toList)
+          val isAdded = sets.contains(blockers)
+          if isAdded then
+            added += ((ends, blockers))
+            val all = group.updated(blockers, Best(entry, entry))
+            groups(ends) = all.filter((set, _) => sets.contains(set))
+          isAdded
+    end match
+  end add
+end BestEntries
+
+/** The longest and the shortest path of a group. */
+private[queryengine] case class Best(longest: TableEntry, shortest: TableEntry)
+
+private[queryengine] object BestEntries:
+  private type Point = (AstNode, List[Call], Boolean)
+
+  def apply(checkedPaths: CheckedPaths, list: List[TableEntry]): BestEntries =
+    val entries = new BestEntries(checkedPaths)
+    list.foreach(entries.add)
+    entries
+
+  private def point(e: PathElement): Point = (e.node, e.callSiteStack, e.isOutputArg)
+
+  private def isBetter(path: Vector[PathElement], than: TableEntry): Boolean =
+      if path.length != than.path.length then path.length > than.path.length
+      else
+        // the text before the first difference is the same
+        val from = path.indices.indexWhere(i => path(i) != than.path(i))
+        from >= 0 && text(path.drop(from)) < text(than.path.drop(from))
+
+  private def text(path: Vector[PathElement]): String =
+      path.map(x =>
+          (x.node.id, x.callSiteStack.map(_.id), x.visible, x.isOutputArg, x.outEdgeLabel).toString
+      ).mkString("-")
+end BestEntries

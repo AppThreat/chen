@@ -2,6 +2,7 @@ package io.appthreat.dataflowengineoss.passes.reachingdef
 
 import io.appthreat.dataflowengineoss.semanticsloader.{PassThroughMapping, Semantics}
 import io.appthreat.dataflowengineoss.language.*
+import io.appthreat.dataflowengineoss.queryengine.CallSemantics
 import io.appthreat.dataflowengineoss.queryengine.Engine.isOutputArgOfInternalMethod
 import io.appthreat.dataflowengineoss.semanticsloader.{
     FlowMapping,
@@ -9,7 +10,14 @@ import io.appthreat.dataflowengineoss.semanticsloader.{
     PassThroughMapping,
     Semantics
 }
-import io.shiftleft.codepropertygraph.generated.nodes.{Call, CfgNode, Expression, StoredNode}
+import io.shiftleft.codepropertygraph.generated.Operators
+import io.shiftleft.codepropertygraph.generated.nodes.{
+    Call,
+    ControlStructure,
+    CfgNode,
+    Expression,
+    StoredNode
+}
 import io.shiftleft.semanticcpg.language.*
 
 object EdgeValidator:
@@ -19,6 +27,9 @@ object EdgeValidator:
     */
   def isValidEdge(childNode: CfgNode, parentNode: CfgNode)(implicit semantics: Semantics): Boolean =
       (childNode, parentNode) match
+        case (childNode: Expression, parentNode)
+            if isAssignedStatementValue(childNode) && !isArgOfSameCall(parentNode, childNode) =>
+            true
         case (childNode: Expression, parentNode)
             if isCallRetval(parentNode) || !isValidEdgeToExpression(parentNode, childNode) =>
             false
@@ -37,6 +48,21 @@ object EdgeValidator:
         case (_: Expression, _)                              => true
         case (_, parentNode)                                 => !isCallRetval(parentNode)
 
+  /** The target of an assignment whose value is a statement, PHP's `$x = yield` and `$x = match
+    * (...)`: what the statement evaluates to reaches the target from outside the call.
+    */
+  private def isAssignedStatementValue(target: Expression): Boolean =
+      target.argumentIndex == 1 && target.inCall.exists(c =>
+          c.name == Operators.assignment && c.argumentOption(2).exists(
+            _.isInstanceOf[ControlStructure]
+          )
+      )
+
+  private def isArgOfSameCall(node: CfgNode, target: Expression): Boolean =
+      node match
+        case e: Expression => e.inCall.exists(target.inCall.contains)
+        case _             => false
+
   private def isValidEdgeToExpression(parNode: CfgNode, curNode: Expression)(implicit
     semantics: Semantics
   ): Boolean =
@@ -51,12 +77,14 @@ object EdgeValidator:
   private def isCallRetval(parentNode: StoredNode)(implicit semantics: Semantics): Boolean =
       parentNode match
         case call: Call =>
-            val sem = semantics.forMethod(call.methodFullName)
-            sem.isDefined && !sem.get.mappings.exists {
-                case FlowMapping(_, ParameterNode(dst, _)) => dst == -1
-                case PassThroughMapping                    => true
-                case _                                     => false
-            }
+            semantics.forMethod(call.methodFullName) match
+              case Some(sem) =>
+                  !sem.mappings.exists {
+                      case FlowMapping(_, ParameterNode(dst, _)) => dst == -1
+                      case PassThroughMapping                    => true
+                      case _                                     => false
+                  }
+              case None => CallSemantics.callsBackSanitizer(call)
         case _ =>
             false
 end EdgeValidator

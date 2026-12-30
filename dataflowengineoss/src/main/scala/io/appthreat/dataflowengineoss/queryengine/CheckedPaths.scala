@@ -51,13 +51,18 @@ private[queryengine] final class CheckedPaths private (
       val blocked = group.map(r => blockersOf(pathOf(r)) -> r)
       val sets    = blocked.map(_._1).distinct
       if sets.sizeIs == 1 then List(longest(group))
+      else kept(sets).map(set => longest(blocked.collect { case (`set`, result) => result }))
+
+  /** The sets of blockers of which a path is kept: those that no other set undercuts, and at most
+    * [[MaxKept]] of them, the smallest first.
+    */
+  def kept(sets: List[Set[String]]): List[Set[String]] =
+      if sets.sizeIs <= 1 then sets
       else
         sets
             .filterNot(set => sets.exists(other => other != set && covers(set, other)))
             .sortBy(set => (set == Everything, set.size, set.toList.sorted.mkString(",")))
             .take(MaxKept)
-            .map(set => longest(blocked.collect { case (`set`, result) => result }))
-  end select
 
   /** Whether every flow that `other` stops is also stopped by `set`. */
   private def covers(set: Set[String], other: Set[String]): Boolean =
@@ -76,8 +81,10 @@ private[queryengine] final class CheckedPaths private (
             case _ => true
       }
 
-  private def blockersOf(path: Vector[PathElement]): Set[String] =
-      if path.exists(element => index.concerns(element.node.id())) then blockersOn(path)
+  /** The things on the path that can stop a flow. */
+  def blockersOf(path: Vector[PathElement]): Set[String] =
+      if !index.isEmpty && path.exists(element => index.concerns(element.node.id())) then
+        blockersOn(path)
       else Set.empty
 
   private def blockersOn(path: Vector[PathElement]): Set[String] =

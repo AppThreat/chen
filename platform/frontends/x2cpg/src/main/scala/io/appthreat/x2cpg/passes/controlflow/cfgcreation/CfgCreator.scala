@@ -9,6 +9,7 @@ import io.shiftleft.codepropertygraph.generated.{
     Operators
 }
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import overflowdb.BatchedUpdate.DiffGraphBuilder
 
 /** Translation of abstract syntax trees into control flow graphs
@@ -181,6 +182,12 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
             cfgForTryStatement(node)
         case ControlStructureTypes.MATCH =>
             cfgForMatchExpression(node)
+        case ControlStructureTypes.THROW if ArgumentBinding.isPhp(entryNode) =>
+            // the operand is evaluated first, and a `catch` around the statement can run after it
+            cfgForChildren(node) ++ cfgForSingleNode(node)
+        case ControlStructureTypes.YIELD =>
+            // the operands are evaluated, the value is handed out, and the method goes on
+            cfgForChildren(node) ++ cfgForSingleNode(node)
         case _ =>
             Cfg.empty
 

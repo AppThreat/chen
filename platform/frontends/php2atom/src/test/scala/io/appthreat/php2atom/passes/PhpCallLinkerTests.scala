@@ -4,6 +4,7 @@ import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
 import io.appthreat.x2cpg.passes.callgraph.PhpCallLinker
 import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
 
 class PhpCallLinkerTests extends PhpCode2CpgFixture:
 
@@ -95,5 +96,31 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
         callees shouldBe callees.distinct
         callees.size shouldBe 1
       }
+  }
+
+  "a call that calls back reaches the functions it may be given" in {
+      val cpg = code("""<?php
+        |function a($v) {} function b($v) {} function c($v) {}
+        |function run($f) { call_user_func($f, 1); }
+        |run("a"); run("b");
+        |add_filter("hook", "c"); apply_filters("hook", 2);
+        |""".stripMargin)
+
+      targets(cpg, "call_user_func($f,1)") shouldBe List("a", "b", "call_user_func")
+      targets(cpg, "apply_filters(\"hook\",2)") shouldBe List("apply_filters", "c")
+      cpg.call.where(_.tag.nameExact(PhpCallbacks.UnknownCallbackTag)).code.l shouldBe Nil
+  }
+
+  "a call that may also call back a function outside the project is tagged" in {
+      val cpg = code("""<?php
+        |function a($v) {}
+        |function run($f) { call_user_func($f, 1); }
+        |run("a"); run("urlencode");
+        |add_filter("hook", "a"); add_filter("hook", "trim"); apply_filters("hook", 2);
+        |array_map("a", $x);
+        |""".stripMargin)
+
+      cpg.call.where(_.tag.nameExact(PhpCallbacks.UnknownCallbackTag)).name.l.sorted shouldBe
+          List("apply_filters", "call_user_func")
   }
 end PhpCallLinkerTests
