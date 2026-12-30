@@ -56,9 +56,10 @@ private[passes] class ServerArrayCopies(atom: Cpg, isOriginal: Expression => Boo
       atom.call.nameExact(Operators.fieldAccess).l.groupBy(c => memberOf(c).getOrElse(""))
 
   private lazy val closures: Map[Long, List[Method]] =
-      atom.methodRef.l.flatMap(r =>
-          atom.method.fullNameExact(r.methodFullName).map(methodId(r) -> _)
-      ).groupMap(_._1)(_._2)
+    val methods = atom.method.l.groupBy(_.fullName)
+    atom.methodRef.l.flatMap(r =>
+        methods.getOrElse(r.methodFullName, Nil).map(methodId(r) -> _)
+    ).groupMap(_._1)(_._2)
 
   /** The occurrences of the array and of its copies, each where it is read. */
   lazy val reads: List[Expression] =
