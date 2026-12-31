@@ -1,0 +1,23 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletion.scala
+  s_0cb376f166bfad::t_6a50ab5a1f7b6a 72,173-174,179,182,206-215,217-225,229-230,235,243,425-432,543-547,569-571,585-594,597-598
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionEqualityTests.scala
+  s_0cb376f166bfad::t_01d902cd0dfc98 76-77
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/ReferenceHeldTaskCompletion.scala
+  s_0cb376f166bfad::t_81f5b3032f78e3 39-40,49-51,76-79,88-89,221-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "695c95c713887a924437ce6351cde15e3aa5950a",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}

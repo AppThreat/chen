@@ -1,0 +1,28 @@
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/parser/BatchOutputTests.scala
+  s_0cb376f166bfad::t_b3b61a136b2b39 16-17,19,51,53,61-62,77-79,82-92
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/frontend/SharedValues.scala
+  h_6a4cc5cdf68def 50-52,70-71,75-84,86-91,99-104
+platform/frontends/x2cpg/src/test/scala/io/appthreat/x2cpg/passes/frontend/SharedValuesTests.scala
+  h_6a4cc5cdf68def 87-89,109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2846e2effe979f2d88fc5c8358b332f07f59a7c2",
+  "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  },
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}

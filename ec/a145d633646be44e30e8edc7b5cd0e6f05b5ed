@@ -1,0 +1,19 @@
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionEqualityTests.scala
+  s_0cb376f166bfad::t_e12bafc70f6588 92-94,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eca145d633646be44e30e8edc7b5cd0e6f05b5ed",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
