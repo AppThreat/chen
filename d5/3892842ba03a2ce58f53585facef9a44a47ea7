@@ -1,0 +1,39 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_eada0993008eba::t_ef64211f9d43a0 170-171,366-369
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_ba44fc66fe0e57::t_343d3db29b6970 239,255,289-300
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_eada0993008eba::t_9dba5b827cbfde 239-268
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpCallLinkerTests.scala
+  s_eada0993008eba::t_2cc2c81df699b3 156-298
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpCallLinker.scala
+  s_ba44fc66fe0e57::t_fe1fde3b85a815 62-65,196,202-241,294-297,374-377,388-392,562-570,631-639,645
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_ba44fc66fe0e57::t_06c99803c7eef0 4,7,49-52,66-88,124,135-148,155,157-183,187,189-194,197-214,230-234,297-300,320-322,327-329,376-378,380-391,393,395,400,402,413,427,442,444-446,449-465,528,530-532,540-577,579,587,615-630,633,636-644,646,648-651,653-656,663-668,676,679-682,686-692,695-696,698-705,711-740,743-749,755,759-833,845-847,868-876,879,882,887-892,894-895,897
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/PhpCallbacks.scala
+  s_eada0993008eba::t_d97d6987e10140 42-44,69-71,75,119-122,179,186-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d53892842ba03a2ce58f53585facef9a44a47ea7",
+  "prompts": {},
+  "sessions": {
+    "s_ba44fc66fe0e57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2bf2f31-7be2-4ca8-8e04-abe412c239db",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_eada0993008eba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f90c604-395e-4516-ab7c-ebf78ff91027",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
