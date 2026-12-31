@@ -563,7 +563,88 @@ class CdxPassTests extends AnyWordSpec with Matchers:
             cpg.tag.name("framework-input").l shouldBe empty
             cpg.tag.name("framework").l shouldBe empty
           }
+
+      "read every name of a list that has spaces after its commas" in {
+          val gem = componentJson(
+            name = "faraday",
+            purl = "pkg:gem/faraday@2.9.0",
+            extra = namespaces("Faraday, FaradayMiddleware, , java.util, contest")
+          )
+          RubyFixture(Seq(gem))(Seq("(FaradayMiddleware::Json.new(app))" -> "app")) { cpg =>
+              cpg.identifier.name("app").tag.name.l shouldBe List("pkg:gem/faraday@2.9.0")
+          }
+          val jar = componentJson(
+            name = "h2",
+            purl = "pkg:maven/com.example/h2@1.0",
+            extra = namespaces("com.example.a, org.h2.jdbc")
+          )
+          JvmFixture(Seq(jar)) { cpg =>
+              cpg.call.name("execute").tag.name.toSet should contain("pkg:maven/com.example/h2@1.0")
+          }
+          val dist = componentJson(
+            name = "x",
+            purl = "pkg:pypi/x@1.0",
+            extra = namespaces("other, yaml")
+          )
+          Fixture(Seq(dist)) { cpg =>
+              cpg.call.name("safe_load").tag.name.toSet should contain("pkg:pypi/x@1.0")
+          }
+      }
+
+      "give a call to the gem with the longest declared constant" in {
+          val rack =
+              componentJson("rack", "pkg:gem/rack@3.2.7", namespaces("Rack,Rackup"))
+          val attack = componentJson(
+            "rack-attack",
+            "pkg:gem/rack-attack@6.7.0",
+            namespaces("Rack::Attack")
+          )
+          val calls = Seq(
+            "Rack::Attack.throttle(req)"              -> "req",
+            "Rack::Utils.escape(html)"                -> "html",
+            "Rack::Attack.new(Rack::Utils.new(both))" -> "both"
+          )
+          Seq(Seq(rack, attack), Seq(attack, rack)).foreach { components =>
+              RubyFixture(components)(calls) { cpg =>
+                cpg.identifier.name("req").tag.name.l shouldBe List("pkg:gem/rack-attack@6.7.0")
+                cpg.identifier.name("html").tag.name.l shouldBe List("pkg:gem/rack@3.2.7")
+                cpg.identifier.name("both").tag.name.toSet shouldBe
+                    Set("pkg:gem/rack@3.2.7", "pkg:gem/rack-attack@6.7.0")
+              }
+          }
+      }
+
+      "not take a longer constant for the declared one" in {
+          val gem =
+              componentJson("http_parser.rb", "pkg:gem/http_parser.rb@0.8.0", namespaces("HTTP"))
+          RubyFixture(Seq(gem))(
+            Seq(
+              "request.headers[\"HTTP_ACCEPT\"].to_s(a)" -> "a",
+              "fetch(HTTP_TIMEOUT, b)"                   -> "b",
+              "HTTP::Parser.new(c)"                      -> "c"
+            )
+          ) { cpg =>
+              cpg.identifier.filter(_.tag.nonEmpty).name.l shouldBe List("c")
+          }
+      }
+
+      "tag Ruby calls in one pass over the code, however many names are declared" in {
+          val gems = (1 to 1500).map(i =>
+              componentJson(s"g$i", s"pkg:gem/g$i@1", namespaces(s"Gem$i,Gem$i::A,Other$i"))
+          )
+          val body    = "value = compute(first, second) + \"some text\"\n" * 40
+          val calls   = (1 to 1500).map(i => s"$body Gem$i::A.run(v$i)" -> s"v$i")
+          val started = System.nanoTime()
+          RubyFixture(gems)(calls) { cpg =>
+              cpg.identifier.name("v7").tag.name.l shouldBe List("pkg:gem/g7@1")
+          }
+          // A search of every call for every name took minutes
+          (System.nanoTime() - started) / 1000000000L should be < 20L
+      }
   }
+
+  private def namespaces(value: String): String =
+      s""","properties": [{"name": "internal:Namespaces", "value": "$value"}]"""
 end CdxPassTests
 
 object CdxPassTests:
