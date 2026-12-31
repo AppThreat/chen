@@ -236,7 +236,7 @@ class TaskSolver(
               && !(path.sizeIs <= 1 && isExplorableExternalCall(call)) =>
           // The same holds for a PHP call the walk begins at: `$db->query($sql)` is a finding for
           // what is in `$sql`, also when the class of `$db` is part of the project.
-          if path.sizeIs <= 1 && isPhpOperation(call) then
+          if path.sizeIs <= 1 && isPhpOperation(call) && usesArguments(call) then
             createPartialResultForOutputArgOrRet() ++ computeResultsForParents()
           else createPartialResultForOutputArgOrRet()
 
@@ -252,7 +252,7 @@ class TaskSolver(
               )
               && !arg.inCall.headOption.exists(x => isArgOrRetOfMethodWeCameFrom(x, path))
               && !(path.sizeIs == 2 && arg.inCall.contains(path.last.node) &&
-                  arg.inCall.exists(isPhpOperation)) =>
+                  arg.inCall.exists(c => isPhpOperation(c) && usesArguments(c))) =>
           createPartialResultForOutputArgOrRet()
 
       case _: MethodRef => createPartialResultForOutputArgOrRet()
@@ -285,6 +285,18 @@ class TaskSolver(
 
   private def fieldAskedAt(path: Vector[PathElement]): Option[String] =
       FieldAsked.of(path, task.fingerprint.fieldContext)
+
+  /** Whether the arguments of a call that the walk begins at are followed beside its callees. At a
+    * sink of the query they are what is asked about. Anywhere else the result is asked for, and the
+    * callees say which arguments it is made of: WordPress's `apply_filters("h", true, $x)` gives a
+    * handler of `h` what the one before returned, and never `$x`, as its first argument. Callees
+    * that are too deep to be followed say nothing, and the call counts as one of an unknown
+    * function.
+    */
+  private def usesArguments(call: Call): Boolean =
+    val maxCallDepth = context.config.maxCallDepth
+    task.initialPath.isEmpty ||
+    maxCallDepth != -1 && task.callDepth >= maxCallDepth && PhpCallbacks.valueOfHook(call).isEmpty
 
   /** Whether a walk that begins at this PHP call asks about what the call does, as for
     * `$db->query($sql)`, and not about its result. A call that is an argument of another function,

@@ -39,7 +39,9 @@ object PhpCallbacks:
     /** every argument but the function itself */
     case AnyArgument
 
-    /** the result of the call: what the function returned the last time */
+    /** the result of the call: what the function called before returned. The handlers of an action
+      * are not given it, only those of a filter are.
+      */
     case PreviousResult
 
   import Passed.*
@@ -64,11 +66,13 @@ object PhpCallbacks:
       dispatcher(1, OfCallback)(_ => List(Shifted(1)))
   private val DirectArray =
       dispatcher(1, OfCallback)(_ => List(ElementsOf(2)))
-  private val Hook = dispatcher(NoFunction, OfCallback) {
+  private val Action      = dispatcher(NoFunction, OfCallback)(_ => List(Shifted(1)))
+  private val ActionArray = dispatcher(NoFunction, OfCallback)(_ => List(ElementsOf(2)))
+  private val Filter = dispatcher(NoFunction, OfCallback) {
       case 1 => List(Shifted(1), PreviousResult)
       case _ => List(Shifted(1))
   }
-  private val HookArray = dispatcher(NoFunction, OfCallback) {
+  private val FilterArray = dispatcher(NoFunction, OfCallback) {
       case 1 => List(ElementsOf(2), PreviousResult)
       case _ => List(ElementsOf(2))
   }
@@ -112,10 +116,10 @@ object PhpCallbacks:
     "array_uintersect_assoc"      -> Compares,
     "array_intersect_uassoc"      -> Compares,
     "array_intersect_ukey"        -> Compares,
-    "do_action"                   -> Hook,
-    "apply_filters"               -> Hook,
-    "do_action_ref_array"         -> HookArray,
-    "apply_filters_ref_array"     -> HookArray
+    "do_action"                   -> Action,
+    "apply_filters"               -> Filter,
+    "do_action_ref_array"         -> ActionArray,
+    "apply_filters_ref_array"     -> FilterArray
   )
 
   /** The function whose first argument is the pattern to function map. */
@@ -172,12 +176,18 @@ object PhpCallbacks:
           d.function == NoFunction && lower(call.name).startsWith("apply_filters")
       ).map { d =>
         val value = argument(call, 2).toList
-        if d ne HookArray then value
+        if d ne FilterArray then value
         else
           value.flatMap(array =>
               elementsOf(array).fold(List(array))(_.collect { case (Some("0"), at, _) => at })
           )
       }
+
+  /** What `call` may return of its arguments when its callees are not followed, if it runs a hook:
+    * the value of a filter, and nothing for an action. `None` for every other call.
+    */
+  def valueOfHook(call: Call): Option[List[Expression]] =
+      of(call).filter(_.function == NoFunction).map(_ => filteredValue(call).getOrElse(Nil))
 
   /** The argument that is, or names, the function to call back. */
   def functionArgument(call: Call, dispatcher: Dispatcher): Option[Expression] =

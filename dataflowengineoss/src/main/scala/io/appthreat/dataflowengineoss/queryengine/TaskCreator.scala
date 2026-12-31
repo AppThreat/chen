@@ -167,8 +167,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                       resultOrigin.isFoundByValue(result.callSiteStack)
                     then
                       // The body of this callee is out of reach, so the call counts as one that
-                      // is not resolved.
-                      handedOn(everyArgument)
+                      // is not resolved. Of a hook, only the value it filters is returned.
+                      handedOn(resultOrigin.valueOfHook.getOrElse(everyArgument))
                     else
                       returnStatements.toVector.map { returnStatement =>
                         val newPath =
@@ -362,6 +362,10 @@ private class ResultOrigin(call: Call, callees: List[Method])(implicit semantics
   /** The argument that is the result as it stands, when nothing is known to change it. */
   def unfilteredValue: Option[List[Expression]] =
       PhpCallbacks.unfilteredValue(call, callees).filter(_ => isPhp)
+
+  /** What the call returns of its arguments if it runs a hook. */
+  def valueOfHook: Option[List[Expression]] =
+      dispatcher.flatMap(_ => PhpCallbacks.valueOfHook(call))
 
   /** The value of a filter that is run again by one of its own handlers. The handlers are being
     * followed already, and following them once more from each of them grows with every level.

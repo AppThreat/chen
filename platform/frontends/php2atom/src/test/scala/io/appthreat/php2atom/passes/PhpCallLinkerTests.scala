@@ -153,4 +153,147 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
       targets(cpg, "do_action(\"init\",1)") should contain("Job->run")
       targets(cpg, "apply_filters(\"title\",2)") should contain("a")
   }
+
+  /** The classes whose `run` the call to it at the end of `program` reaches. */
+  private def reached(program: String): List[String] =
+    val classes = "class A { function run() {} } class B { function run() {} } " +
+        "class C { function run() {} } "
+    val cpg = code(s"<?php\n$classes\n$program\n")
+    cpg.call.name("run").code(".*7\\)").callee.isExternal(false).fullName.l.sorted
+        .map(_.stripSuffix("->run"))
+
+  "a factory gives an object of the class it is called with" in {
+      val make = "function make($c) { return new $c(); } make('B'); make('C')->run(1);"
+
+      reached(s"$make make('A')->run(7);") shouldBe List("A")
+      reached(s"$make $$o = make('A'); $$o->run(7);") shouldBe List("A")
+      reached(s"$make make(c: 'A')->run(7);") shouldBe List("A")
+      reached(s"$make make(A::class)->run(7);") shouldBe List("A")
+      reached(s"$make const N = 'A'; make(N)->run(7);") shouldBe List("A")
+      reached(s"$make define('N', 'A'); make(N)->run(7);") shouldBe List("A")
+      reached(s"$make class K { const N = 'A'; } make(K::N)->run(7);") shouldBe List("A")
+      reached(
+        s"$make class K { const N = 'A'; } class L extends K {} make(L::N)->run(7);"
+      ) shouldBe List("A")
+      reached(s"$make function f($$x) { return make($$x); } f('B'); f('A')->run(7);") shouldBe
+          List("A")
+  }
+
+  "a factory that may be called with one of several classes gives any of them" in {
+      val make = "function make($c) { return new $c(); } make('C');"
+
+      reached(s"$make make($$x ? 'A' : 'B')->run(7);") shouldBe List("A", "B")
+      reached(s"$make $$n = 'A'; if ($$x) { $$n = 'B'; } make($$n)->run(7);") shouldBe
+          List("A", "B")
+      reached(
+        s"$make if ($$x) { $$o = make('A'); } else { $$o = make('B'); } $$o->run(7);"
+      ) shouldBe List("A", "B")
+  }
+
+  "a factory called with a name that is not known gives what any call makes" in {
+      val make = "function make($c = 'A') { return new $c(); } make('A'); make('B');"
+
+      reached(s"$make make($$_GET['c'])->run(7);") shouldBe List("A", "B")
+      reached(s"$make make(...$$x)->run(7);") shouldBe List("A", "B")
+      reached(s"$make make()->run(7);") shouldBe List("A", "B")
+      reached(s"$make make($$x ? 'A' : $$_GET['c'])->run(7);") shouldBe List("A", "B")
+  }
+
+  "a factory that looks its class up gives the class of the key" in {
+      val map = "function make($k) { $m = ['a' => 'A', 'b' => 'B']; $c = $m[$k]; return new $c(); }"
+
+      reached(s"$map make('b'); make('a')->run(7);") shouldBe List("A")
+      reached(s"$map make('b'); make($$_GET['k'])->run(7);") shouldBe List("A", "B")
+      reached(s"$map make('other')->run(7);") shouldBe List("A", "B")
+      reached(
+        "function make($k) { switch ($k) { case 'a': return new A(); default: return new B(); } }" +
+            " make('a')->run(7);"
+      ) shouldBe List("A", "B")
+      reached(
+        "function make($k) { $c = \"{$k}\"; return new $c(); } make('B'); make('A')->run(7);"
+      ) shouldBe List("A")
+  }
+
+  "a filter on the name of the class adds the classes its handlers return" in {
+      val make = "function make($c) { $f = apply_filters('cls', $c); if (class_exists($f)) " +
+          "{ $c = $f; } return new $c(); } make('C');"
+
+      reached(s"$make make('A')->run(7);") shouldBe List("A")
+      reached(
+        s"$make function h($$c) { return 'B'; } add_filter('cls', 'h'); make('A')->run(7);"
+      ) shouldBe List("A", "B")
+      reached(
+        s"$make function h($$c) { return $$c; } add_filter('cls', 'h'); make('A')->run(7);"
+      ) shouldBe List("A")
+      reached(
+        s"$make function h($$c) { return get_option('c'); } add_filter('cls', 'h'); " +
+            "make('A')->run(7);"
+      ) shouldBe List("A", "C")
+  }
+
+  "a static factory gives an object of the class it is called on" in {
+      val base = "abstract class P { static function make() { return new static(); } " +
+          "static function named() { $c = static::class; return new $c(); } " +
+          "function me() { return $this; } function run() {} } " +
+          "class X extends P { function run() {} static function up() { return parent::make(); } } " +
+          "class Y extends P { function run() {} }"
+
+      reached(s"$base X::make()->run(7);") shouldBe List("X")
+      reached(s"$base X::named()->run(7);") shouldBe List("X")
+      reached(s"$base X::up()->run(7);") shouldBe List("X")
+      reached(s"$base X::make()->me()->run(7);") shouldBe List("X")
+      reached(s"$base $$o = $$x ? X::make() : Y::make(); $$o->run(7);") shouldBe List("X", "Y")
+      reached(s"$base P::named()->run(7);") shouldBe List("X", "Y")
+      reached(
+        s"$base class F { static function of($$c): P { return new $$c(); } } F::of('Y'); " +
+            "F::of('X')->run(7);"
+      ) shouldBe List("X")
+      reached(
+        s"$base class F { static function of($$c): P { return new $$c(); } } F::of('Y'); " +
+            "F::of($_GET['c'])->run(7);"
+      ) shouldBe List("X", "Y")
+  }
+
+  "a trait's factory gives an object of the class that uses it" in {
+      reached(
+        "trait T { static function make() { return new static(); } } " +
+            "class X { use T; function run() {} } class Y { use T; function run() {} } " +
+            "X::make()->run(7);"
+      ) shouldBe List("X")
+  }
+
+  "the method of an abstract class is reached when a subclass inherits it" in {
+      val base = "abstract class P { function run() {} } class X extends P { function run() {} } "
+
+      reached(s"$base function f(P $$p) { $$p->run(7); }") shouldBe List("X")
+      reached(s"$base class Y extends P {} function f(P $$p) { $$p->run(7); }") shouldBe
+          List("P", "X")
+      reached(
+        s"$base abstract class Q extends P { function run() {} } class Z extends Q {} " +
+            "function f(P $p) { $p->run(7); }"
+      ) shouldBe List("Q", "X")
+      reached("abstract class P { function run() {} } function f(P $p) { $p->run(7); }") shouldBe
+          List("P")
+      reached(
+        "abstract class P { private function run() {} function go() { $this->run(7); } } " +
+            "class X extends P {}"
+      ) shouldBe List("P")
+      reached(
+        "interface I { function run(); } abstract class P implements I { function run() {} } " +
+            "class X extends P {} class Y implements I { function run() {} } " +
+            "function f(I $i) { $i->run(7); }"
+      ) shouldBe List("P", "Y")
+  }
+
+  "a foreach over an object does not run its __call" in {
+      val cpg = code("<?php\nclass M { function __call($n, $a) {} }\n" +
+          "class I implements Iterator { function current(): mixed { return 1; } }\n" +
+          "function m() { return new M(); }\nforeach (m() as $a) {}\nforeach (new I() as $b) {}\n")
+      def steps(line: Int) =
+          cpg.call.name("current").filter(_.lineNumber.contains(line)).callee
+              .isExternal(false).fullName.toSet
+
+      steps(5) shouldBe Set.empty
+      steps(6) shouldBe Set("I->current")
+  }
 end PhpCallLinkerTests

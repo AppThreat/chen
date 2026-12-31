@@ -1,10 +1,10 @@
 package io.appthreat.x2cpg.passes.callgraph
 
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.{EvaluationStrategies, Operators}
+import io.shiftleft.codepropertygraph.generated.{EvaluationStrategies, ModifierTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.PhpCallbacks
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks}
 
 import java.util.Locale
 import scala.collection.mutable
@@ -46,6 +46,10 @@ end PhpValue
   * The order of the statements is not looked at: a variable holds what any assignment in its
   * function gives it. Properties are told apart by name and class, not by object.
   *
+  * A function that a call runs is looked at for that call, in a [[Context]]: `make("A")` with
+  * `function make($c) { return new $c; }` is an `A`, although another call passes "B". Where the
+  * call does not say what a parameter holds, it holds what any call in the project passes.
+  *
   * Every answer is kept. One question follows at most [[PhpValues.MaxDepth]] steps through
   * variables, properties and calls, and visits at most [[PhpValues.MaxSteps]] expressions; what
   * lies beyond is `Unknown`.
@@ -59,6 +63,29 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
   private val Nothing: Values  = Set.empty
   private val NotKnown: Values = Set(Unknown)
 
+  /** The call a function is looked at for, and the call that one is looked at for, if any.
+    *
+    * @param self
+    *   the objects or classes the method is called on, empty when they are not known
+    */
+  private final class Context(
+    val method: Method,
+    val call: Call,
+    val self: Set[Instance],
+    outer: Option[Context]
+  ):
+    val calls: List[Long] = call.id() :: outer.fold(Nil)(_.calls)
+
+    /** What an argument of the call holds. */
+    def argument(e: Expression, depth: Int): Values = of(e, depth, outer)
+
+  private type In = Option[Context]
+
+  private def callsOf(in: In): List[Long] = in.fold(Nil)(_.calls)
+
+  private val knownInCall = mutable.HashMap.empty[(Long, List[Long]), Values]
+  private val variablesInCall =
+      mutable.HashMap.empty[(Long, String, List[Long]), Values]
   private val known      = mutable.HashMap.empty[Long, Values]
   private val variables  = mutable.HashMap.empty[(Long, String), Values]
   private val properties = mutable.HashMap.empty[(String, Set[Long]), Values]
@@ -94,7 +121,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
             val result =
                 try
                   val all = compute
-                  if all.sizeIs > MaxValues then all.take(MaxValues) + Unknown else all
+                  if all.sizeIs > MaxValues then mostTelling(all) + Unknown else all
                 finally
                   nested -= 1
                   unfinished -= key
@@ -105,26 +132,85 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
               steps = 0
             result
 
-  def of(e: Expression, depth: Int): Values =
+  /** As many values as are kept, the objects and functions before the texts, of which a variable
+    * may hold any number.
+    */
+  private def mostTelling(all: Values): Values =
+    val (texts, others) = all.partition(_.isInstanceOf[Text])
+    (others.iterator ++ texts.iterator).take(MaxValues).toSet
+
+  /** Forgets every answer. They may have been given before all handlers of the hooks were known. */
+  def forget(): Unit =
+      List(knownInCall, variablesInCall, known, variables, properties).foreach(_.clear())
+
+  def of(e: Expression, depth: Int): Values = of(e, depth, None)
+
+  private def of(e: Expression, depth: Int, in: In): Values =
       e match
         case l: Literal =>
             val code = l.code
             if code.nonEmpty && (code.head == '"' || code.head == '\'') then
               PhpCallbacks.literal(l).map(Text(_)).toSet
             else Nothing
-        case t: TypeRef    => classNames(t)
+        case t: TypeRef    => classNames(t, in)
         case r: MethodRef  => orNotKnown(r._refOut.collectAll[Method].map(Function(_)).toSet)
-        case i: Identifier => ofVariable(i.method, i.name, depth)
-        case b: Block      => memoised(known, b.id(), depth)(ofBlock(b, depth))
-        case c: Call       => memoised(known, c.id(), depth)(ofCall(c, depth + 1))
-        case _             => NotKnown
+        case i: Identifier => ofVariable(i.method, i.name, depth, in)
+        case b: Block =>
+            madeByName(b, in).getOrElse(memoisedIn(b, depth, in)(ofBlock(b, depth, in)))
+        case c: Call => memoisedIn(c, depth, in)(ofCall(c, depth + 1, in))
+        case _       => NotKnown
+
+  private def memoisedIn(e: Expression, depth: Int, in: In)(compute: => Values): Values =
+      if in.isEmpty then memoised(known, e.id(), depth)(compute)
+      else memoised(knownInCall, (e.id(), callsOf(in)), depth)(compute)
+
+  /** The expressions that say what they are first, so that they are looked at when the steps do not
+    * suffice for all.
+    */
+  private def simplestFirst(expressions: List[Expression]): List[Expression] =
+      if expressions.sizeIs < 2 then expressions
+      else
+        expressions.sortBy {
+            case _: Call       => 2
+            case _: Identifier => 1
+            case _             => 0
+        }
+
+  /** Whether a value says what it is. */
+  private def isSettled(value: PhpValue): Boolean =
+      value match
+        case Unknown | Open | External => false
+        case _                         => true
 
   private def orNotKnown(found: Values): Values = if found.isEmpty then NotKnown else found
 
-  private def classNames(t: TypeRef): Values =
+  private def classNames(t: TypeRef, in: In): Values =
       if Keywords.contains(lower(t.typeFullName)) then
-        classes.named(t.typeFullName, t.method).map(td => Text(td.fullName)).toSet
+        val objects = classesMeant(t.typeFullName, t.method, in)
+        objects.flatMap { o =>
+          val below = if o.exact then Nil else classes.subclasses(o.cls)
+          val all   = if below.nonEmpty && isAbstract(o.cls) then below else o.cls :: below
+          all.map(td => Text(td.fullName))
+        }
       else Set(Text(t.typeFullName))
+
+  /** The classes a name means: for `static` the one the method is called on, where that is known,
+    * and any subclass otherwise.
+    */
+  private def classesMeant(name: String, method: Method, in: In): Set[Instance] =
+    val isStatic = lower(name) == Static
+    in.filter(c => isStatic && isWithin(method, c)).map(_.self).filter(_.nonEmpty).getOrElse(
+      classes.named(name, method).map(new Instance(_, exact = !isStatic)).toSet
+    )
+
+  private def isAbstract(td: TypeDecl): Boolean =
+      td.modifier.modifierType.contains(ModifierTypes.ABSTRACT)
+
+  /** Whether the method is the one of the context, or a closure written in it. */
+  private def isWithin(method: Method, context: Context): Boolean =
+      method == context.method ||
+          method != null && method.typeDecl.isEmpty &&
+          classes.outer(method).exists(isWithin(_, context))
 
   // ---- what is written where ----
 
@@ -140,6 +226,11 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
   private val globalsOf      = mutable.HashMap.empty[Long, Set[String]]
   private val globalWrites   = mutable.HashMap.empty[String, mutable.ListBuffer[Expression]]
   private val checkedAgainst = mutable.HashMap.empty[Target, mutable.ListBuffer[Expression]]
+
+  /** The values of the constants, by the class in lower case, empty for `const` and `define`
+    * outside of one, and the name.
+    */
+  private val constants = mutable.HashMap.empty[(String, String), mutable.ListBuffer[Expression]]
 
   /** What is also written in ways that are not looked at: through a reference, or by a name that is
     * computed.
@@ -203,6 +294,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
           c.argumentOption(1).foreach(target =>
               c.argument.filter(_.argumentIndex > 1).foreach(writeElement(target, None, _))
           )
+        else if c.name == "define" then
+          for
+            name <- c.argumentOption(1).flatMap(PhpCallbacks.literal); value <- c.argumentOption(2)
+          do writeConstant("", name, value)
         else if c.name == Operators.instanceOf then
           (c.argumentOption(1), c.argumentOption(2)) match
             case (Some(i: Identifier), Some(cls)) =>
@@ -222,10 +317,16 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       method != null && method.name == GlobalMethod ||
           method != null && globalsOf.get(method.id()).exists(_.contains(name))
 
+  private def writeConstant(cls: String, name: String, value: Expression): Unit =
+      constants.getOrElseUpdate((cls, name), mutable.ListBuffer.empty) += value
+
   private def write(target: Expression, value: Expression): Unit =
       target match
         case i: Identifier if i.code.startsWith("$$") => methodsNamingAtRunTime += methodId(i)
         case i: Identifier =>
+            if i.method != null && i.method.name == ConstantsMethod then
+              val cls = i.method.fullName.stripSuffix(ConstantsMethod).stripSuffix("::")
+              writeConstant(lower(cls), i.name, value)
             variableWrites.getOrElseUpdate(
               (methodId(i), i.name),
               mutable.ListBuffer.empty
@@ -272,20 +373,33 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
   // ---- variables ----
 
   def ofVariable(method: Method, name: String, depth: Int): Values =
-      if method == null then NotKnown
-      else if name == This then classes.enclosing(method).map(Instance(_, exact = false)).toSet
-      else memoised(variables, (method.id(), name), depth)(computeVariable(method, name, depth + 1))
+      ofVariable(method, name, depth, None)
 
-  private def computeVariable(method: Method, name: String, depth: Int): Values =
+  private def ofVariable(method: Method, name: String, depth: Int, in: In): Values =
+      if method == null then NotKnown
+      else if name == This then
+        in.filter(isWithin(method, _)).map(_.self).filter(_.nonEmpty).getOrElse(
+          classes.enclosing(method).map(Instance(_, exact = false)).toSet
+        ).toSet
+      else if in.isEmpty then
+        memoised(variables, (method.id(), name), depth)(
+          computeVariable(method, name, depth + 1, in)
+        )
+      else
+        memoised(variablesInCall, (method.id(), name, callsOf(in)), depth)(
+          computeVariable(method, name, depth + 1, in)
+        )
+
+  private def computeVariable(method: Method, name: String, depth: Int, in: In): Values =
     val key      = (method.id(), name)
-    val written  = variableWrites.get(key).toList.flatten
+    val written  = simplestFirst(variableWrites.get(key).toList.flatten)
     val elements = variableElements.get(key).toList.flatten
     val global   = isGlobal(method, name)
     val param    = parametersOf(method).get(name)
 
-    val assigned = written.flatMap(of(_, depth)).toSet ++
+    val assigned = written.flatMap(of(_, depth, in)).toSet ++
         Option.when(elements.nonEmpty)(Elements(elements))
-    val passed = param.fold(Nothing)(ofParameter(_, depth))
+    val passed = param.fold(Nothing)(ofParameter(_, depth, in))
     val shared =
         if global && (method.name != GlobalMethod || written.isEmpty) then
           globalWrites.get(name) match
@@ -296,7 +410,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     val captured =
         if written.isEmpty && param.isEmpty && !global then
           classes.outer(method) match
-            case Some(outer)              => ofVariable(outer, name, depth)
+            case Some(outer)              => ofVariable(outer, name, depth, in)
             case None if elements.isEmpty => NotKnown
             case None                     => Nothing
         else Nothing
@@ -310,7 +424,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     if all.exists(_.isInstanceOf[Instance]) then all
     else
       // `if ($x instanceof C)` is written for the objects that are one
-      val checked = checkedAgainst.get(key).toList.flatten.flatMap(of(_, depth)).collect {
+      val checked = checkedAgainst.get(key).toList.flatten.flatMap(of(_, depth, in)).collect {
           case Text(cls) => classes.named(cls, method)
       }.flatten
       if checked.isEmpty then all
@@ -325,12 +439,29 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         method.parameter.filter(_.index > 0).map(p => p.name -> p).toMap
       )
 
-  private def ofParameter(param: MethodParameterIn, depth: Int): Values =
+  private def ofParameter(param: MethodParameterIn, depth: Int, in: In): Values =
       declaredClass(param.typeFullName, param.method).getOrElse {
-          val (arguments, areAll) = argumentsFor(param, depth)
-          if arguments.isEmpty then Set(Open)
-          else arguments.flatMap(of(_, depth)).toSet ++ Option.when(!areAll)(Unknown)
+          in.filter(_.method == param.method).flatMap(passedIn(_, param, depth)) match
+            case Some(passed) if passed.forall(isSettled) => passed
+            case passed => passed.getOrElse(Nothing) ++ ofParameterInAnyCall(param, depth)
       }
+
+  /** What the call of the context passes, `None` when that is not written there. */
+  private def passedIn(context: Context, param: MethodParameterIn, depth: Int): Option[Values] =
+    val arguments = ArgumentBinding.argumentsBinding(context.call, param).toList
+    Option.when(arguments.nonEmpty && !param.isVariadic && !arguments.exists(isUnpack))(
+      arguments.flatMap(context.argument(_, depth)).toSet
+    )
+
+  private def isUnpack(e: Expression): Boolean =
+      e match
+        case c: Call => ArgumentBinding.IterableUnpackCalls.contains(c.name)
+        case _       => false
+
+  private def ofParameterInAnyCall(param: MethodParameterIn, depth: Int): Values =
+    val (arguments, areAll) = argumentsFor(param, depth)
+    if arguments.isEmpty then Set(Open)
+    else arguments.flatMap(of(_, depth)).toSet ++ Option.when(!areAll)(Unknown)
 
   private val classesInType = mutable.HashMap.empty[String, List[String]]
 
@@ -394,10 +525,11 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
 
   // ---- properties ----
 
-  private def ofProperty(access: Call, depth: Int): Values =
+  private def ofProperty(access: Call, depth: Int, in: In): Values =
       memberName(access).fold(NotKnown) { name =>
-        val holders = access.argumentOption(1).fold(Nothing)(ownersOf(_, access.method, depth))
-        val owners  = holders.collect { case Instance(td, _) => td }
+        val holders =
+            access.argumentOption(1).fold(Nothing)(ownersOf(_, access.method, depth, in))
+        val owners = holders.collect { case Instance(td, _) => td }
         if owners.nonEmpty then
           memoised(properties, (name, owners.map(_.id())), depth)(
             propertyOf(name, owners, depth + 1)
@@ -405,8 +537,46 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         else orNotKnown(holders.intersect(Set(Open, External)))
       }
 
+  /** What a constant holds: `C::NAME`, `static::NAME` or `NAME`. The case of an enumeration is an
+    * object and not looked for here.
+    */
+  private def ofConstant(access: Call, depth: Int, in: In): Values =
+    def valuesOf(cls: String, name: String): Option[Values] =
+        constants.get((cls, name)).map(_.toList.flatMap(of(_, depth)).toSet)
+
+    def inherited(td: TypeDecl, name: String, seen: Set[TypeDecl]): Values =
+        if seen.contains(td) || td.code.startsWith("enum ") then Nothing
+        else
+          valuesOf(lower(td.fullName), name).getOrElse(
+            td.inheritsFromTypeFullName.toList.flatMap(classes.named(_, access.method))
+                .flatMap(inherited(_, name, seen + td)).toSet
+          )
+
+    if access.code.drop(access.code.lastIndexOf("::") + 2).startsWith("$") &&
+      access.code.contains("::") || access.code.contains("->")
+    then Nothing
+    else
+      (access.argumentOption(1), memberName(access)) match
+        case (Some(i: Identifier), Some(name)) if i.name == GlobalMethod =>
+            valuesOf("", name.drop(name.lastIndexOf('\\') + 1)).getOrElse(Nothing)
+        case (Some(cls), Some(name)) if !cls.code.startsWith("$") =>
+            val written = cls match
+              case t: TypeRef    => t.typeFullName
+              case i: Identifier => i.name
+              case other         => other.code
+            classesMeant(written, access.method, in).flatMap { o =>
+                inherited(o.cls, name, Set.empty) ++
+                    (if o.exact then Nothing
+                     else
+                       classes.subclasses(o.cls).flatMap(inherited(_, name, Set.empty)).toSet
+                    )
+            }
+        case _ => Nothing
+    end if
+  end ofConstant
+
   /** The class before a `::`, or the objects before a `->`. */
-  private def ownersOf(base: Expression, method: Method, depth: Int): Values =
+  private def ownersOf(base: Expression, method: Method, depth: Int, in: In = None): Values =
     def named(name: String): Values =
         classes.named(name, method) match
           case Nil   => Set(External)
@@ -414,7 +584,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     base match
       case t: TypeRef                               => named(t.typeFullName)
       case i: Identifier if !i.code.startsWith("$") => named(i.name)
-      case other                                    => of(other, depth)
+      case other                                    => of(other, depth, in)
 
   private def propertyOf(name: String, owners: Set[TypeDecl], depth: Int): Values =
     // `None` when the object is not known
@@ -442,47 +612,60 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
 
   // ---- calls ----
 
-  private def ofBlock(block: Block, depth: Int): Values =
-    val assignments = block._astOut.collect {
-        case c: Call if c.name == Operators.assignment => c
-    }.toList
-    assignments.flatMap(_.argumentOption(2)).collectFirst {
-        case c: Call if c.name == Operators.alloc => c
-    } match
-      case Some(alloc) => created(alloc, depth)
-      case None =>
-          PhpCallbacks.elementsOf(block) match
-            case Some(elements) => Set(Elements(elements.map((key, _, value) => (key, value))))
-            case None           => NotKnown
+  private def allocOf(block: Block): Option[Call] =
+      block._astOut.collect { case c: Call if c.name == Operators.assignment => c }
+          .flatMap(_.argumentOption(2))
+          .collectFirst { case c: Call if c.name == Operators.alloc => c }
+
+  /** The object of a `new C` that names its class, which takes no steps to find. */
+  private def madeByName(block: Block, in: In): Option[Values] =
+      allocOf(block).filter(_.argument.isEmpty).map(created(_, 0, in))
+
+  private def ofBlock(block: Block, depth: Int, in: In): Values =
+      allocOf(block) match
+        case Some(alloc) => created(alloc, depth, in)
+        case None =>
+            PhpCallbacks.elementsOf(block) match
+              case Some(elements) => Set(Elements(elements.map((key, _, value) => (key, value))))
+              case None           => NotKnown
 
   /** `new C`, `new static`, `new $name`. */
-  private def created(alloc: Call, depth: Int): Values =
+  private def created(alloc: Call, depth: Int, in: In): Values =
       alloc.argument.headOption match
         case Some(name) =>
-            of(name, depth).flatMap {
-                case Text(cls)       => instances(cls, alloc.method)
-                case Instance(td, _) => Set(Instance(td, exact = true))
-                case other           => Set(other)
+            val inCall = of(name, depth, in)
+            // the call does not say which class it is, so it may be any that the project names
+            val names =
+                if in.isEmpty || inCall.forall(isSettled) then inCall
+                else inCall ++ of(name, depth)
+            names.flatMap {
+                case Text(cls)   => instances(cls, alloc.method, in)
+                case i: Instance => Set(i)
+                case other       => Set(other)
             }
-        case None => instances(alloc.code.stripSuffix(".<alloc>()"), alloc.method)
+        case None => instances(alloc.code.stripSuffix(".<alloc>()"), alloc.method, in)
 
-  private def instances(cls: String, method: Method): Values =
-      classes.named(cls, method) match
-        case Nil   => Set(External)
-        case found => found.map(Instance(_, exact = lower(cls) != "static")).toSet
+  private def instances(cls: String, method: Method, in: In): Values =
+      classesMeant(cls, method, in) match
+        case none if none.isEmpty => Set(External)
+        case found                => found.toSet
 
-  private def ofCall(call: Call, depth: Int): Values =
-    def argument(index: Int): Values = call.argumentOption(index).fold(Nothing)(of(_, depth))
-    def anyArgument: Values          = call.argument.l.flatMap(of(_, depth)).toSet
+  private def ofCall(call: Call, depth: Int, in: In): Values =
+    def argument(index: Int): Values =
+        call.argumentOption(index).fold(Nothing)(of(_, depth, in))
+    def anyArgument: Values = call.argument.l.flatMap(of(_, depth, in)).toSet
     call.name match
       case Operators.assignment  => argument(2)
       case Operators.conditional => argument(2) ++ argument(3)
       case CoalesceAssignment | "<operator>.elvis" | "<operator>.coalesce" => anyArgument
       case Operators.cast                                                  => argument(2)
       case "clone" | "<operator>.errorSuppress" | Operators.addressOf      => argument(1)
-      case "<operator>.concat"                  => joined(argument(1), argument(2))
-      case Operators.fieldAccess                => ofProperty(call, depth)
-      case Operators.indexAccess                => ofElement(call, depth)
+      case "<operator>.concat" => joined(List(argument(1), argument(2)))
+      case "encaps"            => joined(call.argument.l.map(of(_, depth, in)))
+      case Operators.fieldAccess =>
+          val constant = ofConstant(call, depth, in)
+          if constant.isEmpty then ofProperty(call, depth, in) else constant
+      case Operators.indexAccess                => ofElement(call, depth, in)
       case name if name.startsWith("<operator") => NotKnown
       case _ if call.argument.isIdentifier.exists(isPlaceholder) =>
           classes.callees(call, depth).map(Function(_)).toSet
@@ -490,55 +673,164 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       case "bind" if call.code.contains("Closure::") => argument(1)
       case "bindTo"                                  => argument(0)
       case "current" if call.methodFullName == "Iterator.current" =>
-          elementsOf(argument(0), None, depth)
+          elementsOf(argument(0), None, depth, in)
       case name if KeepsElements.contains(name) =>
           anyArgument.map(v => if v.isInstanceOf[Elements] || v == Open then v else Unknown)
-      case _ => returned(call, depth)
+      case _ =>
+          PhpCallbacks.filteredValue(call) match
+            case Some(value) => filtered(call, value, depth, in)
+            case None        => returned(call, depth, in)
     end match
   end ofCall
 
+  /** What a filter of WordPress returns: the value it is given, or what a handler makes of it. */
+  private def filtered(call: Call, value: List[Expression], depth: Int, in: In): Values =
+    val (handlers, areAll) = classes.handlers(call, depth)
+    value.flatMap(of(_, depth, in)).toSet ++
+        handlers.take(MaxValues).flatMap(returnedBy(_, call, depth, in)) ++
+        Option.when(!areAll || handlers.sizeIs > MaxValues)(Unknown)
+
   private def isPlaceholder(i: Identifier): Boolean = i.name == "..." && i.code == "..."
 
-  private def joined(left: Values, right: Values): Values =
-      if !(left ++ right).forall(_.isInstanceOf[Text]) then NotKnown
+  private def joined(parts: List[Values]): Values =
+      if !parts.forall(_.forall(_.isInstanceOf[Text])) then NotKnown
       else
-        orNotKnown((for
-          case Text(a) <- left.iterator
-          case Text(b) <- right.iterator
-        yield Text(a + b)).toSet)
+        orNotKnown(
+          parts.foldLeft(Set("")) { (written, part) =>
+              if written.sizeIs > MaxValues then Set.empty
+              else for a <- written; case Text(b) <- part yield a + b
+          }.map(Text(_))
+        )
 
-  private def ofElement(access: Call, depth: Int): Values =
+  private def ofElement(access: Call, depth: Int, in: In): Values =
       access.argumentOption(1) match
         case Some(i: Identifier) if i.name == "GLOBALS" =>
             orNotKnown(
               literalAt(access).flatMap(globalWrites.get).toList.flatten.flatMap(of(_, depth)).toSet
             )
-        case Some(base) => elementsOf(of(base, depth), literalAt(access), depth)
-        case None       => NotKnown
+        case Some(base) =>
+            val arrays  = of(base, depth, in)
+            val written = literalAt(access).map(Set(_))
+            val isChoice = arrays.exists {
+                case Elements(entries) => entries.count(_._1.isDefined) > 1
+                case _                 => false
+            }
+            val keys =
+                if written.isEmpty && isChoice then keysPassed(access, depth, in) else written
+            elementsOf(arrays, keys, depth, in, isWritten = written.isDefined)
+        case None => NotKnown
 
-  /** The element of a literal key, or every element when the key is not known. */
-  private def elementsOf(arrays: Values, key: Option[String], depth: Int): Values =
+  /** The texts a key may be in a function looked at for one call. */
+  private def keysPassed(access: Call, depth: Int, in: In): Option[Set[String]] =
+      in.flatMap(_ => access.argumentOption(2)).map(of(_, depth, in)).filter(keys =>
+          keys.nonEmpty && keys.forall(_.isInstanceOf[Text])
+      ).map(_.collect { case Text(key) => key })
+
+  /** The elements of these keys, or every element when the key is not known.
+    *
+    * @param isWritten
+    *   whether the key is a literal in the access itself
+    */
+  private def elementsOf(
+    arrays: Values,
+    keys: Option[Set[String]],
+    depth: Int,
+    in: In,
+    isWritten: Boolean = true
+  ): Values =
       arrays.flatMap {
           case Elements(entries) =>
-              val matching = entries.filter((k, _) => key.isEmpty || k.isEmpty || k == key)
-              if matching.isEmpty then NotKnown
-              else matching.flatMap((_, value) => of(value, depth))
+              val matching =
+                  entries.filter((k, _) => keys.isEmpty || k.isEmpty || keys.get.contains(k.get))
+              // none is written under a key that was passed: the array has others too
+              if matching.isEmpty && !isWritten then
+                NotKnown ++ entries.flatMap((_, value) => of(value, depth, in))
+              else if matching.isEmpty then NotKnown
+              else matching.flatMap((_, value) => of(value, depth, in))
           case Open => Set(Open)
           case _    => NotKnown
       }
 
   /** What the functions a call runs return. */
-  private def returned(call: Call, depth: Int): Values =
+  private def returned(call: Call, depth: Int, in: In): Values =
     val callees = classes.callees(call, depth)
     if callees.isEmpty then Set(External)
     else
-      callees.take(MaxValues).flatMap { m =>
-          if isGenerator(m) then Set(Generator(m))
-          else
-            declaredClass(m.methodReturn.typeFullName, m).getOrElse(
-              returnsOf(m).flatMap(of(_, depth)).toSet
-            )
-      }.toSet ++ Option.when(callees.sizeIs > MaxValues)(Unknown)
+      callees.take(MaxValues).flatMap(returnedBy(_, call, depth, in)).toSet ++
+          Option.when(callees.sizeIs > MaxValues)(Unknown)
+
+  private def returnedBy(m: Method, call: Call, depth: Int, in: In): Values =
+      if isGenerator(m) then Set(Generator(m))
+      else
+        val context       = contextOf(m, call, depth, in)
+        def valuesOfThose = returnsOf(m).flatMap(of(_, depth, context)).toSet
+        declaredClass(m.methodReturn.typeFullName, m) match
+          case None                                => valuesOfThose
+          case Some(declared) if context.isDefined =>
+              // the call may say which subclass of the declared one it is
+              val found = valuesOfThose
+              if found.nonEmpty && found.forall(_.isInstanceOf[Instance]) then found else declared
+          case Some(declared) => declared
+
+  /** The context to look at a function in for a call, `None` when its result does not depend on the
+    * call, or when the calls are nested too deeply or the question has taken many steps already. It
+    * is then looked at for all calls together, which takes fewer steps.
+    */
+  private def contextOf(m: Method, call: Call, depth: Int, in: In): In =
+      Option.when(
+        steps <= MaxStepsInCalls && callsOf(in).sizeIs < MaxContexts && !callsOf(in).contains(
+          call.id()
+        ) &&
+            !PhpCallbacks.isMagicCall(call, m) && dependsOnCall(m)
+      )(new Context(m, call, calledOn(m, call, depth, in), in))
+
+  /** The objects, or for `C::m()` the class, a method is called on. */
+  private def calledOn(m: Method, call: Call, depth: Int, in: In): Set[Instance] =
+      if m.typeDecl.isEmpty || PhpCallbacks.of(call, m).isDefined then Set.empty
+      else
+        classes.writtenClass(call) match
+          case Some(cls) if Keywords.contains(lower(cls)) =>
+              // `self::m()` and `parent::m()` hand on the class too
+              in.filter(isWithin(call.method, _)).fold(Set.empty)(_.self)
+          case Some(cls) if m.modifier.modifierType.exists(_ == ModifierTypes.STATIC) =>
+              // `P::m()` of an abstract `P` can only make an object of a subclass
+              classes.named(cls, call.method).map(td =>
+                  new Instance(td, exact = !isAbstract(td))
+              ).toSet
+          case Some(_) => Set.empty
+          case None =>
+              val on      = call.argumentOption(0).fold(Nothing)(of(_, depth, in))
+              val objects = on.collect { case i: Instance => i }
+              if objects.size == on.size then objects else Set.empty
+
+  private val dependent = mutable.LongMap.empty[Boolean]
+
+  /** Whether what a function returns is made of its parameters, of `static` or of `$this`. */
+  private def dependsOnCall(m: Method): Boolean =
+      dependent.getOrElseUpdate(
+        m.id(), {
+            val names = parametersOf(m).keySet
+            val seen  = mutable.Set.empty[String]
+            val queue = mutable.Queue.from(returnsOf(m))
+            var found = queue.exists {
+                case i: Identifier => i.name == This
+                case _             => false
+            }
+            while !found && queue.nonEmpty do
+              queue.dequeue().ast.foreach {
+                  case i: Identifier if names.contains(i.name) => found = true
+                  case i: Identifier if seen.add(i.name) =>
+                      val key = (m.id(), i.name)
+                      queue ++= variableWrites.get(key).toList.flatten
+                      queue ++= variableElements.get(key).toList.flatten.map(_._2)
+                  case t: TypeRef if lower(t.typeFullName) == Static => found = true
+                  // `self::` and `parent::` hand `static` on to the method they call
+                  case c: Call if HandsOnStatic.exists(c.code.startsWith) => found = true
+                  case _                                                  =>
+              }
+            found
+        }
+      )
 
   private val generators: mutable.Set[Long] =
       cpg.controlStructure.collect { case GeneratorYield(y) => methodId(y) }.to(mutable.Set)
@@ -550,7 +842,9 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
   private def returnsOf(m: Method): List[Expression] =
       returnCache.getOrElseUpdate(
         m.id(),
-        m.ast.isReturn.filter(_.method == m).flatMap(_.astChildren).collectAll[Expression].l
+        simplestFirst(
+          m.ast.isReturn.filter(_.method == m).flatMap(_.astChildren).collectAll[Expression].l
+        )
       )
 end PhpValues
 
@@ -571,17 +865,36 @@ private[callgraph] object PhpValues:
     def outer(method: Method): Option[Method]
     def callees(call: Call, depth: Int): List[Method]
 
+    /** the subclasses of a class that objects can be made of */
+    def subclasses(td: TypeDecl): List[TypeDecl]
+
+    /** the class or keyword written before the `::` of a call */
+    def writtenClass(call: Call): Option[String]
+
+    /** the handlers of a WordPress hook, and whether there can be no others */
+    def handlers(call: Call, depth: Int): (List[Method], Boolean)
+
     /** the functions that values are, or name */
     def functions(found: Iterable[PhpValue]): List[Method]
+  end Classes
 
   private val MaxDepth   = 16
-  private val MaxSteps   = 2000
+  private val MaxSteps   = 4000
   private val MaxNesting = 200
   private val MaxValues  = 32
   private val MaxCallers = 100
 
+  /** The steps after which no function is looked at for a single call any more. */
+  private val MaxStepsInCalls = MaxSteps / 2
+
+  /** The most calls a function is looked at for one within the other. */
+  private val MaxContexts = 3
+
   private val This               = "this"
+  private val Static             = "static"
+  private val HandsOnStatic      = List("static.<alloc>", "static::", "self::", "parent::")
   private val GlobalMethod       = "<global>"
+  private val ConstantsMethod    = "<clinit>"
   private val CoalesceAssignment = "<operator>.assignmentCoalesce"
   private val Keywords           = Set("self", "static", "parent")
 
