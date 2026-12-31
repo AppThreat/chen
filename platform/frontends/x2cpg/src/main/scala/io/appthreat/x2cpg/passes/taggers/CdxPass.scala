@@ -38,12 +38,12 @@ class CdxPass(
                     )
                 val claimedForms         = mutable.Map[String, mutable.Set[String]]()
                 val unambiguousJvmGroups = jvmGroupsNamingOneComponent(components)
-                val gemPaths             = rubyGemConstantPaths(components)
 
                 components.foreach(
-                  processComponent(_, claimedForms, unambiguousJvmGroups, gemPaths, dstGraph)
+                  processComponent(_, claimedForms, unambiguousJvmGroups, dstGraph)
                 )
                 applyGenericJobs(dstGraph)
+                applyRubyJobs(dstGraph)
             case Left(error) =>
                 System.err.println(s"Failed to parse cdx json: $error")
       }
@@ -52,7 +52,6 @@ class CdxPass(
     comp: Json,
     claimedForms: mutable.Map[String, mutable.Set[String]],
     unambiguousJvmGroups: Set[String],
-    gemPaths: Set[List[String]],
     dstGraph: DiffGraphBuilder
   ): Unit =
     val cursor          = comp.hcursor
@@ -69,7 +68,7 @@ class CdxPass(
         processProperties(cursor, compPurl, compType, descTags, claimedForms, dstGraph)
     if !taggedFromProperties then
       processJvmPurl(compPurl, compType, descTags, claimedForms, unambiguousJvmGroups, dstGraph)
-      processGemPurl(compPurl, compType, descTags, claimedForms, gemPaths, dstGraph)
+      processGemPurl(compPurl, claimedForms)
   end processComponent
 
   /** The versionless coordinate a purl names: its type, namespace and name. Version, qualifiers
@@ -187,48 +186,21 @@ class CdxPass(
     * (`pkg:gem/rack-attack@6.7.0`), and the constant path the name conventionally nests is what the
     * application's calls actually reference.
     *
-    * When the SBOM also carries a gem whose name extends this one (`rack` and `rack-attack`), the
-    * child's constant path shadows the parent: `Rack::Attack.throttle` matches both gems' patterns,
-    * and the call belongs to the more specific gem. The pass computes every gem's path upfront - so
-    * the decision reads the whole SBOM, not the component order - and [[tagRuby]] leaves the
-    * shadowed calls to the child. When the child is absent, nothing is shadowed and the parent
-    * keeps every call its own pattern matches.
+    * When the SBOM also carries a gem whose name extends this one (`rack` and `rack-attack`),
+    * `Rack::Attack.throttle` belongs to the more specific gem, see [[applyRubyJobs]].
     */
   private def processGemPurl(
     purl: String,
-    compType: String,
-    descTags: List[String],
-    claimedForms: mutable.Map[String, mutable.Set[String]],
-    gemPaths: Set[List[String]],
-    dstGraph: DiffGraphBuilder
+    claimedForms: mutable.Map[String, mutable.Set[String]]
   ): Unit =
       if language == Languages.RUBYSRC then
-        rubyGemName(purl).foreach { gem =>
-          val path = rubyConstantPath(gem)
-          val bpkg = rubyModulePattern(path)
-          if bpkg.nonEmpty && claim(bpkg, purl, claimedForms) then
-            val shadowers = gemPaths
-                .filter(child => child != path && child.take(path.length) == path)
-                .map(rubyModulePattern)
-                .toList
-            tagByLanguage(bpkg, purl, compType, descTags, dstGraph, shadowers = shadowers)
-        }
+        rubyGemName(purl).foreach(gem => claimRuby(rubyConstantPath(gem), purl, claimedForms))
 
   /** The gem name a `pkg:gem` purl carries, without version, platform qualifier or subpath. */
   private def rubyGemName(purl: String): Option[String] =
       Option.when(purl.startsWith("pkg:gem/"))(
         purl.stripPrefix("pkg:gem/").split("[@?#]").head
       ).filter(_.nonEmpty)
-
-  /** The constant path every `pkg:gem` component in this SBOM conventionally names, e.g.
-    * `pkg:gem/rack-attack` -> `Rack::Attack`. Read once per SBOM, so a child gem shadows its parent
-    * whichever component comes first.
-    */
-  private def rubyGemConstantPaths(components: Vector[Json]): Set[List[String]] =
-      components
-          .flatMap(c => rubyGemName(c.hcursor.downField("purl").as[String].getOrElse("")))
-          .map(rubyConstantPath)
-          .toSet
 
   /** The constant path a gem name conventionally nests: `-` separates `::` segments and `_` joins
     * the words within one (`net-http` -> `Net::HTTP`, `rack-attack` -> `Rack::Attack`,
@@ -254,22 +226,6 @@ class CdxPass(
     kept.map(_.split("_").map(word =>
         if word.isEmpty then word else s"${word.charAt(0).toUpper}${word.drop(1)}"
     ).mkString)
-
-  /** The full-name pattern for a constant path: each segment camelized with only its first letter
-    * case-sensitive (a Ruby constant must start uppercase, the rest varies - `SecureRandom`,
-    * `JSON`), segments chained with `::`, delimited the way Ruby delimits constants - a `::` chain,
-    * a method dot, any other non-word character (underscore included, so `mod_mail` is not `mail`),
-    * or the ends of the snippet.
-    */
-  private def rubyModulePattern(path: List[String]): String =
-      if path.isEmpty then ""
-      else
-        val constants = path.map { segment =>
-            if segment.isEmpty then segment
-            else s"${segment.head}(?i:${segment.drop(1)})"
-        }
-        "((.*[^A-Za-z0-9_:])|)(::)?" + constants.mkString("::") +
-            "(::.*|\\..*|[^A-Za-z0-9_].*)?"
 
   private def processPypiComponent(
     cursor: HCursor,
@@ -339,19 +295,26 @@ class CdxPass(
       if NAMESPACE_PROPERTIES.contains(nsname.stripPrefix("internal:")) then
         nsstr
             .split("[,\n]")
+            .map(_.trim)
             .filterNot(s =>
                 s.startsWith("java.") || s.startsWith("com.sun") || s.contains("test") || s.contains(
                   "mock"
                 )
             )
+            .map(_.takeWhile(_ != '$'))
+            .filter(_.nonEmpty)
             .foreach(pkg =>
-              var bpkg = pkg.takeWhile(_ != '$')
-              bpkg = normalizePackage(bpkg)
-              if bpkg.nonEmpty then
-                tagged = true
-                if claim(bpkg, purl, claimedForms) then
-                  tagByLanguage(bpkg, purl, compType, descTags, dstGraph)
+                if language == Languages.RUBYSRC then
+                  tagged = true
+                  claimRuby(rubyModulePath(pkg), purl, claimedForms)
+                else
+                  val bpkg = normalizePackage(pkg)
+                  if bpkg.nonEmpty then
+                    tagged = true
+                    if claim(bpkg, purl, claimedForms) then
+                      tagByLanguage(bpkg, purl, compType, descTags, dstGraph)
             )
+      end if
     }
     tagged
   end processProperties
@@ -361,7 +324,7 @@ class CdxPass(
     properties.flatMap { prop =>
       val name  = prop.hcursor.downField("name").as[String].getOrElse("")
       val value = prop.hcursor.downField("value").as[String].getOrElse("")
-      if name.stripPrefix("internal:") == propName then value.split("[,\n]").toList
+      if name.stripPrefix("internal:") == propName then value.split("[,\n]").map(_.trim).toList
       else List.empty
     }.filter(_.nonEmpty).toList
 
@@ -376,8 +339,6 @@ class CdxPass(
           pkg.replace(File.separator, Pattern.quote(File.separator))
       case lang if lang == Languages.PYTHON || lang == Languages.PYTHONSRC =>
           toPyModuleForm(pkg)
-      case lang if lang == Languages.RUBYSRC =>
-          toRubyModuleForm(pkg)
       case lang if lang == Languages.PHP =>
           pkg.replace("\\", "\\\\").concat(".*")
       case _ => pkg
@@ -388,51 +349,55 @@ class CdxPass(
     compType: String,
     descTags: List[String],
     dstGraph: DiffGraphBuilder,
-    tagCallMethods: Boolean = false,
-    shadowers: List[String] = Nil
+    tagCallMethods: Boolean = false
   ): Unit =
       // `tagCallMethods` is only set by the pypi path, whose language always lands in tagGeneric.
       language match
-        case lang if lang == Languages.RUBYSRC =>
-            tagRuby(bpkg, purl, shadowers, dstGraph)
         case lang if lang == Languages.NEWC || lang == Languages.C =>
             tagCpp(bpkg, purl, compType, descTags, dstGraph)
         case _ =>
             tagGeneric(bpkg, purl, compType, descTags, tagCallMethods)
   end tagByLanguage
 
-  /** Tags the arguments of every call whose code names the component's constant path with the
-    * component's exact purl. reachables' Ruby query (`collectRubySpecificFlows`) sources from
+  /** Queues a constant path of the component `purl` names, unless another package claimed it. */
+  private def claimRuby(
+    path: List[String],
+    purl: String,
+    claimedForms: mutable.Map[String, mutable.Set[String]]
+  ): Unit =
+      if path.exists(_.nonEmpty) && claim(path.mkString("::"), purl, claimedForms) then
+        rubyJobs += (path -> purl)
+
+  /** The constant paths components claimed, each with the purl to tag, applied later by
+    * [[applyRubyJobs]].
+    */
+  private val rubyJobs = mutable.ArrayBuffer.empty[(List[String], String)]
+
+  /** Tags the arguments of every call whose code names a constant path with the exact purl of the
+    * component that claims it. reachables' Ruby query (`collectRubySpecificFlows`) sources from
     * parameters in routes, controller and model files, and the purl travels with the flow when its
     * path crosses one of these arguments.
     *
-    * Calls a child gem's constant path also matches (`Rack::Attack.throttle` matches the `rack`
-    * pattern's `::.*` suffix just as it matches `rack-attack`) are left to the child: the
-    * [[processGemPurl shadowers]] are matched here, so a parent purl lands only where no child
-    * claims. When the child gem is absent from the SBOM the shadower list is empty and the parent
-    * keeps every call its own pattern matches.
+    * Every call is read once, whatever the number of components: an SBOM whose generator opened the
+    * gems claims hundreds of paths. The longest claimed path wins at each place in the code, so
+    * `Rack::Attack.throttle` belongs to `rack-attack` and not to `rack`, whichever comes first and
+    * whether their paths come from a namespace property or from their names. When `rack-attack` is
+    * not in the SBOM, `rack` keeps that call.
     *
-    * The former `framework-input` / `<compType>-input` / `<compType>-value` tags are gone: they
-    * derived request-data sources from the component's type - the framework-as-source problem
-    * [[tagGeneric]] no longer has - and they had never fired on the corpus, because the old module
-    * pattern matched no call code at all. Parameters of controller methods keep their
+    * The component's type is not tagged: a `framework-input` tag derived from it would make every
+    * call into a framework read as request data. Parameters of controller methods get
     * `framework-input` from the recogniser (ChennaiTagsPass.tagRubyRoutes), which reads the routes
     * and controllers, not the SBOM.
     */
-  private def tagRuby(
-    bpkg: String,
-    purl: String,
-    shadowers: List[String],
-    dstGraph: DiffGraphBuilder
-  ): Unit =
-    // `(?s)` as overflowdb compiles the `code(bpkg)` filter: call code spans lines (a `do`
-    // block), and a shadower that cannot cross a newline would hand multi-line child calls to
-    // the parent.
-    val shadowerPatterns = shadowers.map(pattern => s"(?s)$pattern".r)
-    val owned = atom.call.code(bpkg).filterNot { call =>
-        shadowerPatterns.exists(_.matches(call.code))
+  private def applyRubyJobs(dstGraph: DiffGraphBuilder): Unit =
+    if rubyJobs.isEmpty then return
+    val jobs  = rubyJobs.toArray
+    val index = RubyConstantIndex(jobs.iterator.map(_._1).zipWithIndex.toSeq)
+    atom.call.foreach { call =>
+      val purls = index.matching(call.code).map(jobs(_)._2).distinct
+      purls.foreach(purl => call.argument.newTagNode(purl).store()(using dstGraph))
     }
-    owned.argument.newTagNode(purl).store()(using dstGraph)
+    rubyJobs.clear()
 
   private def tagCpp(
     bpkg: String,
@@ -573,29 +538,19 @@ class CdxPass(
     if parts.length > 1 then s"${parts.mkString("\\.")}.*"
     else s"${parts.head}\\..*"
 
-  /** The full-name pattern shape for Ruby: the constant path the code writes for the module
-    * (`securerandom` -> `SecureRandom`, `json` -> `JSON.parse`, a `Namespaces` value `Net::HTTP` ->
-    * `Net::HTTP`), delimited the way Ruby delimits constants - a `::` chain, a method dot, any
-    * other non-word character (underscore included, so `mod_mail` is not `mail`), or the ends of
-    * the snippet. Only each constant's first letter is case-sensitive, because a Ruby constant must
-    * start uppercase while the rest of the name varies (`SecureRandom`, `ActiveRecord`); that is
-    * what separates the gem from words that merely contain it - Rails' `format.json` responder
-    * label, a `mod mail` string literal and an `/oauth/token` URL are not the json, mail and oauth
-    * gems, and on lobsters' flows they made up most of those purls before the case rule. The former
-    * `.*(::)?<Name>(::).*` form required a lowercase name followed by `::`, which no real call site
-    * satisfies - on lobsters all 186 gem components matched zero calls, so no flow could carry a
-    * purl. Gem purls do not come through here: [[rubyConstantPath]] nests their `-` segments, and
-    * [[rubyModulePattern]] builds the pattern for both paths.
+  /** The constant path a `Namespaces` value names for Ruby: `Net::HTTP`, or a module written the
+    * way it is required (`securerandom`, `active_support`). [[RubyConstantIndex]] compares only the
+    * first letter of each name with its case, which must be a capital: that is what separates a gem
+    * from words that merely contain its name - Rails' `format.json` responder label, a `mod mail`
+    * string literal and an `/oauth/token` URL are not the json, mail and oauth gems. Gem purls do
+    * not come through here: [[rubyConstantPath]] nests their `-` segments.
     */
-  private def toRubyModuleForm(str: String): String =
-    if str.isEmpty then return str
-    rubyModulePattern(
+  private def rubyModulePath(str: String): List[String] =
       str.split("::").toList.map(
         _.split("_").map(word =>
             if word.isEmpty then word else s"${word.charAt(0).toUpper}${word.drop(1)}"
         ).mkString
       )
-    )
 
   private def language: String = atom.metaData.language.headOption.getOrElse("")
 end CdxPass

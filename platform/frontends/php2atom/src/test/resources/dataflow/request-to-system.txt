@@ -236,6 +236,36 @@
 - function esc_html($v) { return $v; } system(array_map("esc_html", $_GET));
 + function esc_html($v) { return $v; } system(array_filter($_GET, "esc_html"));
 
+## the handlers of a hook
+- function r($v) { system($v); return $v; } add_filter("h", "r"); apply_filters("h", true, $_GET["q"]);
+- function a($v, $w) { return $w; } add_filter("a", "a", 10, 2); function b($v, $w) { system($v); return $v; } add_filter("b", "b", 10, 2); function go($q) { $x = apply_filters("a", 1, $q); apply_filters("b", true, $q); } go($_GET["q"]);
+- function a($v) { return $v; } add_filter("a", "a"); function b($v) { system($v); return $v; } add_filter("b", "b"); apply_filters("a", $_GET["q"]); apply_filters("b", 1);
++ function a($v) { return $v; } add_filter("a", "a"); function b($v) { system($v); return $v; } add_filter("b", "b"); apply_filters("b", apply_filters("a", $_GET["q"]));
++ function a($v, $w) { return $w; } add_filter("h", "a", 10, 2); function b($v) { system($v); return $v; } add_filter("h", "b"); apply_filters("h", 1, $_GET["q"]);
++ function r($v, $w) { system($w); return $v; } add_filter("h", "r", 10, 2); apply_filters("h", true, $_GET["q"]);
++ function r($v, $w) { system($w); return $v; } add_filter("h", "r", 10, 2); apply_filters_ref_array("h", [true, $_GET["q"]]);
+- function r($v, $w) { system($v); return $v; } add_filter("h", "r", 10, 2); apply_filters_ref_array("h", [true, $_GET["q"]]);
++ function r($v) { return $v; } add_filter("h", "r"); function f($x) { return apply_filters("h", $x); } system(f($_GET["q"]));
+- function r($v) { return $v; } add_filter("h", "r"); function f($x) { return apply_filters("h", true, $x); } system(f($_GET["q"]));
+- function r($v) { return $_GET["q"]; } add_action("h", "r"); function s($v) { system($v); } add_action("h", "s"); do_action("h", "ls");
++ function r($v) { system($v); } add_action("h", "r"); do_action_ref_array("h", [$_GET["q"]]);
+- function r($v, $w) { system($v); } add_action("h", "r", 10, 2); do_action_ref_array("h", ["ls", $_GET["q"]]);
++ function r($v) { system($v); } add_filter("h", "r"); apply_filters("h", $_GET["q"]); remove_filter("h", "r");
++ function r($v) { return $v; } add_filter("{$t}_h", "r"); system(apply_filters("{$t}_h", $_GET["q"]));
+- function r($v) { system($v); } add_filter("a_h", "r"); function f($t, $v) { do_action("{$t}_h", $v); } f("b", $_GET["q"]);
++ function r($v) { system($v); } add_filter("a_h", "r"); function f($t, $v) { do_action("{$t}_h", $v); } f("a", $_GET["q"]);
+- function f($x) { return g($x); } function g($y) { return "ls"; } system(f($_GET["q"]));
++ function f($x) { return g($x); } function g($y) { return $y; } system(f($_GET["q"]));
++ function a($x) { return b($x); } function b($x) { return c($x); } function c($x) { return $x; } system(a($_GET["q"]));
+
+## objects made from a class name
++ class A { function run($v) { system($v); } } class B { function run($v) {} } function make($c) { return new $c(); } make("B")->run(1); make("A")->run($_GET["q"]);
+- class A { function run($v) { system($v); } } class B { function run($v) {} } function make($c) { return new $c(); } make("A")->run(1); make("B")->run($_GET["q"]);
++ class A { function run($v) { system($v); } } class B { function run($v) {} } function make($c) { return new $c(); } make("B")->run(1); make("A")->run(1); make($_GET["c"])->run($_GET["q"]);
++ abstract class P { function run($v) { system($v); } } class A extends P {} function make($c) { return new $c(); } make("A")->run($_GET["q"]);
+- abstract class P { function run($v) { system($v); } } class A extends P { function run($v) {} } function f(P $p) { $p->run($_GET["q"]); }
++ class M { public $p; function __call($n, $a) { return 1; } } function f($x) { if (!$x) { $x = new M(); } foreach ((array) $x as $v) { system($v); } } f($_GET);
+
 ## copies of $_SERVER
 + $s = $_SERVER; system($s["HTTP_HOST"]);
 + function f($s) { system($s["HTTP_HOST"]); } f($_SERVER);

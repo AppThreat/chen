@@ -59,6 +59,10 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
   override def run(dstGraph: DiffGraphBuilder): Unit =
       if cpg.metaData.language.headOption.contains(Languages.PHP) then
+        // What a filter returns depends on its handlers, and the values were read without them
+        hooks
+        areHooksKnown = true
+        values.forget()
         cpg.call.filterNot(_.name.startsWith("<operator")).foreach(link(_, dstGraph))
 
   private def lower(name: String): String = name.stripPrefix("\\").toLowerCase(Locale.ROOT)
@@ -189,11 +193,51 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
             while subs.hasNext && result.size <= MaxTargets do
               val sub = subs.next()
               if !isTrait(sub) then
-                result ++= inClass(sub, name).map(_.method)
+                if isRunOnAnObject(sub, name) then result ++= inClass(sub, name).map(_.method)
                 result ++= overrides(sub, name)
             val list = result.take(MaxTargets + 1).toList
             overrideCache((td, name)) = list
             list
+
+  private val subclassCache = mutable.HashMap.empty[TypeDecl, List[TypeDecl]]
+
+  /** The classes below this one that objects can be made of. */
+  private def concreteSubclasses(td: TypeDecl): List[TypeDecl] =
+      subclassCache.getOrElseUpdate(
+        td, {
+            val seen  = mutable.LinkedHashSet(td)
+            val queue = mutable.Queue(td)
+            while queue.nonEmpty do
+              children.getOrElse(lower(queue.dequeue().fullName), Nil).foreach(sub =>
+                  if !isTrait(sub) && seen.add(sub) then queue += sub
+              )
+            seen.iterator.drop(1).filterNot(sub => isInterface(sub) || isAbstractClass(sub)).toList
+        }
+      )
+
+  private def isAbstractClass(td: TypeDecl): Boolean =
+      abstractClasses.getOrElseUpdate(
+        td.id(),
+        td.modifier.modifierType.exists(_ == ModifierTypes.ABSTRACT)
+      )
+
+  private val abstractClasses = mutable.LongMap.empty[Boolean]
+  private val runCache        = mutable.HashMap.empty[(TypeDecl, String), Boolean]
+
+  /** Whether a call to `name` on some object runs the method as this class has it. There is no
+    * object of an abstract class itself, so one of its subclasses has to inherit the method. When
+    * the project has none, a class outside of it is assumed to.
+    */
+  private def isRunOnAnObject(td: TypeDecl, name: String): Boolean =
+      !isAbstractClass(td) || runCache.getOrElseUpdate(
+        (td, name), {
+            val subclasses = concreteSubclasses(td)
+            lazy val own   = lookup(td, name).map(_.method)
+            subclasses.isEmpty || subclasses.exists(
+              lookup(_, name).exists(f => own.contains(f.method))
+            )
+        }
+      )
 
   private val userCache = mutable.HashMap.empty[TypeDecl, List[TypeDecl]]
 
@@ -247,7 +291,10 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
     val dynamic =
         if mayBeOverridden || static.exists(f => isAbstract(f.method)) then overrides(td, name)
         else Nil
-    Resolution(static.map(_.method), dynamic)
+    val isReplaced = mayBeOverridden && static.nonEmpty && !isRunOnAnObject(td, name)
+    // the overrides then stand for the method, which the project does declare
+    if isReplaced && dynamic.nonEmpty && dynamic.sizeIs <= MaxTargets then Resolution(dynamic, Nil)
+    else Resolution(static.map(_.method), dynamic)
 
   private val abstractMethods = mutable.LongMap.empty[Boolean]
 
@@ -324,9 +371,10 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
     val found   = values.of(receiver, depth)
     val objects = found.collect { case i: PhpValue.Instance => i }
     if objects.nonEmpty then
-      val on = objects.map(o => resolveIn(o.cls, name, virtual = !o.exact)).foldLeft(Unresolved)(
-        _ ++ _
-      )
+      val on = objects.map { o =>
+          if isStepOfForeach(call) then resolveDeclared(o.cls, name, virtual = !o.exact)
+          else resolveIn(o.cls, name, virtual = !o.exact)
+      }.foldLeft(Unresolved)(_ ++ _)
       // the library class among them keeps the stub of the written name
       if found.contains(PhpValue.External) then Resolution(Nil, on.static ++ on.virtual) else on
     else if name == Send && found.exists(_.isInstanceOf[PhpValue.Generator]) then
@@ -336,6 +384,11 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
       Resolution(Nil, onlyMethodNamed(name, call))
     else Unresolved
   end resolveObject
+
+  /** Whether the call stands for a step of a `foreach`. PHP goes over the properties of an object
+    * that is no iterator, and does not run its `__call`.
+    */
+  private def isStepOfForeach(call: Call): Boolean = call.methodFullName.startsWith("Iterator.")
 
   private def isInvocation(name: String): Boolean = name == Invoke || name == "call"
 
@@ -506,6 +559,15 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
         else
           val r = resolve(call, lower(call.name), depth)
           (r.static ++ r.virtual).distinct.take(MaxTargets)
+      def subclasses(td: TypeDecl): List[TypeDecl] = concreteSubclasses(td)
+      def writtenClass(call: Call): Option[String] =
+          Option.when(call.dispatchType == DispatchTypes.STATIC_DISPATCH)(call.code.indexOf("::"))
+              .filter(_ > 0).map(call.code.substring(0, _))
+      def handlers(call: Call, depth: Int): (List[Method], Boolean) =
+          if !areHooksKnown then (Nil, false)
+          else
+            val found = handlersOf(call, depth)
+            (found.functions, found.areAll)
       def functions(found: Iterable[PhpValue]): List[Method] =
           PhpCallLinker.this.functions(found)
   )
@@ -566,15 +628,21 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
             }
         case _ => false
 
+  private var areHooksKnown = false
+
+  /** The handlers of the hook that a call runs. */
+  private def handlersOf(call: Call, depth: Int): Callbacks =
+      call.argumentOption(1).toList.flatMap(values.of(_, depth)).map {
+          case PhpValue.Text(hook) => hooks.getOrElse(hook, NoCallbacks)
+          case _                   => Callbacks(Nil, areAll = false)
+      }.foldLeft(NoCallbacks)(_ ++ _)
+
   /** The functions a call to a function that calls back runs. */
   private def calledBack(call: Call): Callbacks =
       PhpCallbacks.of(call).fold(NoCallbacks) { dispatcher =>
         val found =
             if dispatcher.function == PhpCallbacks.NoFunction then
-              call.argumentOption(1).toList.flatMap(values.of(_, 0)).map {
-                  case PhpValue.Text(hook) => hooks.getOrElse(hook, NoCallbacks)
-                  case _                   => Callbacks(Nil, areAll = false)
-              }.foldLeft(NoCallbacks)(_ ++ _)
+              handlersOf(call, 0)
             else
               PhpCallbacks.functionArgument(call, dispatcher).fold(NoCallbacks) { function =>
                 val held = values.of(function, 0)
