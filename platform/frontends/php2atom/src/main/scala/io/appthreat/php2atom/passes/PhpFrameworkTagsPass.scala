@@ -1,7 +1,12 @@
 package io.appthreat.php2atom.passes
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
-import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{Php, Sinks, Sources, WordPress}
+import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{
+    Php,
+    Sinks,
+    Sources,
+    WordPress
+}
 import io.appthreat.php2atom.astcreation.AstCreator
 import io.appthreat.php2atom.parser.Domain.PhpOperators
 import io.appthreat.x2cpg.passes.taggers.ForwardedHeaders

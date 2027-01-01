@@ -132,12 +132,15 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
               steps = 0
             result
 
-  /** As many values as are kept, the objects and functions before the texts, of which a variable
-    * may hold any number.
+  /** As many values as are kept: first the objects whose class a `new` names, then the other
+    * objects and functions, and last the texts, of which a variable may hold any number.
     */
   private def mostTelling(all: Values): Values =
-    val (texts, others) = all.partition(_.isInstanceOf[Text])
-    (others.iterator ++ texts.iterator).take(MaxValues).toSet
+      all.toList.sortBy {
+          case Instance(_, exact) => if exact then 0 else 1
+          case _: Text            => 3
+          case _                  => 2
+      }.take(MaxValues).toSet
 
   /** Forgets every answer. They may have been given before all handlers of the hooks were known. */
   def forget(): Unit =
@@ -421,15 +424,55 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
 
     val all = assigned ++ passed ++ shared ++ captured ++
         Option.when(writtenElsewhere)(Unknown)
-    if all.exists(_.isInstanceOf[Instance]) then all
-    else
-      // `if ($x instanceof C)` is written for the objects that are one
-      val checked = checkedAgainst.get(key).toList.flatten.flatMap(of(_, depth, in)).collect {
-          case Text(cls) => classes.named(cls, method)
-      }.flatten
-      if checked.isEmpty then all
-      else (all - Open) ++ checked.map(Instance(_, exact = false))
+    val objects = all.collect { case Instance(td, _) => td }
+    // `if ($x instanceof C)` is written for the objects that are one
+    def checked = checkedAgainst.get(key).toList.flatten.flatMap(of(_, depth, in)).collect {
+        case Text(cls) => classes.named(cls, method)
+    }.flatten
+    // and so is `if (is_c($x))`, also where the objects found are others
+    val told = classesTold.getOrElse(key, Nil)
+        .filterNot(td => objects.exists(classes.related(_, td)))
+    val more = if objects.isEmpty then checked ++ told else told
+    if more.isEmpty || all.nonEmpty && all.forall(isSettled) then all
+    else (all - Open) ++ more.map(Instance(_, exact = false))
   end computeVariable
+
+  /** The functions that only tell whether their parameter is an object of a class, by name, with
+    * the position of the parameter and the class: WordPress's `is_wp_error`.
+    */
+  private lazy val classTests: Map[String, (Int, List[TypeDecl])] =
+      cpg.call.nameExact(Operators.instanceOf).flatMap { test =>
+        val method = test.method
+        for
+          tested <- test.argumentOption(1).collect { case i: Identifier => i }
+          cls    <- test.argumentOption(2).collect { case t: TypeRef => t }
+          if isFunction(method)
+          param <- parametersOf(method).get(tested.name)
+          if !variableWrites.contains((method.id(), tested.name))
+          returned = returnsOf(method)
+          if returned.nonEmpty && returned.forall(isResultOf(test, _))
+        yield lower(method.name) -> (param.index, classes.named(cls.typeFullName, method))
+      }.toMap
+
+  /** Whether it is a function with a name, not a method, a closure or the code of a file. */
+  private def isFunction(method: Method): Boolean =
+      method != null && !method.name.startsWith("<") && !method.fullName.contains("::") &&
+          !method.fullName.contains("->")
+
+  /** Whether an expression is the test, or a variable that holds nothing else. */
+  private def isResultOf(test: Call, e: Expression): Boolean =
+      e match
+        case i: Identifier =>
+            variableWrites.get((methodId(i), i.name)).exists(_.forall(_ == test))
+        case other => other == test
+
+  /** The classes that calls to the [[classTests]] name for a variable. */
+  private lazy val classesTold: Map[Target, List[TypeDecl]] =
+      classTests.toList.flatMap { case (name, (index, found)) =>
+          callsByName.getOrElse(name, Nil).filter(_.argumentOption(0).isEmpty)
+              .flatMap(_.argumentOption(index))
+              .collect { case i: Identifier => (methodId(i), i.name) -> found }
+      }.groupMap(_._1)(_._2).view.mapValues(_.flatten.distinct).toMap
 
   private val parameterCache = mutable.LongMap.empty[Map[String, MethodParameterIn]]
 
