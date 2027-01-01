@@ -1,37 +1,70 @@
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/Engine.scala
   s_0cb376f166bfad::t_4b401ec0c659c6 46-50,72-74,126-130,141-150,232-240,312,315,322
+  s_0cb376f166bfad::t_7f431929ae21c0 72-74,232-234,240,312,315,322
+  s_0cb376f166bfad::t_bb9f9408c9ad78 46-50,126-130,141-150
+  s_0cb376f166bfad::t_cadd4c00c18a72 235-239
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
   s_0cb376f166bfad::t_68db5e3175b353 21-23,25-31,34,80-83,87-89,96,103,106-107,109,115,117,120,122,125,128,130,132,134-143,145,147
+  s_0cb376f166bfad::t_79432863a9ead3 21-23,25-31,34,80-83,87-89,96,103,106-107,109,115,117,120,122,125,128,130,132,134-143,145,147
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletion.scala
   s_0cb376f166bfad::t_8aec70e46e1fab 62,125,130,135-136,228,234
+  s_0cb376f166bfad::t_8376f9f822b028 125,135
+  s_0cb376f166bfad::t_43d153b011bc85 62,130,136,228,234
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/SharedPath.scala
   s_0cb376f166bfad::t_74736070639755 1-79
+  s_0cb376f166bfad::t_1f81b90bc9cbaa 1-2,5-34,45-46,56-79
+  h_6a4cc5cdf68def 3-4,35-44,47-55
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
   s_0cb376f166bfad::t_864c43dfc5b830 47,130,171,251,272,318-319
+  s_0cb376f166bfad::t_b057f5d6b2f375 47
+  s_0cb376f166bfad::t_59754a089dc11a 171,251,272,318-319
+  s_0cb376f166bfad::t_a532d101c2a5d1 130
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
   s_0cb376f166bfad::t_c2b9633b3f030f 41-52,59-69,72,80-81,83-85,87-88,90,92-93,98-108,126-129,135,138-139,142,145,157,160,167,172,175,192,196-264,286-291,303-325
+  s_0cb376f166bfad::t_dc5c803c0283d2 72
+  s_0cb376f166bfad::t_2498d537b0e254 84-85,93,157,160,167,172,175,256-261,262-264,286-291
+  s_0cb376f166bfad::t_d8da932ea27494 41-52,59-69,80-82,87-88,90-92,98-108,126-129,135,138-139,142,145,192,196-255,303-325
+  s_0cb376f166bfad::t_43d153b011bc85 83
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskStack.scala
   s_0cb376f166bfad::t_8329f467016e43 1-80
+  s_0cb376f166bfad::t_d370ce60f3aba0 1-22,26-80
+  s_0cb376f166bfad::t_73855278914350 23-25
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/package.scala
   s_0cb376f166bfad::t_b151e63f5221ad 27,37-38,91-92,97
+  s_0cb376f166bfad::t_f34753d0b539c2 27,37,91-92
+  s_0cb376f166bfad::t_57d8603cf38fc3 38,97
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionEqualityTests.scala
   s_0cb376f166bfad::t_b21290cf5bb41b 131
+  s_0cb376f166bfad::t_de1833c06d7884 131
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionTests.scala
   s_0cb376f166bfad::t_2ea93cf3e1e898 43,92-93,95-99,121-124
+  s_0cb376f166bfad::t_2559585b1c2d89 92,95
+  s_0cb376f166bfad::t_6a037c83c8bce0 43,93,96-99,121-124
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskRoundsTests.scala
   s_0cb376f166bfad::t_55aa73893d719a 75-77,79,138,140-141,198-203,206-207
+  s_0cb376f166bfad::t_b193f73671fd7e 200-203,206-207
+  s_0cb376f166bfad::t_de1833c06d7884 75-77,79,138,140-141,198-199
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/ReferenceHeldTaskCompletion.scala
   s_0cb376f166bfad::t_a6d4c1256c7662 119-120,136
+  s_0cb376f166bfad::t_de1833c06d7884 119-120,136
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/SharedPathTests.scala
   s_0cb376f166bfad::t_422672690bdd6e 1-98
+  s_0cb376f166bfad::t_453f38b4e8aa84 1-98
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/TaskStackTests.scala
   s_0cb376f166bfad::t_af4a7468e54d95 1-79
+  s_0cb376f166bfad::t_2c866e68b0448a 1-51,55-79
+  s_0cb376f166bfad::t_7ac973100aee9c 52-54
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.8",
   "base_commit_sha": "bbe7669e5a63205605d4a1b51588f860e34bc7b9",
   "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  },
   "sessions": {
     "s_0cb376f166bfad": {
       "agent_id": {
