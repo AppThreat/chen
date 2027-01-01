@@ -187,7 +187,8 @@ private[dataflowengineoss] object RubyDefUse:
   def holdsNothing(node: StoredNode): Boolean = node match
     case call: Call =>
         val name = nameOf(call)
-        Comparisons.contains(name) || call.name == Operators.indexAccess && isObjectOfServer(
+        Comparisons.contains(name) || name == "defined" && call.code.startsWith("defined?") ||
+        call.name == Operators.indexAccess && isObjectOfServer(
           call
         ) ||
         // `ids.map(&:to_i)`
@@ -232,10 +233,16 @@ private[dataflowengineoss] object RubyDefUse:
             }
         case _ => false
 
+  private def isSelf(e: Expression): Boolean = e match
+    case i: Identifier => i.name == "self"
+    case _             => false
+
   /** Whether `argument` is the same after the call it is an argument of. */
   def isUnchangedByCall(argument: Expression): Boolean =
       argument._argumentIn.collectFirst { case c: Call => c }.exists { call =>
-          if argument.argumentIndex == 0 && !isOperator(call.name) &&
+          // the instance variables and attributes set before the call keep what they hold
+          if argument.argumentIndex == 0 && isSelf(argument) && !isOperator(call.name) then true
+          else if argument.argumentIndex == 0 && !isOperator(call.name) &&
             OnClass.findPrefixOf(call.code).isDefined
           then !AddsToClass.contains(call.name)
           else if isOperator(call.name) || isResolved(call) then false

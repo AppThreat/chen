@@ -44,12 +44,14 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkFields(dstGraph)
         linkLocalsOfTemplates(dstGraph)
         linkWriters(dstGraph)
+        linkAttributesOfNew(dstGraph)
         linkExceptions(dstGraph)
         linkDeclaredHandlers(dstGraph)
         linkThrownValues(dstGraph)
         linkMatches(dstGraph)
         linkMemos(dstGraph)
         linkYieldedValues(dstGraph)
+        linkKeys(dstGraph)
         linkReturnsFromBlocks(dstGraph)
 
   /** `to` is a read. A read of a part, `x[0]` or `x.strip`, takes its value from `x`. */
@@ -375,6 +377,47 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     end if
   end linkWriters
 
+  /** `ContactForm.new(name: v)` of a class that leaves the constructor to a library, such as
+    * ActiveModel, sets the attribute `name`. Given a hash that is not written out, an ActiveModel
+    * class can have any attribute set.
+    */
+  private def linkAttributesOfNew(dstGraph: DiffGraphBuilder): Unit =
+    val reads = cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
+        .filter(c => fieldName(c).startsWith("@"))
+        .map(occurrence).filterNot(o => o.isReplaced || o.isWrite).l
+        .groupBy(o => lastName(classOf(o.method)))
+    // a class that writes no constructor has an empty one in the graph, without code
+    cpg.call.nameExact("initialize").filter(c =>
+        !c._callOut.exists { case m: Method => m.code.startsWith("def "); case _ => false }
+    ).foreach { made =>
+        for
+          name <- New.findFirstMatchIn(made.code).map(_.group(1).split("::").last)
+          argument <- made.argument.filter(a =>
+              a.argumentIndex != 0 && !a.isInstanceOf[Literal] && !isFunction(a)
+          )
+          if argument.argumentName.isDefined || activeModels.contains(name)
+          owner <- ancestorsByName.getOrElse(name, Set.empty) + name
+          read  <- reads.getOrElse(owner, Nil)
+          if argument.argumentName.forall(n => fieldName(read.variable) == s"@$n")
+          if read.isExposed(reads(owner).filter(_.method == read.method))
+        do link(argument, read.variable, dstGraph)
+    }
+  end linkAttributesOfNew
+
+  private def fieldName(access: Expression): String = access match
+    case c: Call => c.argumentOption(2).collect { case f: FieldIdentifier => f.canonicalName }
+            .getOrElse("")
+    case _ => ""
+
+  /** The classes of the project that are `ActiveModel::Model` and the like. */
+  private lazy val activeModels: Set[String] =
+    val direct = cpg.typeDecl.isExternal(false).filter(
+      _.inheritsFromTypeFullName.exists(_.contains("ActiveModel"))
+    ).name.toSet
+    direct ++ ancestorsByName.collect {
+        case (name, ancestors) if ancestors.exists(direct.contains) => name
+    }
+
   /** `Report` for `report`, when the method has `report = Report.new` */
   private def madeIn(base: Expression): Option[String] = base match
     case variable: Identifier =>
@@ -463,7 +506,8 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           _.controlStructureType == Catch
         ).flatMap { handler =>
           val names = handler.astChildren.isBlock.astChildren.isLocal.name.toSet
-          handler.ast.isIdentifier.filter(i => names.contains(i.name))
+          handler.ast.isIdentifier.filter(i => names.contains(i.name)) ++
+              handler.ast.isCall.filter(c => fieldName(c) == "$!")
         }.l
         if uses.nonEmpty then
           for
@@ -610,6 +654,38 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             do link(value, taker, dstGraph)
           }
 
+  /** `h[key] = v` and `h = {key => v}`: the key is no part of the values of the hash. It reaches
+    * the calls that go through its keys.
+    */
+  private def linkKeys(dstGraph: DiffGraphBuilder): Unit =
+      for
+        access     <- cpg.call.nameExact(Operators.indexAccess).filter(_.argumentIndex == 1)
+        assignment <- access._argumentIn.collectFirst { case c: Call => c }
+        if assignment.name == Operators.assignment
+        key <- access.argumentOption(2)
+        if !key.isInstanceOf[Literal]
+        base <- access.argumentOption(1).collect { case i: Identifier => i }
+        hash <- base :: assignedTo(assignment.astParent)
+        use <- hash._refOut.collect { case d: Declaration => d }.flatMap(_._refIn).collect {
+            case i: Identifier => i
+        }
+        if use.method == access.method && readsKeys(use) && order.after(access).contains(use)
+      do link(key, use, dstGraph)
+
+  /** `h` for the block that `h = {key => v}` is written as */
+  private def assignedTo(block: AstNode): List[Identifier] = block match
+    case b: Block =>
+        b._argumentIn.collect { case c: Call if c.name == Operators.assignment => c }
+            .flatMap(_.argumentOption(1)).collect { case i: Identifier => i }.toList
+    case _ => Nil
+
+  private def readsKeys(use: Identifier): Boolean =
+      use._argumentIn.collectFirst { case c: Call => c }.exists(c =>
+          if c.name == Operators.fieldAccess then
+            c.argumentOption(2).exists(f => ReadsKeys.contains(f.code))
+          else use.argumentIndex == 0 && ReadsKeys.contains(c.name)
+      )
+
   /** `xs.each_with_object(memo) { |x, m| m << x }` returns the memo as the block left it. */
   private def linkMemos(dstGraph: DiffGraphBuilder): Unit =
       cpg.call.name("each_with_object", "with_object").foreach { call =>
@@ -656,6 +732,32 @@ object RubySharedValuePass:
 
   private val Stores    = Set("Thread.current", "RequestStore.store")
   private val StoreCall = " = RequestStore).store"
+
+  private val ReadsKeys = Set(
+    "keys",
+    "each",
+    "each_key",
+    "each_pair",
+    "each_with_index",
+    "each_with_object",
+    "map",
+    "flat_map",
+    "filter_map",
+    "collect",
+    "select",
+    "filter",
+    "reject",
+    "find",
+    "detect",
+    "sort_by",
+    "first",
+    "invert",
+    "to_a",
+    "to_s",
+    "inspect",
+    "to_json",
+    "to_query"
+  )
 
   private val KeepsBlock = Set(
     "lambda",
