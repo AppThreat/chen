@@ -1,0 +1,19 @@
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/language/MethodExplorability.scala
+  s_0cb376f166bfad::t_c3e14cd2472d8f 4,34,37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "23d0a64eb7271fee99b6ae2128ba86588491c8cd",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
