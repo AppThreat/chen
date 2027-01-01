@@ -45,12 +45,18 @@ object CallSemantics:
           calledBack.nonEmpty && calledBack.forall(blocks) && !PhpCallbacks.mayCallUnknown(call)
       }
 
+  private def returnsOnlyOfCallbacks(call: Call, callees: List[Method]): Boolean =
+      PhpCallbacks.of(call).exists(_.result == PhpCallbacks.Result.OfCallback) &&
+          callees.exists(PhpCallbacks.of(call, _).isDefined) && !PhpCallbacks.mayCallUnknown(call)
+
   private def ofSeveral(call: Call, callees: List[Method])(implicit
     semantics: Semantics
   ): List[FlowSemantic] =
     val applying =
         if PhpCallbacks.of(call).isEmpty || !isPhp(call) || onlySanitizers(call, callees) then
           callees
+        // the result is then that of the functions called back, which the walk enters
+        else if returnsOnlyOfCallbacks(call, callees) then Nil
         else callees.filter(PhpCallbacks.of(call, _).isEmpty)
     applying.flatMap(m => semantics.forMethod(m.fullName))
 end CallSemantics

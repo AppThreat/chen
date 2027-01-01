@@ -14,7 +14,8 @@ import org.scalatest.wordspec.AnyWordSpec
   */
 class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
-  private val phpSanitizerNames = PhpFrameworkSemantics.allSanitizerNames
+  private val phpSanitizerNames   = PhpFrameworkSemantics.allSanitizerNames
+  private val phpPartsOfArguments = PhpFrameworkSemantics.Php.partsOfArguments
 
   /** What a call maps that reads its arguments by value and returns nothing of them. */
   private val keptArguments = (1 to 4).map(i => FlowMapping(i, i)).toList
@@ -127,9 +128,16 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
       "return the PHP sanitizer flows for a PHP graph" in {
           val flows = DefaultSemantics.flowsForLanguage(Languages.PHP)
-          flows.map(_.methodFullName).toSet shouldBe phpSanitizerNames
+          val (parts, sanitizers) =
+              flows.partition(f => phpPartsOfArguments.contains(f.methodFullName))
+          sanitizers.map(_.methodFullName).toSet shouldBe phpSanitizerNames
           // A mapping to the return value would let taint through.
-          flows.foreach(_.mappings shouldBe keptArguments)
+          sanitizers.foreach(_.mappings shouldBe keptArguments)
+          parts.map(_.methodFullName).toSet shouldBe phpPartsOfArguments.keySet
+          parts.foreach(f =>
+              f.mappings shouldBe keptArguments ++
+                  phpPartsOfArguments(f.methodFullName).map(FlowMapping(_, -1))
+          )
       }
 
       "return the C library flows for C/C++ graphs" in {

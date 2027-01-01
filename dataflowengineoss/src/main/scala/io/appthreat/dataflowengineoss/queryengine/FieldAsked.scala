@@ -3,6 +3,7 @@ package io.appthreat.dataflowengineoss.queryengine
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
 import scala.annotation.tailrec
 
@@ -47,7 +48,7 @@ object FieldAsked:
             parents.filterNot(parent => source.contains(parent.node))
         case (Some(wanted), Some(name)) if !ObjectUses.of(node)(wanted) =>
             parents.filterNot { parent =>
-                parent.node match
+                elementOwner(parent.node) match
                   case access: Call if isFieldAccess(access) && baseCode(access).contains(name) =>
                       fieldOf(access).exists(f =>
                           f != wanted && !FieldAccessors.isWholeView(f)
@@ -105,6 +106,19 @@ object FieldAsked:
     else
       val after = rest.tail
       rest.head.node match
+        // `$this->cart` that is called on is no property of the `$this` of the method called
+        case next: Expression
+            if here.isInstanceOf[MethodParameterOut] && ArgumentBinding.isPhp(next) =>
+            walk(
+              next,
+              after,
+              end,
+              nameOf(next).orElse(Some(next.code)),
+              inside,
+              read,
+              beyond,
+              stands
+            )
         case next: Call if isFieldAccess(next) && name.contains(next.code) =>
             walk(next, after, end, name, inside, read, beyond, stands)
         case next: Call if isFieldAccess(next) && fieldsDown(next, here, name).isDefined =>
@@ -175,7 +189,23 @@ object FieldAsked:
   // the first argument, which bytecode numbers -1 and every other frontend 1
   private def base(access: Call): Option[Expression] = access.argument.headOption
 
-  private def baseCode(access: Call): Option[String] = base(access).map(_.code)
+  // PHP writes `$o` for the variable that is called `o`
+  private def baseCode(access: Call): Option[String] =
+      base(access).map {
+          case i: Identifier if i.code == "$" + i.name && ArgumentBinding.isPhp(i) => i.name
+          case e                                                                   => e.code
+      }
+
+  /** `$o->list` for an element of it, `$o->list["a"][]`, in PHP. */
+  @tailrec
+  private def elementOwner(node: AstNode): AstNode =
+      node match
+        case element: Call
+            if element.name == Operators.indexAccess && ArgumentBinding.isPhp(element) =>
+            base(element) match
+              case Some(owner) => elementOwner(owner)
+              case None        => node
+        case _ => node
 
   private def fieldOf(access: Call): Option[String] = ObjectUses.memberName(access)
 
@@ -193,9 +223,9 @@ object FieldAsked:
     here: AstNode,
     name: Option[String]
   ): Option[List[String]] =
-      fieldOf(access).filterNot(FieldAccessors.isAccessor(access.graph, _)).flatMap { field =>
+      fieldOf(access).filterNot(FieldAccessors.isAccessor(access, _)).flatMap { field =>
           base(access) match
-            case Some(b) if b == here || name.contains(b.code) => Some(List(field))
+            case Some(b) if b == here || baseCode(access) == name => Some(List(field))
             case Some(inner: Call) if isFieldAccess(inner) =>
                 fieldsDown(inner, here, name).map(_ :+ field)
             case _ => None

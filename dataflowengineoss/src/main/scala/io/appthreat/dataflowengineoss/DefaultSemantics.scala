@@ -555,7 +555,10 @@ object DefaultSemantics:
     * added per graph by [[flowsForLanguage]].
     */
   def phpFlows: List[FlowSemantic] =
-      PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, keptArguments))
+      PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, keptArguments)) ++
+          PhpFrameworkSemantics.Php.partsOfArguments.toList.sortBy(_._1).map { (name, from) =>
+              F(name, keptArguments ++ from.map(_ -> -1))
+          }
 
   /** The mappings of a call that leaves its arguments as they are. No PHP sanitizer has more than
     * four parameters.

@@ -1,6 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.appthreat.dataflowengineoss.semanticsloader.Semantics
+import io.appthreat.dataflowengineoss.passes.reachingdef.PhpDefUse
 import io.appthreat.dataflowengineoss.queryengine.QueryEngineStatistics.{
     PATH_CACHE_HITS,
     PATH_CACHE_MISSES
@@ -13,6 +13,7 @@ import io.shiftleft.semanticcpg.utils.ArgumentBinding.isPhp
 import io.shiftleft.semanticcpg.utils.PhpCallbacks
 
 import java.util.concurrent.Callable
+import scala.annotation.tailrec
 import scala.collection.mutable
 
 /** Callable for solving a ReachableByTask
@@ -61,7 +62,10 @@ class TaskSolver(
     val newTasks = new TaskCreator(context, parameterArguments).createFromResults(
       partial.map(r => ReachableByResult(task.taskStack, r.path, partial = true))
     )
-    TaskSummary(complete.flatMap(r => tableEntries(r.path)), newTasks)
+    TaskSummary(
+      complete.filterNot(r => isHandedBack(r.path)).flatMap(r => tableEntries(r.path)),
+      newTasks
+    )
 
   /** One entry for each task on the stack, with the path up to the sink of that task. */
   private def tableEntries(path: SharedPath): List[(TaskFingerprint, TableEntry)] =
@@ -102,7 +106,10 @@ class TaskSolver(
       while i < parents.size do
         val newPath   = parents(i) :: path
         val nextAsked = fieldAskedAt(newPath)
-        val known     = resultsFromTable(newPath, nextAsked)
+        // what is known of `md5($x)` as the sink of another query is no answer for its value
+        val known =
+            if PhpPlainValues.isPlain(parents(i).node) then null
+            else resultsFromTable(newPath, nextAsked)
         found = found ++ (if known != null then known else results(newPath, nextAsked))
         i += 1
       deduplicateWithinTask(found)
@@ -120,7 +127,29 @@ class TaskSolver(
       * somewhere the attribution cannot follow keeps its flow.
       */
     def narrowToFieldContext(parents: Vector[PathElement]): Vector[PathElement] =
-        FieldAsked.narrow(curNode, parents, asked)
+        PhpPlainValues.without(
+          curNode,
+          PassedObjects.withoutReplaced(
+            curNode,
+            withoutFunctionCalledBack(FieldAsked.narrow(curNode, parents, asked)),
+            asked
+          ),
+          isSink
+        )
+
+    /** Whether the query, and not only this task of it, begins at the node. */
+    def isSink: Boolean = path.sizeIs <= 1 && task.taskStack.size <= 1
+
+    // `call_user_func($f, $x)` returns what `$f` returns, which is not `$f`. Where the walk begins
+    // at the call, the question is what the call is given, and `$f` is part of that.
+    def withoutFunctionCalledBack(parents: Vector[PathElement]): Vector[PathElement] =
+        curNode match
+          case call: Call if path.sizeIs > 1 =>
+              PhpCallbacks.of(call)
+                  .filter(d => d.result == PhpCallbacks.Result.OfCallback && isPhp(call))
+                  .flatMap(PhpCallbacks.functionArgument(call, _))
+                  .fold(parents)(function => parents.filterNot(_.node == function))
+          case _ => parents
 
     def createPartialResultForOutputArgOrRet() =
         Vector(WalkResult(
@@ -140,6 +169,13 @@ class TaskSolver(
             ) ++ computeResultsForParents()
           else
             Vector(WalkResult(path, partial = false)) ++ computeResultsForParents()
+      // the value is quoted for the shell that the sink runs
+      case call: Call
+          if task.taskStack.size <= 1 &&
+              PhpPlainValues.isQuotedFor(task.taskStack.head.sink, call) => Vector.empty
+      // the values bound to a query are not followed, and neither is what the project's own
+      // method does with them
+      case call: Call if PhpPlainValues.queryOf(call).isDefined => computeResultsForParents()
       // Case 2: we have reached a method parameter (that isn't a source) => return partial result and stop traversing
       case _: MethodParameterIn =>
           Vector(WalkResult(path, partial = true))
@@ -174,7 +210,11 @@ class TaskSolver(
               && !arg.inCall.headOption.exists(x => isArgOrRetOfMethodWeCameFrom(x, path))
               && !(walkSize == 2 && arg.inCall.contains(path.tail.head.node) &&
                   arg.inCall.exists(c => isPhpOperation(c) && usesArguments(c))) =>
-          createPartialResultForOutputArgOrRet()
+          if PassedObjects.isLeftAsItWas(arg, task.callSiteStack, asked) then
+            computeResultsForParents()
+          else if isPhp(arg) && isTooDeep(task.callDepth + 1) then
+            createPartialResultForOutputArgOrRet() ++ computeResultsForParents()
+          else createPartialResultForOutputArgOrRet()
 
       case _: MethodRef => createPartialResultForOutputArgOrRet()
 
@@ -192,6 +232,33 @@ class TaskSolver(
     table((curNode, asked)) = res
     res
   end results
+
+  /** Whether the first node of `path` is a parameter of a PHP function that was entered from a
+    * call, and the function only reads the value on the way back to the caller, as in
+    * `f($request["id"])`. The value comes from the caller, and that is where the walk goes on. A
+    * dispatcher that first asks one route's permission check and then runs the callback of another
+    * would otherwise join every route with every other.
+    */
+  private def isHandedBack(path: SharedPath): Boolean =
+      path.head.node match
+        case p: MethodParameterIn =>
+            path.head.callSiteStack.headOption.exists(isPhp) &&
+            isOnlyReadUntilReturn(p, path.tail)
+        case _ => false
+
+  /** The functions that the value is handed on to in between may only read it as well. */
+  @tailrec
+  private def isOnlyReadUntilReturn(param: MethodParameterIn, path: SharedPath): Boolean =
+      !path.isEmpty && (path.head.node match
+        case out: MethodParameterOut if out.method == param.method => out.name == param.name
+        case _: MethodParameterOut | _: MethodParameterIn =>
+            isOnlyReadUntilReturn(param, path.tail)
+        case read: Expression
+            if PhpDefUse.isReadOf(read, param.name) ||
+                read.method != param.method && PhpDefUse.isRead(read) =>
+            isOnlyReadUntilReturn(param, path.tail)
+        case _ => false
+      )
 
   /** If results for the first element of `path` are in the table, the results for `path` made of
     * them: each with the part of its walk before that element, followed by `path`. Otherwise null.
@@ -274,6 +341,10 @@ class TaskSolver(
     val maxCallDepth = context.config.maxCallDepth
     task.initialPath.isEmpty ||
     maxCallDepth != -1 && task.callDepth >= maxCallDepth && PhpCallbacks.valueOfHook(call).isEmpty
+
+  /** Whether the methods that are called there are out of reach. */
+  private def isTooDeep(callDepth: Int): Boolean =
+      context.config.maxCallDepth != -1 && callDepth > context.config.maxCallDepth
 
   /** Whether a walk that begins at this PHP call asks about what the call does, as for
     * `$db->query($sql)`, and not about its result. A call that is an argument of another function,

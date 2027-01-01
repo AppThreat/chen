@@ -2,6 +2,7 @@ package io.appthreat.php2atom.dataflow
 
 import io.appthreat.dataflowengineoss.language.*
 import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
+import io.shiftleft.codepropertygraph.generated.nodes.Call
 import io.shiftleft.semanticcpg.language.*
 
 import scala.io.Source
@@ -34,6 +35,27 @@ class PhpRequestToSystemDataflowTests extends PhpCode2CpgFixture(runOssDataflow 
       s"request data is followed exactly where it goes: $section" in {
           val wrong = programs.filter(p => p.section == section && hasFlow(p.body) != p.hasFlow)
           wrong.map(p => s"${if p.hasFlow then "missed" else "false"}: ${p.body}") shouldBe Nil
+      }
+  }
+
+  // One sink is solved before the other, and leaves it a part of the walk
+  "request data that passes one function in two calls reaches every sink" in {
+      Seq(
+        "system($l); print $t;",
+        "print $t; system($l);",
+        "system($t); print $l;",
+        "print $l; system($t);"
+      ).foreach { sinks =>
+        val cpg = code(s"""<?php
+          |function show($$t) { $$l = wrap($$t); $sinks }
+          |function wrap($$t) { return tag($$t); }
+          |function tag($$b) { return "<" . $$b; }
+          |show(wrap($$_POST["c"]));
+          |""".stripMargin)
+        val reached = cpg.call.name("system", "print")
+            .reachableByFlows(cpg.call.where(_.tag.nameExact("framework-input")))
+            .map(_.elements.last).collect { case c: Call => c.name }.toSet
+        withClue(sinks)(reached shouldBe Set("system", "print"))
       }
   }
 end PhpRequestToSystemDataflowTests
