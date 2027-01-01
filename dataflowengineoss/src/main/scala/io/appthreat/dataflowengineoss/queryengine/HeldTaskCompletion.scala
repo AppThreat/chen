@@ -59,7 +59,7 @@ class HeldTaskCompletion private[queryengine] (
     val marksOfTasks = Marks()
     def heldTask(task: ReachableByTask): HeldTask =
       val path = task.initialPath
-      val ends = task.taskStack.dropRight(1).filter(isRead).map { parent =>
+      val ends = task.taskStack.parents.filter(isRead).map { parent =>
           parent -> (path.indexWhere(x =>
               x.node == parent.sink && x.callSiteStack == parent.callSiteStack
           ) + 1)
@@ -122,19 +122,18 @@ private object HeldTaskCompletion:
 
   /** The tasks, each once, in their order. Few are there twice, and hashing a task walks the
     * call-site stack of each element of its path, so only tasks whose stacks are equal and whose
-    * paths agree in length and in a few nodes are compared.
+    * paths go through the same nodes are compared.
     */
   private def withoutRepetitions(tasks: List[ReachableByTask]): List[ReachableByTask] =
       if tasks.sizeIs <= 1 then tasks
       else
-        val seen = mutable.HashMap.empty[(List[TaskFingerprint], Int), List[ReachableByTask]]
+        val seen = mutable.HashMap.empty[(TaskStack, Int), List[ReachableByTask]]
         tasks.filter { task =>
           val path = task.initialPath
-          val step = path.size / 8 + 1
           val key = (
             task.taskStack,
-            path.indices.by(step).foldLeft(path.size)((hash, i) =>
-                hash * 31 + path(i).node.id().hashCode
+            path.iterator.foldLeft(path.size)((hash, element) =>
+                hash * 31 + element.node.id().hashCode
             )
           )
           val alike = seen.getOrElse(key, Nil)
@@ -226,13 +225,13 @@ private class HeldTask(val numbers: Array[Int], val parents: Array[Parent]):
   */
 private class Parent(
   val entries: BestEntries,
-  path: Vector[PathElement],
+  path: SharedPath,
   val length: Int,
   numbers: Array[Int],
   elements: NumberedElements,
   checkedPaths: CheckedPaths
 ):
-  private def rest: Vector[PathElement] = path.take(length)
+  private def rest: Vector[PathElement] = path.firstElements(length)
 
   private val end: Option[Int]          = rest.lastOption.map(elements.pointOf)
   private val lastSeen: Option[AstNode] = checkedPaths.lastSeen(rest)

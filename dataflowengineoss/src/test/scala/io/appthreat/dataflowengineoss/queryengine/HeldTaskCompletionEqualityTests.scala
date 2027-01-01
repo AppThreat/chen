@@ -128,7 +128,7 @@ class HeldTaskCompletionEqualityTests extends AnyWordSpec:
         // From the cell down to the sink, past the parents. Now and then one is left out.
         val path = stack.dropRight(1).reverse.filter(_ => happens(0.95))
             .flatMap(parent => some(2) :+ at(parent))
-        ReachableByTask(stack.toList, path)
+        ReachableByTask(TaskStack(stack.head, stack.tail*), SharedPath.from(path))
     }
     def withRepetitions[T](all: List[T]): List[T] =
         all.flatMap(one => if happens(0.1) then List(one, one) else List(one))

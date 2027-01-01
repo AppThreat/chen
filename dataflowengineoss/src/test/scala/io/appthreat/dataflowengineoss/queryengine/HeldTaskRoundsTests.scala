@@ -72,8 +72,11 @@ class HeldTaskRoundsTests extends AnyWordSpec:
 
   private def path(nodes: Call*): Vector[PathElement] = nodes.map(PathElement(_)).toVector
 
+  private def task(stack: Seq[TaskFingerprint], rest: Seq[PathElement]): ReachableByTask =
+      ReachableByTask(TaskStack(stack.head, stack.tail*), SharedPath.from(rest))
+
   private def held(stack: TaskFingerprint*)(rest: PathElement*): ReachableByTask =
-      ReachableByTask(stack.toList, rest.toVector)
+      task(stack, rest)
 
   "held tasks that wait for one another" should {
       "be completed over as many rounds as the chain is long, in any order" in {
@@ -132,10 +135,10 @@ class HeldTaskRoundsTests extends AnyWordSpec:
           import t.*
           val stack = List(at(sink), at(n(4)), at(n(3)), at(n(1)))
           val tasks = List(
-            ReachableByTask(stack, path(n(2), n(3), n(4), n(5), sink)),
+            task(stack, path(n(2), n(3), n(4), n(5), sink)),
             // Something has to wait for a parent, or its results are not read
-            ReachableByTask(stack.take(3), path(n(4), n(5), sink)),
-            ReachableByTask(stack.take(2), path(n(5), sink))
+            task(stack.take(3), path(n(4), n(5), sink)),
+            task(stack.take(2), path(n(5), sink))
           )
           val table = complete(tasks, Seq(at(n(1)) -> path(source, n(1))))
           table(at(n(3))) shouldBe List(List("source", "n1", "n2", "n3"))
@@ -192,13 +195,16 @@ class HeldTaskRoundsTests extends AnyWordSpec:
           )
           val stack = List(at(sink), at(n(2), second), at(n(2), first), at(n(1)))
           val tasks = List(
-            ReachableByTask(stack, rest),
-            ReachableByTask(stack.take(3), rest.drop(1)),
-            ReachableByTask(stack.take(2), rest.drop(3))
+            task(stack, rest),
+            task(stack.take(3), rest.drop(1)),
+            task(stack.take(2), rest.drop(3)),
+            // Two more sinks, each of which shows what one of the parents was given
+            held(at(n(4)), at(n(2), first))(PathElement(n(4))),
+            held(at(n(5)), at(n(2), second))(PathElement(n(5)))
           )
           val table = complete(tasks, Seq(at(n(1)) -> path(source, n(1))))
-          table(at(n(2), first)) shouldBe List(List("source", "n1", "n2@n11"))
-          table(at(n(2), second)) shouldBe List(List("source", "n1", "n2@n11", "n3", "n2@n12"))
+          table(at(n(4))) shouldBe List(List("source", "n1", "n2@n11", "n4"))
+          table(at(n(5))) shouldBe List(List("source", "n1", "n2@n11", "n3", "n2@n12", "n5"))
           table(at(sink)) shouldBe
               List(List("source", "n1", "n2@n11", "n3", "n2@n12", "sink"))
       }

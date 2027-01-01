@@ -18,14 +18,20 @@ object FieldAsked:
   private val MaxFields   = 3
   private val Transparent = Set(Operators.cast, Operators.notNullAssert, "<operator>.await")
 
-  /** The fields read off the object at `path.head`, in order and joined with a dot. `context` is
-    * the answer for the last node of `path`, the sink of the task that is being solved.
+  /** The fields read off the object `node`, in order and joined with a dot. The path goes on from
+    * `node` with the elements of `rest` that come before `end`, a part of `rest`. `context` is the
+    * answer for the last node of the path, the sink of the task that is being solved.
     */
-  def of(path: Vector[PathElement], context: Option[String]): Option[String] =
-      if path.sizeIs == 1 then context
+  def of(
+    node: AstNode,
+    rest: SharedPath,
+    end: SharedPath,
+    context: Option[String]
+  ): Option[String] =
+      if rest eq end then context
       else
         val beyond = context.map(_.split('.').toList).getOrElse(Nil)
-        val fields = walk(path, 0, nameOf(path.head.node), Nil, Nil, beyond, Nil)
+        val fields = walk(node, rest, end, nameOf(node), Nil, Nil, beyond, Nil)
             .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
         Option.when(fields.nonEmpty)(fields.mkString("."))
 
@@ -71,63 +77,74 @@ object FieldAsked:
             }
         case _ => None
 
-  /** Follows the object from `path(at)` toward the sink. `inside` are the members it is stored
-    * under, `read` the fields found so far, and `stood` the nodes before `path(at)` that stand for
-    * the object whose field is read next, each with the members it was stored under there.
+  /** Follows the object from `here` toward the sink, over the elements of `rest` before `end`.
+    * `inside` are the members it is stored under, `read` the fields found so far, and `stood` the
+    * nodes before `here` that stand for the object whose field is read next, each with the members
+    * it was stored under there.
     */
   @tailrec
   private def walk(
-    path: Vector[PathElement],
-    at: Int,
+    here: AstNode,
+    rest: SharedPath,
+    end: SharedPath,
     name: Option[String],
     inside: List[String],
     read: List[String],
     beyond: List[String],
     stood: List[(AstNode, List[String])]
   ): List[String] =
-    def stands = (path(at).node, inside) :: stood
+    def stands = (here, inside) :: stood
     def isOpen(field: String): Boolean =
         stands.exists((node, members) => ObjectUses.isOpen(node, members, field))
     // the first field read off the object decides which writes to it are skipped
     def found(fields: List[String]): List[String] =
         if read.isEmpty && fields.headOption.exists(isOpen) then Nil else read ++ fields
     if read.sizeIs >= MaxFields then read
-    else if at == path.size - 1 then
+    else if rest eq end then
       if beyond.startsWith(inside) then found(beyond.drop(inside.size)) else read
     else
-      val here = path(at).node
-      path(at + 1).node match
+      val after = rest.tail
+      rest.head.node match
         case next: Call if isFieldAccess(next) && name.contains(next.code) =>
-            walk(path, at + 1, name, inside, read, beyond, stands)
+            walk(next, after, end, name, inside, read, beyond, stands)
         case next: Call if isFieldAccess(next) && fieldsDown(next, here, name).isDefined =>
             val fields = fieldsDown(next, here, name).get
             if fields.startsWith(inside) then
               val added = found(fields.drop(inside.size))
               if added == read && fields.sizeIs > inside.size then read
-              else walk(path, at + 1, Some(next.code), Nil, added, beyond, Nil)
+              else walk(next, after, end, Some(next.code), Nil, added, beyond, Nil)
             else if inside.startsWith(fields) then
-              walk(path, at + 1, Some(next.code), inside.drop(fields.size), read, beyond, Nil)
+              walk(next, after, end, Some(next.code), inside.drop(fields.size), read, beyond, Nil)
             else read
         case next: Expression if isAssignedFrom(next, here) && nameOf(next).isDefined =>
-            walk(path, at + 1, nameOf(next), inside, read, beyond, stands)
+            walk(next, after, end, nameOf(next), inside, read, beyond, stands)
         case next: Identifier if name.contains(next.name) =>
-            walk(path, at + 1, name, inside, read, beyond, stands)
+            walk(next, after, end, name, inside, read, beyond, stands)
         case next if holds(next, here) =>
             val members = memberOf(here).toList ++ inside
-            walk(path, at + 1, nameOf(next), members, read, beyond, stands)
+            walk(next, after, end, nameOf(next), members, read, beyond, stands)
         // from the object into the rest element that takes its other fields
         case next: Identifier if next.argumentIndex == 2 && isRestOf(next, here) =>
-            walk(path, at + 1, Some(next.name), inside, read, beyond, stands)
+            walk(next, after, end, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterIn if here.isInstanceOf[Expression] =>
-            walk(path, at + 1, Some(next.name), inside, read, beyond, stands)
+            walk(next, after, end, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterOut if name.contains(next.name) =>
-            walk(path, at + 1, name, inside, read, beyond, stands)
+            walk(next, after, end, name, inside, read, beyond, stands)
         case next: Expression if here.isInstanceOf[MethodParameterOut] =>
-            walk(path, at + 1, nameOf(next).orElse(Some(next.code)), inside, read, beyond, stands)
+            walk(
+              next,
+              after,
+              end,
+              nameOf(next).orElse(Some(next.code)),
+              inside,
+              read,
+              beyond,
+              stands
+            )
         case next: Block if name.isDefined && nameOf(next) == name =>
-            walk(path, at + 1, name, inside, read, beyond, stands)
+            walk(next, after, end, name, inside, read, beyond, stands)
         case next if standsFor(next, here) =>
-            walk(path, at + 1, None, inside, read, beyond, stands)
+            walk(next, after, end, None, inside, read, beyond, stands)
         case _ => read
       end match
     end if

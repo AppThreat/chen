@@ -116,8 +116,8 @@ private[queryengine] object ReferenceHeldTaskCompletion:
       * through an element twice.
       */
     lazy val parents: List[Parent] =
-      val path = task.initialPath
-      task.taskStack.dropRight(1).filter(isRead).flatMap { fingerprint =>
+      val path = task.initialPath.toVector
+      task.taskStack.toList.dropRight(1).filter(isRead).flatMap { fingerprint =>
         val length = path.indexWhere(x =>
             x.node == fingerprint.sink && x.callSiteStack == fingerprint.callSiteStack
         ) + 1
@@ -133,7 +133,7 @@ private[queryengine] object ReferenceHeldTaskCompletion:
         )
       }
 
-    def pathTo(parent: Parent): Vector[PathElement] = task.initialPath.take(parent.length)
+    def pathTo(parent: Parent): Vector[PathElement] = task.initialPath.toVector.take(parent.length)
   end HeldTask
 
   /** A parent of a held task, and what the part of the held path that leads to it says: its length,

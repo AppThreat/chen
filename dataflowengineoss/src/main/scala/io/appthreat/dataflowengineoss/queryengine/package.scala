@@ -24,7 +24,7 @@ package object queryengine:
     * graph.
     *
     * @param taskStack
-    *   The list of tasks that was solved to arrive at this task
+    *   The tasks that were solved to arrive at this task
     *
     * @param path
     *   A path to the sink.
@@ -34,8 +34,8 @@ package object queryengine:
     *   expanding output arguments backwards into method output parameters.
     */
   case class ReachableByResult(
-    taskStack: List[TaskFingerprint],
-    path: Vector[PathElement],
+    taskStack: TaskStack,
+    path: SharedPath,
     partial: Boolean = false
   ):
 
@@ -88,13 +88,13 @@ package object queryengine:
   )
 
   /** @param taskStack
-    *   The list of tasks that was solved to arrive at this task, including the current task, which
-    *   is to be solved. The current task is the last element of the list.
+    *   The tasks that were solved to arrive at this task, including the current task, which is to
+    *   be solved. The current task is the last one of the stack.
     *
     * @param initialPath
     *   The path from the current sink downwards to previous sinks.
     */
-  case class ReachableByTask(taskStack: List[TaskFingerprint], initialPath: Vector[PathElement]):
+  case class ReachableByTask(taskStack: TaskStack, initialPath: SharedPath):
 
     /** This tasks fingerprint: if two tasks have the same fingerprint, then the TaskSolver MUST
       * return the same result for them. This is the basis of our caching scheme.

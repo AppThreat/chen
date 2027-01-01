@@ -44,7 +44,7 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     : Vector[ReachableByTask] =
     val tasksWithValidCallDepth = tasks.filterNot(t => isTooDeep(t.callDepth))
     tasksWithValidCallDepth.filter { t =>
-        t.taskStack.dedup.size == t.taskStack.size
+        !t.taskStack.isLastRepeated
     }
 
   private def isTooDeep(callDepth: Int): Boolean =
@@ -127,9 +127,7 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
   private def tasksForUnresolvedOutArgs(results: Vector[ReachableByResult])
     : Vector[ReachableByTask] =
 
-    val outArgsAndCalls = results
-        .map(x => (x, x.outputArgument, x.path, x.callDepth))
-        .distinct
+    val outArgsAndCalls = results.map(x => (x, x.outputArgument, x.path, x.callDepth))
 
     val forCalls = outArgsAndCalls.flatMap { case (result, outArg, path, callDepth) =>
         outArg.toList.flatMap {
@@ -170,9 +168,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                       // is not resolved. Of a hook, only the value it filters is returned.
                       handedOn(resultOrigin.valueOfHook.getOrElse(everyArgument))
                     else
+                      val newPath = PathElement(methodReturn, result.callSiteStack) :: path
                       returnStatements.toVector.map { returnStatement =>
-                        val newPath =
-                            Vector(PathElement(methodReturn, result.callSiteStack)) ++ path
                         val taskStack =
                             result.taskStack :+ TaskFingerprint(
                               returnStatement,
@@ -251,9 +248,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                 methodReturns.flatMap { methodReturn =>
                   val returnStatements =
                       GeneratorYield.valuesHandedOut(methodReturn)
+                  val newPath = PathElement(methodReturn, result.callSiteStack) :: path
                   returnStatements.map { returnStatement =>
-                    val newPath =
-                        Vector(PathElement(methodReturn, result.callSiteStack)) ++ path
                     val taskStack =
                         result.taskStack :+ TaskFingerprint(
                           returnStatement,
@@ -273,7 +269,7 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     * and not from the call itself or an expression around it. The read of a property is left out:
     * which properties of the object the function sets is not known.
     */
-  private def isReadAfterCall(arg: Expression, path: Vector[PathElement]): Boolean =
+  private def isReadAfterCall(arg: Expression, path: SharedPath): Boolean =
       path.lift(1).map(_.node).exists { next =>
         val calls = next match
           case c: Call       => c :: c.inCall.l
@@ -319,8 +315,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
           context.config.summaries.get(method.fullName)
               .exists(summary => !summary.returnTaintable)
 
-  private def fieldAskedOf(node: CfgNode, path: Vector[PathElement]): Option[String] =
-      FieldAsked.of(PathElement(node) +: path, None)
+  private def fieldAskedOf(node: CfgNode, path: SharedPath): Option[String] =
+      FieldAsked.of(node, path, SharedPath.Empty, None)
 
   // `maxOutputArgsExpansion` bounds how many alternatives one step of the walk may fan out to: the
   // arguments of one opaque call, the out parameters behind one argument, the callees of one call.
