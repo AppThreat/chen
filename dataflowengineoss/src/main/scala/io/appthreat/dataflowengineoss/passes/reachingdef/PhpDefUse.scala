@@ -246,12 +246,6 @@ private[reachingdef] class PhpDefUse(
         case n: CfgNode if n.method == method        => order.dominatorsOf(n).contains(call)
         case _                                       => false
 
-  /** Whether the definition and the use name the same variable only because one of them is a `$$x`,
-    * which php2atom writes as the identifier `x` with the code `$$x`.
-    */
-  def confusesNames(use: StoredNode, definition: StoredNode): Boolean =
-      isNamedAtRunTime(use) != isNamedAtRunTime(definition)
-
   val isTrivial: Boolean =
       !hasUncertainWrites && !hasUncertainReads && !calls.exists(c =>
           c.name == "compact" || c.name == "get_defined_vars"
@@ -412,7 +406,9 @@ private[reachingdef] object PhpDefUse:
             case _                                                  => None
         }
 
-  /** `$$name`, `${expr}`: a variable whose name is a value. */
+  /** `$$name`, `${expr}`: a variable whose name is a value. php2atom writes `$$x` as the identifier
+    * `x` with the code `$$x`, so its name alone does not tell it from `$x`.
+    */
   def isNamedAtRunTime(node: StoredNode): Boolean =
       node match
         case i: Identifier => i.code.startsWith("$$")

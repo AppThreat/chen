@@ -13,7 +13,7 @@ import io.shiftleft.codepropertygraph.generated.EvaluationStrategies
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, Operators, PropertyNames}
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.accesspath.MatchResult
+import io.shiftleft.semanticcpg.accesspath.{AccessPath, MatchResult, TrackedBase}
 import io.shiftleft.semanticcpg.language.operatorextension.allAssignmentTypes
 import overflowdb.BatchedUpdate.DiffGraphBuilder
 
@@ -552,8 +552,9 @@ private class UsageAnalyzer(
   php: Option[PhpDefUse] = None
 ):
 
-  val numberToNode: Map[Definition, StoredNode] =
-      problem.flowGraph.asInstanceOf[ReachingDefFlowGraph].numberToNode
+  private val flowGraph = problem.flowGraph.asInstanceOf[ReachingDefFlowGraph]
+
+  val numberToNode: Map[Definition, StoredNode] = flowGraph.numberToNode
 
   // `*p` reaches the object `p` points to as `p[0]` does: a read of `*p` uses `p`'s definition,
   // and a write through `*p` reaches later uses of `p`
@@ -566,6 +567,66 @@ private class UsageAnalyzer(
         Operators.indirection
       )
   private val indirectionAccessSet = Set(Operators.addressOf, Operators.indirection)
+
+  /** What [[isUsing]] reads of a node when the node is the use. A method compares each of its uses
+    * with every definition that reaches it, so each node is read once and kept here.
+    *
+    * These fields have to come before `usedIncomingDefs`, which fills them.
+    */
+  private final class UseFacts(use: StoredNode):
+    val text: Option[String]          = nodeToString(use)
+    lazy val passedOn: Option[String] = addressOrCastOf(use).flatMap(nodeToString)
+
+    /** the bases that the use is a part of, empty when it is no container access */
+    val bases: List[Option[String]] =
+        use match
+          case call: Call if containerSet.contains(call.name) =>
+              call.argument.headOption.toList.flatMap(baseChain).map(nodeToString)
+          case _ => Nil
+    lazy val path: Option[(TrackedBase, AccessPath)] = accessPathOf(use)
+    val isNamedAtRunTime: Boolean = php.isDefined && PhpDefUse.isNamedAtRunTime(use)
+
+  /** What [[isUsing]] reads of a node when the node is the definition. */
+  private final class DefinitionFacts(definition: StoredNode):
+    /** the texts of a use of the same variable */
+    val names: List[String] =
+        definition match
+          case param: MethodParameterIn => List(param.name, param.code).distinct
+          case call: Call if indirectionAccessSet.contains(call.name) =>
+              call.argumentOption(1).map(_.code).toList
+          case call: Call             => List(call.code)
+          case identifier: Identifier => List(identifier.name, identifier.code).distinct
+          case _                      => Nil
+
+    /** the container that the definition writes a part of */
+    val container: Option[String] =
+        definition match
+          case call: Call if containerSet.contains(call.name) =>
+              call.argument.headOption.flatMap(nodeToString)
+          case _ => None
+
+    /** the object that a call writes through a pointer moved by pointer arithmetic */
+    val pointedTo: Option[String] =
+        definition match
+          case call: Call if !containerSet.contains(call.name) =>
+              pointerOperandOf(call).flatMap(nodeToString)
+          case _ => None
+
+    /** the variable that a use may be a part of */
+    val whole: Option[String] =
+        definition match
+          case param: MethodParameterIn => Some(param.name)
+          case identifier: Identifier   => Some(identifier.name)
+          case _                        => None
+    lazy val path: Option[(TrackedBase, AccessPath)] = accessPathOf(definition)
+    val isNamedAtRunTime: Boolean = php.isDefined && PhpDefUse.isNamedAtRunTime(definition)
+  end DefinitionFacts
+
+  private val factsOfUses = mutable.LongMap.empty[UseFacts]
+
+  /** by the number of the definition */
+  private val factsOfDefinitions = new Array[DefinitionFacts](numberToNode.size)
+
   val usedIncomingDefs: Map[StoredNode, Map[StoredNode, Set[Definition]]] = initUsedIncomingDefs()
 
   /** Only `Call`, `Return`, `yield` and `MethodParameterOut` nodes ever have non-empty `uses` (see
@@ -588,36 +649,63 @@ private class UsageAnalyzer(
 
   private def usedIncomingDefsForNode(node: StoredNode): Map[StoredNode, Set[Definition]] =
       uses(node).map { use =>
-          use -> in(node).filter { inElement =>
-            val inElemNode = numberToNode(inElement)
-            isUsing(use, inElemNode)
-          }
+        val facts = factsOf(use)
+        use -> in(node).filter(d => isUsing(facts, factsOfDefinition(d)))
       }.toMap
 
-  def isUsing(use: StoredNode, inElemNode: StoredNode): Boolean =
-      !php.exists(_.confusesNames(use, inElemNode)) &&
-          (sameVariable(use, inElemNode) || isContainer(use, inElemNode) ||
-              isPart(use, inElemNode) || isAlias(use, inElemNode))
+  private def factsOf(use: StoredNode): UseFacts =
+      factsOfUses.getOrElseUpdate(use.id(), new UseFacts(use))
 
-  /** Determine whether the node `use` describes a container for `inElement`, e.g., use = `ptr`
-    * while inElement = `ptr->foo`, or use = `buf` while inElement = `buf + len`: a call that writes
+  private def factsOfDefinition(definition: Definition): DefinitionFacts =
+    val known = factsOfDefinitions(definition)
+    if known != null then known
+    else
+      val facts = new DefinitionFacts(numberToNode(definition))
+      factsOfDefinitions(definition) = facts
+      facts
+
+  def isUsing(use: StoredNode, inElemNode: StoredNode): Boolean =
+      isUsing(factsOf(use), factsOfDefinition(flowGraph.nodeToNumber(inElemNode)))
+
+  private def isUsing(use: UseFacts, definition: DefinitionFacts): Boolean =
+      use.isNamedAtRunTime == definition.isNamedAtRunTime &&
+          (sameVariable(use, definition) || isContainer(use, definition) ||
+              isPart(use, definition) || isAlias(use, definition))
+
+  /** Compares arguments of calls with incoming definitions to see if they refer to the same
+    * variable
+    */
+  private def sameVariable(use: UseFacts, definition: DefinitionFacts): Boolean =
+      use.text.exists(definition.names.contains)
+
+  /** Determine whether the node `use` describes a container for the definition, e.g., use = `ptr`
+    * while the definition is `ptr->foo`, or use = `buf` while it is `buf + len`: a call that writes
     * through a pointer moved by pointer arithmetic (`strncat(buf + len, src, n)`) writes the object
     * the pointer operand points to.
     */
-  private def isContainer(use: StoredNode, inElement: StoredNode): Boolean =
-      inElement match
-        case call: Call if containerSet.contains(call.name) =>
-            call.argument.headOption.exists { base =>
-                nodeToString(use) == nodeToString(base)
-            }
-        case call: Call =>
-            pointerOperandOf(call).exists { base =>
-              val written = nodeToString(base)
-              nodeToString(use) == written || addressOrCastOf(use).exists(
-                nodeToString(_) == written
-              )
-            }
+  private def isContainer(use: UseFacts, definition: DefinitionFacts): Boolean =
+      definition.container.isDefined && definition.container == use.text ||
+          definition.pointedTo.isDefined &&
+          (definition.pointedTo == use.text || definition.pointedTo == use.passedOn)
+
+  /** Determine whether `use` is a part of the definition, e.g., use = `argv[0]` while the
+    * definition is `argv`
+    */
+  private def isPart(use: UseFacts, definition: DefinitionFacts): Boolean =
+      use.bases.nonEmpty && definition.whole.isDefined && use.bases.contains(definition.whole)
+
+  private def isAlias(use: UseFacts, definition: DefinitionFacts): Boolean =
+      (use.path, definition.path) match
+        case (Some((useBase, useAccessPath)), Some((inBase, inAccessPath))) =>
+            useBase == inBase && useAccessPath.matchAndDiff(
+              inAccessPath.elements
+            )._1 == MatchResult.EXACT_MATCH
         case _ => false
+
+  private def accessPathOf(node: StoredNode): Option[(TrackedBase, AccessPath)] =
+      node match
+        case call: Call => Some(toTrackedBaseAndAccessPathSimple(call))
+        case _          => None
 
   /** The pointer a use passes on unchanged but for its address or type: `&buf` (a callee that is
     * given `&buf` reads the buffer through `*p`) or `(char *)buf`.
@@ -641,21 +729,6 @@ private class UsageAnalyzer(
             case v if v.startsWith("add:") || v.startsWith("sub:") => v.drop(4).toIntOption
         }.flatten.flatMap(call.argumentOption)
 
-  /** Determine whether `use` is a part of `inElement`, e.g., use = `argv[0]` while inElement =
-    * `argv`
-    */
-  private def isPart(use: StoredNode, inElement: StoredNode): Boolean =
-      use match
-        case call: Call if containerSet.contains(call.name) =>
-            val bases = call.argument.headOption.toList.flatMap(baseChain)
-            inElement match
-              case param: MethodParameterIn =>
-                  bases.exists(base => nodeToString(base).contains(param.name))
-              case identifier: Identifier =>
-                  bases.exists(base => nodeToString(base).contains(identifier.name))
-              case _ => false
-        case _ => false
-
   def isContainerAccess(call: Call): Boolean = containerSet.contains(call.name)
 
   /** The base of a container access, and - for JavaScript - the bases under it: `e.data.html` is a
@@ -668,19 +741,6 @@ private class UsageAnalyzer(
             base :: inner.argument.headOption.toList.flatMap(baseChain)
         case _ => List(base)
 
-  private def isAlias(use: StoredNode, inElement: StoredNode): Boolean =
-      use match
-        case useCall: Call =>
-            inElement match
-              case inCall: Call =>
-                  val (useBase, useAccessPath) = toTrackedBaseAndAccessPathSimple(useCall)
-                  val (inBase, inAccessPath)   = toTrackedBaseAndAccessPathSimple(inCall)
-                  useBase == inBase && useAccessPath.matchAndDiff(
-                    inAccessPath.elements
-                  )._1 == MatchResult.EXACT_MATCH
-              case _ => false
-        case _ => false
-
   def uses(node: StoredNode): Set[StoredNode] =
     val n: Set[StoredNode] = node match
       case ret: Return => ret.astChildren.collect { case x: Expression => x }.toSet
@@ -690,23 +750,6 @@ private class UsageAnalyzer(
       case paramOut: MethodParameterOut => Set(paramOut)
       case _                            => Set()
     n.filterNot(_.isInstanceOf[FieldIdentifier])
-
-  /** Compares arguments of calls with incoming definitions to see if they refer to the same
-    * variable
-    */
-  private def sameVariable(use: StoredNode, inElement: StoredNode): Boolean =
-      inElement match
-        case param: MethodParameterIn =>
-            nodeToString(use).contains(param.name) || nodeToString(use).contains(param.code)
-        case call: Call if indirectionAccessSet.contains(call.name) =>
-            call.argumentOption(1).exists(x => nodeToString(use).contains(x.code))
-        case call: Call =>
-            nodeToString(use).contains(call.code)
-        case identifier: Identifier =>
-            nodeToString(use).contains(identifier.name) || nodeToString(use).contains(
-              identifier.code
-            )
-        case _ => false
 
   private def nodeToString(node: StoredNode): Option[String] =
       node match
