@@ -4,6 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import io.shiftleft.semanticcpg.utils.MemberAccess.{isFieldAccess, isGenericMemberAccessName}
 import org.slf4j.{Logger, LoggerFactory}
 
@@ -285,13 +286,16 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
     * (`store.put(value)`).
     */
   private def isUnchangedByCall(argument: Expression): Boolean =
-      staticReceivers.isUnchangedByCall(argument) || (argument match
-        case c: Call =>
-            (c.argumentIndex > 0 || c.argumentName.isDefined) &&
-            !c.name.startsWith("<operator>") && callsByCode.getOrElse(c.code, 0) <= 1
-        case i: Identifier => PackageImports.isUnchangedByCall(i)
-        case _             => false
-      )
+      isRuby && RubyDefUse.isUnchangedByCall(argument) ||
+          staticReceivers.isUnchangedByCall(argument) || (argument match
+            case c: Call =>
+                (c.argumentIndex > 0 || c.argumentName.isDefined) &&
+                !c.name.startsWith("<operator>") && callsByCode.getOrElse(c.code, 0) <= 1
+            case i: Identifier => PackageImports.isUnchangedByCall(i)
+            case _             => false
+          )
+
+  private lazy val isRuby = ArgumentBinding.isRuby(method)
 
   private lazy val staticReceivers = StaticReceivers(method)
 

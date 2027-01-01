@@ -15,6 +15,7 @@ import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, Opera
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.accesspath.{AccessPath, MatchResult, TrackedBase}
 import io.shiftleft.semanticcpg.language.operatorextension.allAssignmentTypes
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import overflowdb.BatchedUpdate.DiffGraphBuilder
 
 import scala.collection.{Set, mutable}
@@ -57,10 +58,16 @@ class DdgGenerator(
     val javaScript = sharedCache.isJavaScript(method)
     // PHP writes and reads variables and elements whose names it computes
     val isPhp = sharedCache.isPhp(method)
+    // RubySharedValuePass links what the blocks of a Ruby method share with it
+    val isRuby = ArgumentBinding.isRuby(method)
     val php = Option.when(isPhp)(new PhpDefUse(method, in, numberToNode))
         .filterNot(_.isTrivial)
     val usageAnalyzer =
         new UsageAnalyzer(problem, in, matchBaseChain = javaScript, php = php)
+
+    def addEdge(from: StoredNode, to: StoredNode, variable: String = ""): Unit =
+        if !(isRuby && (RubyDefUse.holdsNothing(to) || RubyDefUse.isReadOfField(from, to))) then
+          this.addEdge(from, to, variable)
 
     /** Add an edge from the entry node to each node that does not have other incoming definitions.
       */
@@ -74,7 +81,7 @@ class DdgGenerator(
 
     // This handles `foo(new Bar()) or return new Bar()`
     def addEdgeForBlock(block: Block, towards: StoredNode): Unit =
-        block.astChildren.lastOption match
+        block.astChildren.filterNot(c => isRuby && c.isInstanceOf[Local]).lastOption match
           case None => // Do nothing
           case Some(node: Identifier) =>
               val edgesToAdd = in(node).toList
@@ -91,6 +98,18 @@ class DdgGenerator(
                 addEdge(block, towards)
           case Some(node: Call) =>
               addEdge(node, block, nodeToEdgeLabel(node))
+              addEdge(block, towards)
+          // `x = (a; b.strip; begin; c; end)`
+          case Some(node: Block) if isRuby =>
+              addEdgeForBlock(node, block)
+              addEdge(block, towards)
+          // `x = begin; a; rescue; b; end`
+          case Some(node: ControlStructure) if isRuby =>
+              node.ast.isControlStructure.filter(c => c == node || c.astParent == node)
+                  .astChildren.collectAll[Block].foreach(addEdgeForBlock(_, block))
+              addEdge(block, towards)
+          case Some(node: MethodRef) if isRuby =>
+              addEdge(node, block)
               addEdge(block, towards)
           case _ => // Do nothing
     def addDefinition(definition: StoredNode, use: StoredNode): Unit =
@@ -129,7 +148,9 @@ class DdgGenerator(
       usageAnalyzer.uses(call).foreach { use =>
           gen(call).foreach { g =>
             val genNode = numberToNode(g)
-            if use != genNode && isDdgNode(use) then
+            if use != genNode && isDdgNode(use) &&
+              (!isRuby || RubyDefUse.passes(use, genNode, call))
+            then
               addEdge(use, genNode, nodeToEdgeLabel(use))
           }
       }
@@ -151,7 +172,10 @@ class DdgGenerator(
       if usageAnalyzer.isContainerAccess(call) then
         call.argument.headOption.foreach {
             case operand: Call => addEdge(operand, call, nodeToEdgeLabel(operand))
-            case _             =>
+            // `text.strip` is a call of a method on the whole value, not a part of it
+            case operand: Identifier if isRuby && RubyDefUse.isCallOnValue(call) =>
+                addEdge(operand, call, nodeToEdgeLabel(operand))
+            case _ =>
         }
 
       // This handles `foo(new Bar())`, which is lowered to
@@ -479,8 +503,8 @@ class DdgGenerator(
         case _                                     =>
     }
 
-    if isPhp then addEdgesToStatementValues()
-    addEdgesToCapturedIdentifiersAndParameters()
+    if isPhp || isRuby then addEdgesToStatementValues()
+    if !isRuby then addEdgesToCapturedIdentifiersAndParameters()
     addEdgesToExitNode(method.methodReturn)
     addEdgesFromLoneIdentifiersToExit(method)
   end addReachingDefEdges

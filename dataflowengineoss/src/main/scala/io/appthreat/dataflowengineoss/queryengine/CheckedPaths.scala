@@ -4,6 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.language.NoResolve
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
 import scala.collection.mutable
 
@@ -227,6 +228,14 @@ private[queryengine] object CheckedPaths:
           )
     new CheckedPaths(index, startingPoints.iterator.map(_.id()).toSet)
 
+  /** What a path can come from when it goes through the call. Ruby writes `h(params[:q].strip)` as
+    * accesses and calls inside the argument, and the path may show the innermost one only.
+    */
+  private def argumentsOf(call: Call): List[Long] =
+      if ArgumentBinding.isRuby(call) then
+        call.argument.ast.collectAll[Expression].id.l
+      else call.argument.map(_.id()).l
+
   private def read(cpg: Cpg, stamp: (Int, Long)): Index =
     val predicates     = cpg.tag.nameExact(Predicate).call.l
     val sanitizerCalls = cpg.tag.nameExact(Sanitizer).call.dedup.l
@@ -256,7 +265,7 @@ private[queryengine] object CheckedPaths:
       predicates.map(_.id()).toSet,
       predicates.flatMap(call => call.argument.map(_.id() -> call.id()).l).toMap,
       categories ++ checkedIds.map(_ -> Set.empty[String]),
-      sanitizerCalls.flatMap(call => call.argument.map(_.id() -> call.id()).l).toMap,
+      sanitizerCalls.flatMap(call => argumentsOf(call).map(_ -> call.id())).toMap,
       checkedReads,
       neutralized.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
     )
