@@ -102,10 +102,19 @@ object RubyFlowProgramsTests:
     // a sink that acts on some of its arguments only has these tagged
     val sinks = cpg.tag.name(SinkTags).call.l.distinct.flatMap { call =>
         call.argument.where(_.tag.nameExact("sink-argument")).l match
+          case Nil if hasOwnResult(call) =>
+              call.argument.filterNot(a =>
+                  a.isInstanceOf[MethodRef] || a.argumentIndex == 0 && a.code == "self"
+              ).l
           case Nil       => call :: Nil
           case arguments => arguments
     } ++ cpg.ret.where(_.tag.name(SinkTags)).l ++ cpg.tag.name(SinkTags).parameter.l
     sinks.iterator.reachableByFlows(sources.iterator).exists(path => !isSanitized(path.elements))
+
+  /** What a block or a method of the program returns to a call is no value the call acts on. */
+  private def hasOwnResult(call: Call): Boolean =
+      call.name != "initialize" && call.argument.exists(_.isInstanceOf[MethodRef]) ||
+          call._callOut.exists { case m: Method => !m.isExternal; case _ => false }
 
   /** Whether the path goes through a call that makes its value safe for the sink it ends at. */
   private def isSanitized(path: List[AstNode]): Boolean =
