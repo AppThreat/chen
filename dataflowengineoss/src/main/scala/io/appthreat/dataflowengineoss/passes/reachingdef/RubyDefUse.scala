@@ -4,7 +4,7 @@ import io.appthreat.x2cpg.frontendspecific.ruby2atom.{RubyCallLinker, RubyCoreMe
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.RubyBlocks
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, RubyBlocks}
 
 /** What the methods of Ruby's own classes do with their receiver and arguments, as far as the calls
   * of a method are concerned that the project does not define. Ruby's strings, arrays and hashes
@@ -23,7 +23,10 @@ private[dataflowengineoss] object RubyDefUse:
 
   /** `<tmp-0> = a.b`, the first part of a chain. */
   def isTemporary(call: Call): Boolean =
-      call.name == Operators.assignment && call.code.startsWith("<tmp-")
+      call.name == Operators.assignment && OfChain.findPrefixOf(call.code).isDefined
+
+  // `<tmp-p0>` holds a value of `a, b = b, a`
+  private val OfChain = """<tmp-\d""".r
 
   /** The attribute or element that a call changes in place: `cart.items` in `cart.items << item`,
     * where `variable` is the temporary that stands for it. What a method such as `dup` returns is a
@@ -126,6 +129,19 @@ private[dataflowengineoss] object RubyDefUse:
               Some(field.code)
           case _ => None
       }
+
+  /** `name` for `user.name`, unless that is a method of Ruby's own classes or of the program. */
+  def attributeOf(access: Call): Option[String] =
+      if access._receiverIn.hasNext || isResolved(access) then None
+      else
+        access.argumentOption(2).collect {
+            case f: FieldIdentifier
+                if access.name == Operators.fieldAccess && f.code.headOption.exists(c =>
+                    c.isLower || c == '_'
+                ) && !RubyCoreMethods.givesNewValue(f.code) &&
+                    f.code != "attributes" =>
+                f.code
+        }
 
   /** The key of `list[0]` or `row[:name]`. Any element may be meant by `list[-1]`, `list[0, 2]` and
     * a key that is computed.
@@ -314,6 +330,34 @@ private[dataflowengineoss] object RubyDefUse:
           case _             => true
       } && RubyCoreMethods.contains(nameOf(access))
 
+  /** How many calls deep a change that a method makes is looked for. */
+  private val MaxCalls = 3
+
+  /** Whether a method changes what it was given, as by `list << x`, or hands it to one that does.
+    */
+  def isChanged(param: MethodParameterOut, calls: Int = MaxCalls): Boolean =
+      param._reachingDefIn.exists {
+          case written: Expression =>
+              written.method != param.method || written._argumentIn.exists {
+                  case call: Call if isAssignment(call.name) => written.argumentIndex == 1
+                  case call: Call if isResolved(call) =>
+                      calls > 0 && isChangedByCallee(written, calls - 1)
+                  case _ => written.argumentIndex == 0
+              }
+          case _ => false
+      }
+
+  /** Whether a method of the program that is given `argument` changes it. */
+  def isChangedByCallee(argument: Expression): Boolean = isChangedByCallee(argument, MaxCalls)
+
+  private def isChangedByCallee(argument: Expression, calls: Int): Boolean =
+      argument._argumentIn.collect { case c: Call => c }.flatMap(_._callOut).collect {
+          case m: Method if !m.isExternal => m
+      }.exists(m =>
+          ArgumentBinding.parametersBound(argument, m.parameter.l).flatMap(_.asOutput)
+              .exists(isChanged(_, calls))
+      )
+
   def isResolved(call: Call): Boolean =
       call._callOut.exists {
           case m: Method => !m.isExternal
@@ -386,6 +430,10 @@ private[dataflowengineoss] object RubyDefUse:
       case _ => false
     )
 
+  /** Whether the call is one that is known to change what it is called on: `list << x` */
+  def changesReceiver(call: Call): Boolean =
+      call.name.endsWith("!") || ChangesReceiver.contains(call.name)
+
   /** Whether `argument` is the same after the call it is an argument of. */
   def isUnchangedByCall(argument: Expression): Boolean =
       argument._argumentIn.collectFirst { case c: Call => c }.exists { call =>
@@ -395,10 +443,14 @@ private[dataflowengineoss] object RubyDefUse:
             OnClass.findPrefixOf(call.code).isDefined
           then !AddsToClass.contains(call.name)
           else if argument.argumentIndex == 0 && isReader(call) then true
-          else if isOperator(call.name) || isResolved(call) then false
+          // `[a, b]`, `a && b` and the `a` of `b = a` are only read
+          else if isOperator(call.name) then
+            !(isAssignment(call.name) && argument.argumentIndex == 1) && call.name != Operators.fieldAccess &&
+            call.name != Operators.indexAccess
+          else if isResolved(call) then false
           else if argument.argumentIndex == 0 && LeavesReceiver.contains(call.name) then true
           else if argument.argumentIndex == 0 then
-            !call.name.endsWith("!") && !ChangesReceiver.contains(call.name) &&
+            !changesReceiver(call) &&
             (RubyCoreMethods.contains(call.name) || call.name.endsWith("?"))
           else !ChangesArguments.contains(call.name)
       }

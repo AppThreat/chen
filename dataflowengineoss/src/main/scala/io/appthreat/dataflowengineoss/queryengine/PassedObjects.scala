@@ -1,6 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.appthreat.dataflowengineoss.passes.reachingdef.PhpDefUse
+import io.appthreat.dataflowengineoss.passes.reachingdef.{PhpDefUse, RubyDefUse}
 import io.appthreat.dataflowengineoss.queryengine.Engine.{argToOutputParams, methodsForCall}
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
@@ -140,10 +140,12 @@ private[queryengine] object PassedObjects:
 
   /** Whether the method itself assigns to the parameter or to a part of it. */
   private def isWritten(param: MethodParameterOut): Boolean =
-      param._reachingDefIn.exists {
-          case written: Expression => isAssigned(written)
-          case _                   => false
-      }
+      if ArgumentBinding.isRuby(param) then RubyDefUse.isChanged(param)
+      else
+        param._reachingDefIn.exists {
+            case written: Expression => isAssigned(written)
+            case _                   => false
+        }
 
   private def isAssigned(target: Expression): Boolean =
       target.argumentIndex == 1 && target.inCall.exists(c =>

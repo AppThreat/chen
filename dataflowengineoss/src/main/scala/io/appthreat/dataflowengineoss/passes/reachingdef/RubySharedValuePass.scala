@@ -30,6 +30,8 @@ import scala.collection.mutable
   *     the `catch`.
   *   - `$1`, `$~` and the like, from the text that was last matched.
   *   - The object that `each_with_object` hands to its block and returns.
+  *   - An object that is changed in place while it has another name or is part of another object:
+  *     `b << x` after `b = a`, and `row[:a] = x` in `rows.each { |row| ... }`.
   *   - `return v` in a block, which returns from the method around it.
   */
 class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
@@ -50,6 +52,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkThrownValues(dstGraph)
         linkMatches(dstGraph)
         linkMemos(dstGraph)
+        linkOtherNames(dstGraph)
         linkYieldedValues(dstGraph)
         linkKeys(dstGraph)
         linkReturnsFromBlocks(dstGraph)
@@ -123,19 +126,47 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             )
         }
 
+    /** the accesses from the variable outwards, `@user.address` and `@user.address.street`, each
+      * with the literal key of its element, up to one whose key is not known
+      */
+    lazy val parts: List[(Call, String)] =
+        if key.isEmpty then Nil
+        else
+          Iterator.iterate(partAround(variable))(_.flatMap((access, _) => partAround(access)))
+              .take(MaxNesting).takeWhile(_.isDefined).flatten.toList
+
     def overlaps(other: Occurrence): Boolean =
-        key.forall(k => other.key.forall(_ == k))
+        key.forall(k => other.key.forall(_ == k)) &&
+            parts.zip(other.parts).forall((a, b) => a._2 == b._2)
   end Occurrence
 
+  /** The access that reads or writes an element of `e`, and the literal key of the element. */
+  private def partAround(e: Expression): Option[(Call, String)] =
+      accessOf(e).flatMap { call =>
+          if call.name == Operators.indexAccess then
+            RubyDefUse.fixedKey(call).map(call -> _)
+          else if call.name == Operators.fieldAccess then
+            RubyDefUse.attributeOf(call).map(a => call -> s".$a")
+          else None
+      }
+
+  /** The call that `e` is the first argument of, also where a temporary stands for it, as for
+    * `Settings` in `(<tmp-0> = Settings).path`.
+    */
+  private def accessOf(e: Expression): Option[Call] =
+      e._argumentIn.collectFirst { case c: Call => c }.flatMap { call =>
+          if e.argumentIndex == 2 && RubyDefUse.isTemporary(call) then accessOf(call)
+          else Option.when(e.argumentIndex == 1)(call)
+      }
+
   private def occurrence(variable: Expression): Occurrence =
-      variable._argumentIn.collectFirst {
-          case access: Call
-              if access.name == Operators.indexAccess && variable.argumentIndex == 1 =>
-              access
-      } match
-        case Some(access) =>
-            Occurrence(variable, access, RubyDefUse.fixedKey(access))
-        case None => Occurrence(variable, variable, None)
+      accessOf(variable).flatMap { access =>
+          if access.name == Operators.indexAccess then
+            Some(Occurrence(variable, access, RubyDefUse.fixedKey(access)))
+          else if access.name != Operators.fieldAccess || variable.code == "self" then None
+          else
+            RubyDefUse.attributeOf(access).map(a => Occurrence(variable, access, Some(s".$a")))
+      }.getOrElse(Occurrence(variable, variable, None))
 
   /** Where a read of the element, or of the variable that holds it, takes its value from. */
   private def linkWriteToRead(
@@ -143,7 +174,12 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     read: Occurrence,
     dstGraph: DiffGraphBuilder
   ): Unit =
-      link(write.at, if write.key.isDefined then read.at else read.variable, dstGraph)
+    val element = read.parts.take(write.parts.size).lastOption.map(_._1)
+    link(
+      write.at,
+      element.getOrElse(if write.key.isDefined then read.at else read.variable),
+      dstGraph
+    )
 
   // ---- values that are replaced again ----
 
@@ -151,19 +187,50 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     * `run` does in `@user = user; run; @user = nil`. `all` are the occurrences of the variable.
     */
   private def methodsSeeing(write: Occurrence, all: Iterable[Occurrence]): Set[Long] =
-    val place = write.assignment.getOrElse(write.at)
-    val next  = order.after(place)
-    val replacing = all.filter(_.method == write.method).flatMap(_.assignment).filter(a =>
-        a != place && next.contains(a) && !order.after(a).contains(place)
-    ).toList
-    var found = ownCallsIn(write.method).filter { (call, _) =>
-        next.contains(call) && !replacing.exists(order.dominatorsOf(call).contains)
-    }.flatMap(_._2).toSet
-    var work = found
+    val place  = write.assignment.getOrElse(write.at)
+    val around = if write.isLeft then places(write) else Nil
+    withCallees(((write.method, place) :: around).flatMap { (method, place) =>
+      val next = order.after(place)
+      val replacing = all.filter(_.method == method).flatMap(_.assignment).filter(a =>
+          a != place && next.contains(a) && !order.after(a).contains(place)
+      ).toList
+      ownCallsIn(method).filter { (call, _) =>
+          next.contains(call) && !replacing.exists(order.dominatorsOf(call).contains)
+      }.flatMap(_._2)
+    }.toSet)
+
+  /** The methods, those that they call and the blocks in them. */
+  private def withCallees(methods: Set[Method]): Set[Long] =
+    var found = methods
+    var work  = found
     while work.nonEmpty && found.size < MaxMethodsSeeing do
       work = work.flatMap(m => ownCallsIn(m).flatMap(_._2) ++ blocksIn(m)) -- found
       found ++= work
     found.map(_.id())
+
+  private val runByPlace = mutable.HashMap.empty[Long, Set[Long]]
+
+  private val placesThatRun = mutable.HashMap.empty[Long, List[(Expression, List[Method])]]
+
+  /** The calls of a method that run code of the program, and the blocks in it. */
+  private def placesThatRunIn(method: Method): List[(Expression, List[Method])] =
+      placesThatRun.getOrElseUpdate(
+        method.id(),
+        ownCallsIn(method) ++ method.ast.collectAll[MethodRef].map(ref =>
+            ref -> ref._refOut.collect { case m: Method => m }.toList
+        )
+      )
+
+  /** Whether a call or block before the read runs the method of the write, as in `@user = nil;
+    * load_user; show(@user)`. `all` are the occurrences of the variable.
+    */
+  private def isWrittenByCall(write: Occurrence, read: Occurrence, all: List[Occurrence]): Boolean =
+      methodsAround(read.method).exists { (method, _) =>
+          placesThatRunIn(method).exists { (place, run) =>
+              runByPlace.getOrElseUpdate(place.id(), withCallees(run.toSet))(write.method.id()) &&
+              reaches(method, Some(place), read, all)
+          }
+      }
 
   private val ownCalls = mutable.HashMap.empty[Long, List[(Call, List[Method])]]
 
@@ -209,41 +276,54 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           RubyDefUse.isOperator(c.name) || KeepsBlock.contains(c.name)
       )
 
-  private def linkCapturedVariables(dstGraph: DiffGraphBuilder): Unit =
-    val localsByBinding =
-        cpg.local.filter(_.closureBindingId.isDefined).l.groupBy(_.closureBindingId.get)
-    val outerOf: Map[Long, Declaration] =
-        cpg.methodRef.flatMap(_._captureOut).collect { case b: ClosureBinding => b }.flatMap { b =>
-            b._refOut.collect { case d: Declaration => d }.flatMap(outer =>
-                b.closureBindingId.toList.flatMap(id => localsByBinding.getOrElse(id, Nil))
-                    .map(_.id() -> outer)
-            )
-        }.toMap
-    def outermost(d: Declaration): Declaration =
-        Iterator.iterate(Option(d))(_.flatMap(x => outerOf.get(x.id()))).takeWhile(_.isDefined)
-            .take(MaxNesting).flatten.toList.last
+  private lazy val localsByBinding: Map[String, List[Local]] =
+      cpg.local.filter(_.closureBindingId.isDefined).l.groupBy(_.closureBindingId.get)
 
-    val copies = localsByBinding.values.flatten.groupBy(outermost)
-    copies.foreach { (declared, locals) =>
-      val all =
-          (declared :: locals.toList).flatMap(d => d._refIn.collect { case i: Identifier => i })
-              .distinct.map(occurrence)
-      val writes = all.filter(_.isWrite)
-      val reads  = all.filterNot(_.isReplaced)
-      if writes.size.toLong * reads.size <= MaxPairs then
-        declared match
-          case p: MethodParameterIn => reads.filter(r => r.method != p.method).foreach { read =>
-                  if reaches(p.method, None, read, all) then link(p, read.variable, dstGraph)
-              }
-          case _ =>
-        for
-          write <- writes
-          read  <- reads
-          if write.at != read.at && write.overlaps(read)
-          if write.method != read.method || isBlock(write.method)
-          if reaches(write, read, all)
-        do linkWriteToRead(write, read, dstGraph)
-    }
+  private lazy val outerOf: Map[Long, Declaration] =
+      cpg.methodRef.flatMap(_._captureOut).collect { case b: ClosureBinding => b }.flatMap { b =>
+          b._refOut.collect { case d: Declaration => d }.flatMap(outer =>
+              b.closureBindingId.toList.flatMap(id => localsByBinding.getOrElse(id, Nil))
+                  .map(_.id() -> outer)
+          )
+      }.toMap
+
+  /** The declaration of a variable, for the copy of it that a block has as well. */
+  private def outermost(d: Declaration): Declaration =
+      Iterator.iterate(Option(d))(_.flatMap(x => outerOf.get(x.id()))).takeWhile(_.isDefined)
+          .take(MaxNesting).flatten.toList.last
+
+  private lazy val copies: Map[Declaration, List[Local]] =
+      localsByBinding.values.flatten.toList.groupBy(outermost)
+
+  private val occurrences = mutable.HashMap.empty[Long, List[Occurrence]]
+
+  /** Every place that names the variable, in its method and in the blocks there. */
+  private def occurrencesOf(declared: Declaration): List[Occurrence] =
+      occurrences.getOrElseUpdate(
+        declared.id(),
+        (declared :: copies.getOrElse(declared, Nil))
+            .flatMap(d => d._refIn.collect { case i: Identifier => i }).distinct.map(occurrence)
+      )
+
+  private def linkCapturedVariables(dstGraph: DiffGraphBuilder): Unit =
+      copies.keys.foreach { declared =>
+        val all    = occurrencesOf(declared)
+        val writes = all.filter(_.isWrite)
+        val reads  = all.filterNot(_.isReplaced)
+        if writes.size.toLong * reads.size <= MaxPairs then
+          declared match
+            case p: MethodParameterIn => reads.filter(r => r.method != p.method).foreach { read =>
+                    if reaches(p.method, None, read, all) then link(p, read.variable, dstGraph)
+                }
+            case _ =>
+          for
+            write <- writes
+            read  <- reads
+            if write.at != read.at && write.overlaps(read)
+            if write.method != read.method || isBlock(write.method)
+            if reaches(write, read, all)
+          do linkWriteToRead(write, read, dstGraph)
+      }
   end linkCapturedVariables
 
   private def reaches(write: Occurrence, read: Occurrence, all: List[Occurrence]): Boolean =
@@ -256,8 +336,40 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             (common, writing) =>
                 (writing.isEmpty || write.isLeft) &&
                 reaches(common, Some(writing.getOrElse(write.at)), read, all) ||
-                writing.exists(isKept)
+                writing.exists(isKept) || isSeenByNextRun(write, read, all, common)
         }
+
+  /** Whether the value is there when the block `common` runs again. A variable that the block
+    * declares is a new one each time.
+    */
+  private def isSeenByNextRun(
+    write: Occurrence,
+    read: Occurrence,
+    all: List[Occurrence],
+    common: Method
+  ): Boolean =
+    val own = write.variable match
+      case i: Identifier =>
+          i._refOut.collect { case d: Declaration => outermost(d) }.exists {
+              case l: Local             => l.method.contains(common)
+              case p: MethodParameterIn => p.method == common
+              case _                    => false
+          }
+      case _ => false
+    def inCommon(o: Occurrence): Option[CfgNode] =
+        methodsAround(o.method).collectFirst {
+            case (`common`, place) => place.getOrElse(o.at)
+        }
+    val assignments = all.filter(_.method == common).flatMap(_.assignment)
+    isBlock(common) && !own && write.isLeft && read.isExposed(all) &&
+    inCommon(read).exists(r => !assignments.exists(order.dominatorsOf(r).contains)) &&
+    inCommon(write).exists { w =>
+      val end = order.dominatorsOf(common.methodReturn)
+      !assignments.exists(a =>
+          !a.argument.contains(w) && order.after(w).contains(a) && end.contains(a)
+      )
+    }
+  end isSeenByNextRun
 
   /** Whether the value at `from`, in `common` or at its start, is seen by a read in a block there.
     */
@@ -274,14 +386,271 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         val assignments = all.filter(_.method == common).flatMap(_.assignment).filterNot(a =>
             from.exists(f => a.argument.contains(f))
         )
-        reading.exists(isKept) ||
-        from.forall(order.after(_).contains(at)) && !assignments.exists(a =>
+        val isReplacedBefore = assignments.exists(a =>
             order.dominatorsOf(at).contains(a) && from.forall(f =>
                 order.after(f).contains(a) && !order.after(a).contains(f)
             )
         )
+        // a block that is kept sees every value that the variable has once the block is made
+        !isReplacedBefore && (reading.exists(isKept) || from.forall(order.after(_).contains(at)))
     }
   end reaches
+
+  // ---- other names of an object ----
+
+  /** What a changed object can be reached by as well. `isSame` tells the object itself from one
+    * that holds it. The name means the object from `since` on.
+    */
+  private case class OtherName(name: Expression, since: CfgNode, isSame: Boolean)
+
+  /** The places where an object is changed: the name or access that the change is made through. */
+  private lazy val changed: List[Expression] =
+    val inPlace = cpg.identifier.filter(_.argumentIndex == 0).filterNot(i =>
+        i.name == "self" || i.code.startsWith("<tmp-")
+    ).filter(isChangedByCall)
+    val throughChain = cpg.identifier.filter(i =>
+        i.argumentIndex == 0 && i.code.startsWith("<tmp-")
+    ).filter(isChangedByCall).filter(i =>
+        heldByTemporary(i).exists(held =>
+            isName(held) || isKnownChange(i) && namesIn(held).nonEmpty
+        )
+    )
+    val fields = cpg.call.nameExact(Operators.fieldAccess).filter(_.argumentIndex == 0)
+        .filter(isChangedByCall)
+    val elements = cpg.call.nameExact(Operators.indexAccess).filter(_.argumentIndex == 0)
+        .filter(isKnownChange)
+    val parts = cpg.call.nameExact(Operators.assignment).argument(1).collect {
+        case part: Call if RubyDefUse.objectsAround(part).nonEmpty => part
+    }.flatMap(_.argumentOption(1))
+    val byCallee = cpg.call.filterNot(_.name.startsWith("<operator>")).argument
+        .filter(a => a.argumentIndex > 0 && !a.isInstanceOf[Literal]).filter(
+          RubyDefUse.isChangedByCallee
+        )
+    (inPlace ++ throughChain ++ fields ++ elements ++ parts ++ byCallee).l.filterNot(e =>
+        RubyTemplates.isTemplate(e.method.filename)
+    )
+  end changed
+
+  private def isChangedByCall(receiver: Expression): Boolean =
+      receiver._argumentIn.exists {
+          case c: Call => !c.name.startsWith("<operator>")
+          case _       => false
+      } && !RubyDefUse.isUnchangedByCall(receiver)
+
+  private def isName(e: Expression): Boolean = e match
+    case i: Identifier => i.name != "self" && !i.code.startsWith("<tmp-") && !isClass(i.name)
+    case c: Call       => fieldOf(c).exists(f => !isClass(f.name))
+    case _             => false
+
+  /** What is changed in a record does not change `User`, by which it was found. */
+  private def isClass(name: String): Boolean =
+      name.headOption.exists(_.isUpper) && name.exists(_.isLower)
+
+  /** `Base.timezone = :utc`, which is no change of `Base` where the class itself is meant. */
+  private def isOfClass(write: Occurrence): Boolean =
+      write.key.isDefined && (write.variable match
+        case c: Call =>
+            val name = fieldName(c)
+            isClass(name) && !classesOfConstants.contains(name)
+        case _ => write.variable.isInstanceOf[TypeRef]
+      )
+
+  /** `a.b` for the receiver of `a.b << x`, which is a temporary. */
+  private def heldByTemporary(receiver: Expression): Option[Expression] =
+      receiver._argumentIn.collectFirst { case c: Call => c }.iterator
+          .flatMap(_._receiverOut).collect { case access: Call => access }
+          .flatMap(_.argumentOption(1)).collectFirst {
+              case a: Call if RubyDefUse.isTemporary(a) => a
+          }.filter(_.argumentOption(1).exists(_.code == receiver.code))
+          .flatMap(_.argumentOption(2))
+
+  /** The names that a value has or that hold it: `rows` for `rows.first` and for `rows[0]`. */
+  private def namesIn(value: Expression, depth: Int = 0): List[(Expression, Boolean)] =
+    def held(e: Option[Expression]) =
+        e.toList.flatMap(namesIn(_, depth + 1)).map((name, _) => (name, false))
+    def same(e: Iterable[Expression]) = e.toList.flatMap(namesIn(_, depth + 1))
+    if depth > MaxNesting then Nil
+    else
+      value match
+        case i: Identifier if i.code.startsWith("<tmp-") => same(heldByTemporary(i))
+        case name if isName(name)                        => List(name -> true)
+        case c: Call =>
+            c.name match
+              case Operators.assignment => same(c.argumentOption(1) ++ c.argumentOption(2))
+              case Operators.logicalOr  => same(c.argument.l)
+              case Operators.conditional =>
+                  same(c.argument.filter(_.argumentIndex > 1).l)
+              case Operators.indexAccess => held(c.argumentOption(1))
+              case Operators.arrayInitializer =>
+                  c.argument.l.take(MaxNames).flatMap(a => held(Some(a)))
+              case Operators.fieldAccess =>
+                  val field = c.argumentOption(2).map(_.code).getOrElse("")
+                  if GivesPart.contains(field) || RubyDefUse.attributeOf(c).isDefined then
+                    held(c.argumentOption(1).filterNot(_.code == "self"))
+                  else if GivesSame.contains(field) then same(c.argumentOption(1))
+                  else Nil
+              case name if GivesPart.contains(name) => held(c.argumentOption(0))
+              case name if GivesSame.contains(name) => same(c.argumentOption(0))
+              case _                                => Nil
+        case b: Block => same(b.astChildren.collectAll[Expression].lastOption)
+        case s: ControlStructure =>
+            s.astChildren.collectAll[Block].toList.flatMap(namesIn(_, depth + 1))
+        case _ => Nil
+    end if
+  end namesIn
+
+  private def declarationOf(name: Expression): Option[Declaration] = name match
+    case i: Identifier => i._refOut.collectFirst { case d: Declaration => outermost(d) }
+    case _             => None
+
+  /** The place in `method` at which `node`, which may be in a block there, is run. */
+  private def placeIn(method: Method, node: CfgNode): Option[CfgNode] =
+      methodsAround(node.method).collectFirst { case (`method`, place) => place.getOrElse(node) }
+
+  /** Whether what the variable is given at `from` is still there at `at`. */
+  private def holdsUntil(from: CfgNode, at: CfgNode, all: List[Occurrence]): Boolean =
+      placeIn(from.method, at).exists { place =>
+          (place == from || order.after(from).contains(place)) && !all.filter(
+            _.method == from.method
+          )
+              .flatMap(_.assignment).exists(a =>
+                  a != from && order.after(from).contains(a) &&
+                      order.dominatorsOf(place).contains(a)
+              )
+      }
+
+  /** The other names, at `at`, of the object that the variable holds there. */
+  private def otherNames(declared: Declaration, at: CfgNode): List[OtherName] =
+    val all = occurrencesOf(declared)
+    val given_ = all.flatMap(_.assignment).filter(holdsUntil(_, at, all)).flatMap(a =>
+        a.argumentOption(2).toList.flatMap(namesIn(_)).map((n, same) => OtherName(n, a, same))
+    )
+    val taken = all.map(_.at).filter(_.argumentIndex == 2).flatMap(e =>
+        e._argumentIn.collect {
+            case a: Call if a.name == Operators.assignment && holdsUntil(e, at, all) =>
+                a.argumentOption(1).filter(isName).map(OtherName(_, a, true))
+        }.flatten
+    )
+    val handed = declared match
+      case p: MethodParameterIn if isBlock(p.method) && isItselfAt(p, at) =>
+          for
+            (_, ref) <- writtenIn(p.method).toList
+            call     <- ref._argumentIn.collect { case c: Call => c }.toList
+            if !call._callOut.exists { case m: Method => !m.isExternal; case _ => false }
+            given_    <- RubyBlocks.handedTo(call, p)
+            (name, _) <- namesIn(given_)
+          yield OtherName(name, ref, GivesSame.contains(call.name) && call.name != "each")
+      case _ => Nil
+    (given_ ++ taken ++ handed).filter(o => declarationOf(o.name).forall(_ != declared))
+  end otherNames
+
+  /** Every name by which the object that is changed at `place` can be reached. `a` in `a[:b][:c] =
+    * x` holds what is changed.
+    */
+  private def reachedBy(place: Expression): List[OtherName] =
+    val direct = heldByTemporary(place).getOrElse(place)
+    val found  = mutable.LinkedHashMap.empty[Long, OtherName]
+    var work   = namesIn(direct).map((n, same) => OtherName(n, place, same && n == place))
+    while work.nonEmpty && found.size < MaxNames do
+      val next =
+          for
+            known    <- work
+            declared <- declarationOf(known.name).toList
+            other    <- otherNames(declared, place)
+          yield other.copy(isSame = known.isSame && other.isSame)
+      work = next.filterNot(o => found.contains(o.name.id())).distinctBy(_.name.id())
+      work.foreach(o => found(o.name.id()) = o)
+    found.values.toList
+
+  private lazy val changedByOtherNames: List[(Expression, List[OtherName])] =
+      changed.map { place =>
+        val names = reachedBy(place)
+        place -> (if isKnownChange(place) then names else names.filter(_.isSame))
+      }.filter(_._2.nonEmpty)
+
+  /** Whether the object is certainly another afterwards. A call of a method that is not known, such
+    * as `user.touch`, may only read it; what holds the object is then left as it is.
+    */
+  private def isKnownChange(place: Expression): Boolean =
+      place.argumentIndex != 0 || place._argumentIn.collectFirst { case c: Call => c }.exists(c =>
+          RubyDefUse.changesReceiver(c) || RubyDefUse.isResolved(c)
+      )
+
+  private def linkOtherNames(dstGraph: DiffGraphBuilder): Unit =
+    changedByOtherNames.foreach { (place, names) =>
+      val change = occurrence(place)
+      names.foreach { other =>
+        val key = if other.isSame then change.key else None
+        declarationOf(other.name) match
+          case Some(declared) =>
+              linkChange(change.at, key, occurrencesOf(declared), Some(other.since), dstGraph)
+              linkToCaller(change.at, declared, dstGraph)
+          case None =>
+              fieldIn(other.name).foreach { field =>
+                val near = methodsAround(change.method).lastOption.map(_._1).toList
+                    .flatMap(_.ast.collectAll[Call]).filter(c =>
+                        c.name == Operators.fieldAccess && fieldOf(c).contains(field)
+                    )
+                linkChange(change.at, key, near.map(occurrence), None, dstGraph)
+              }
+      }
+    }
+    // a block that changes its own parameter, or one of the method around it
+    changed.foreach { place =>
+      val direct = heldByTemporary(place).getOrElse(place)
+      namesIn(direct).flatMap((name, _) => declarationOf(name)).filter {
+          case p: MethodParameterIn => p.method != place.method || isBlock(p.method)
+          case _                    => false
+      }.foreach(linkToCaller(occurrence(place).at, _, dstGraph))
+    }
+  end linkOtherNames
+
+  private def fieldIn(name: Expression): Option[Field] = name match
+    case c: Call => fieldOf(c)
+    case _       => None
+
+  /** Links a change to the reads, among `all`, that come after it. */
+  private def linkChange(
+    at: Expression,
+    key: Option[String],
+    all: List[Occurrence],
+    since: Option[CfgNode],
+    dstGraph: DiffGraphBuilder
+  ): Unit =
+      if since.forall(holdsUntil(_, at, all)) then
+        val around = methodsAround(at.method)
+        all.filter(r => !r.isReplaced && r.at != at && key.forall(k => r.key.forall(_ == k)))
+            .take(MaxReadsOfName).foreach { read =>
+              val outside = methodsAround(read.method).map(_._1)
+              around.find((m, _) => outside.contains(m)).foreach { (common, writing) =>
+                  if writing.exists(isKept) ||
+                    reaches(common, Some(writing.getOrElse(at)), read, all)
+                  then link(at, read.variable, dstGraph)
+              }
+            }
+
+  /** The caller sees what a method changes in an object that it was given. */
+  private def linkToCaller(
+    at: Expression,
+    declared: Declaration,
+    dstGraph: DiffGraphBuilder
+  ): Unit = declared match
+    case p: MethodParameterIn if isItselfAt(p, at) =>
+        p.asOutput.foreach(addEdge(at, _, dstGraph))
+        // `user.tap { |u| u.name = x }` returns the user
+        if isBlock(p.method) then
+          writtenIn(p.method).toList.flatMap(_._2._argumentIn).collect {
+              case c: Call if RubyBlocks.returnsReceiver(c) => c
+          }.foreach(addEdge(at, _, dstGraph))
+    case _ =>
+
+  /** Whether the parameter is still what the method or block was given. */
+  private def isItselfAt(param: MethodParameterIn, at: CfgNode): Boolean =
+      placeIn(param.method, at).exists(place =>
+          !occurrencesOf(param).flatMap(_.assignment).exists(a =>
+              a.method == param.method && order.dominatorsOf(place).contains(a)
+          )
+      )
 
   // ---- instance variables, class variables, globals and constants ----
 
@@ -289,19 +658,45 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
   private case class Field(owner: String, name: String)
 
   private def linkFields(dstGraph: DiffGraphBuilder): Unit =
-    val accesses = cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
+    val named = cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
         .flatMap(access => fieldOf(access).orElse(storeOf(access)).map(_ -> access)).l ++
         // a constant of a script is a local variable of its `<main>`
         cpg.identifier.filter(i => i.name.headOption.exists(_.isUpper))
-            .map(i => Field(Program, i.name) -> i) ++ changedConstants ++ changedThroughReaders
-    accesses.groupMap(_._1.name)(identity).foreach { (name, sameName) =>
-      val all    = sameName.map((field, access) => field -> occurrence(access))
+            .map(i =>
+                Field(Program, i.name) -> i
+            ) ++ changedThroughTemporaries ++ changedThroughReaders ++ librarySettings
+    val accesses = named.map((field, access) => field -> occurrence(access)) ++
+        changedByOtherNames.flatMap { (place, names) =>
+          val change = occurrence(place)
+          names.flatMap(other =>
+              fieldIn(other.name).map(_ -> (if other.isSame then change
+                                            else change.copy(key = None)))
+          ).distinctBy(_._1)
+        }
+    val inside = changedInside.toList.groupBy(_._1.name)
+    accesses.groupBy(_._1.name).foreach { (name, sameName) =>
+      val all    = sameName
       val seeing = mutable.HashMap.empty[Long, Set[Long]]
       def seenIn(write: Occurrence): Set[Long] =
           seeing.getOrElseUpdate(write.at.id(), methodsSeeing(write, all.map(_._2)))
-      val writes = all.filter(_._2.isWrite).filter((_, w) => w.isLeft || seenIn(w).nonEmpty)
+      // those of a method and of the blocks in it
+      val byOutermost = all.map(_._2).groupBy(o => methodsAround(o.method).last._1)
+      def hasBlocks(write: Occurrence): Boolean =
+          byOutermost(methodsAround(write.method).last._1).exists(_.method != write.method)
+      val writes = (all ++ inside.getOrElse(name, Nil)).filter(_._2.isWrite)
+          .filter((_, w) =>
+              !w.variable.isInstanceOf[TypeRef] || RubyDefUse.isAssigned(w.at)
+          )
+          .filter((_, w) => w.isLeft || hasBlocks(w) || seenIn(w).nonEmpty)
       if writes.nonEmpty then
-        val byOwner = all.groupMap(_._1.owner)(_._2)
+        val byOwner  = all.groupMap(_._1.owner)(_._2)
+        val byMethod = all.map(_._2).groupBy(_.method)
+        def reachesInMethod(write: Occurrence, read: Occurrence): Boolean =
+          val outermost = methodsAround(read.method).last._1
+          val near      = byOutermost.getOrElse(outermost, Nil)
+          outermost == methodsAround(write.method).last._1 &&
+          (write.method != read.method || isBlock(write.method)) && reaches(write, read, near) ||
+          write.method != read.method && write.isLeft && isWrittenByCall(write, read, near)
         writes.groupMap((field, write) =>
             (field.owner, applications.rootOf(write.method.filename))
         )(_._2).foreach { case ((owner, _), writes) =>
@@ -317,28 +712,61 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
                 else
                   (w: Occurrence, r: Occurrence) => w.method.filename == r.method.filename
             val exposed = mutable.HashMap.empty[Long, Boolean]
+            val left    = mutable.HashMap.empty[Long, Boolean]
             (for
               write <- writes.iterator
               read  <- reads.iterator
-              if write.at != read.at && write.method != read.method && near(write, read)
-              if write.overlaps(read) && (write.isLeft || seenIn(write)(read.method.id()))
-              if exposed.getOrElseUpdate(
-                read.variable.id(),
-                read.isExposed(byOwner.values.flatten.filter(_.method == read.method))
-              )
+              if write.at != read.at && near(write, read) && write.overlaps(read)
+              if !isOfClass(write) || read.at != read.variable
+              if write.key.isDefined || !read.variable.isInstanceOf[TypeRef]
+              // what `@user.tags << x` changes is read through an element of `@user`
+              if !isInside(write) || read.at != read.variable
+              if write.method != read.method &&
+                  (left.getOrElseUpdate(write.at.id(), isLeftBehind(write, byMethod)) ||
+                      seenIn(write)(read.method.id())) &&
+                  exposed.getOrElseUpdate(
+                    read.variable.id(),
+                    isOpenBefore(read, byMethod)
+                  ) || reachesInMethod(write, read)
             yield (write, read)).take(MaxEdgesPerVariable).foreach(linkWriteToRead(_, _, dstGraph))
         }
         if name.startsWith("@") && templates.exist then
           linkWithTemplates(
-            writes.filter(_._2.isLeft),
+            writes.filter((_, w) => isLeftBehind(w, byMethod)),
             all.filterNot((_, read) =>
-                read.isReplaced || !read.isExposed(all.map(_._2).filter(_.method == read.method))
+                read.isReplaced || !isOpenBefore(read, byMethod)
             ),
             dstGraph
           )
       end if
     }
   end linkFields
+
+  /** Whether the value is still there at the end of the method, for a block that around it. */
+  private def isLeftBehind(write: Occurrence, all: Map[Method, List[Occurrence]]): Boolean =
+      write.isLeft && ((write.method, write.at) :: places(write)).forall { (method, place) =>
+        val next = order.after(place)
+        val end  = order.dominatorsOf(method.methodReturn)
+        !all.getOrElse(method, Nil).flatMap(_.assignment).exists(a =>
+            !write.assignment.contains(a) && next.contains(a) && end.contains(a) &&
+                !order.after(a).contains(place)
+        )
+      }
+
+  /** Whether the value may be from before the method, for a block that around it. */
+  private def isOpenBefore(read: Occurrence, all: Map[Method, List[Occurrence]]): Boolean =
+      !read.isReplaced && read.isExposed(all(read.method)) && places(read).forall {
+          (method, place) =>
+            val before = order.dominatorsOf(place)
+            !all.getOrElse(method, Nil).flatMap(_.assignment).exists(before.contains)
+      }
+
+  /** The methods around the block of a variable, each with the place of the block in it, up to one
+    * that is run at any time.
+    */
+  private def places(variable: Occurrence): List[(Method, MethodRef)] =
+      methodsAround(variable.method).collect { case (method, Some(place)) => method -> place }
+          .takeWhile((_, place) => !isKept(place))
 
   private lazy val templates =
       new RubyTemplates(cpg, name => ancestorsByName.getOrElse(name, Set.empty) + name)
@@ -378,8 +806,10 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           reads.getOrElse((file, name), Nil).foreach(link(value, _, dstGraph))
       )
 
-  /** `QUEUE << x`, which is written `(<tmp-0> = QUEUE) << x`: the temporary is the constant. */
-  private def changedConstants: Iterator[(Field, Expression)] =
+  /** `QUEUE << x` and `$queue << x`, which are written `(<tmp-0> = QUEUE) << x`: the temporary is
+    * the constant or global variable.
+    */
+  private def changedThroughTemporaries: Iterator[(Field, Expression)] =
       cpg.call.nameExact(Operators.assignment).flatMap { a =>
           for
             tmp <- a.argumentOption(1).collect {
@@ -388,7 +818,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             constant <- a.argumentOption(2).collect {
                 case c: Call if c.name == Operators.fieldAccess => c
             }
-            field <- fieldOf(constant).filter(_.name.headOption.exists(_.isUpper))
+            field <- fieldOf(constant).filter(f => f.name.startsWith("$") || f.name.head.isUpper)
             call <- Iterator.iterate(a: AstNode)(_.astParent).drop(1).take(3).collectFirst {
                 case c: Call if c.name != Operators.fieldAccess && c.name != Operators.assignment =>
                     c
@@ -398,6 +828,46 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             if !RubyDefUse.isUnchangedByCall(changed)
           yield field -> changed
       }
+
+  /** `@user.address.street = x` and `@user.tags << x` change an object that `@user` holds. */
+  private def changedInside: Iterator[(Field, Occurrence)] =
+    val replaced = cpg.call.nameExact(Operators.assignment).argument(1).collect {
+        case target: Call => (target: Expression, target, true)
+    }
+    // `@user.connection.insert(sql)` stores a row and is no change of the connection
+    val changed = cpg.call.filter(c =>
+        RubyDefUse.changesReceiver(c) && !StoresElsewhere.contains(c.name)
+    ).flatMap(_.argumentOption(0)).collect {
+        case i: Identifier => RubyDefUse.changedPlace(i).map((i, _, false))
+        // `@rows[:a][:b] << x`, where no temporary stands for the element
+        case e: Call if e.name == Operators.indexAccess => Some((e, e, true))
+    }.flatten
+    (replaced ++ changed).flatMap { (at, place, isTarget) =>
+        for
+          variable <- RubyDefUse.objectsAround(place).collect {
+              case c: Call if c.name == Operators.fieldAccess => c
+          }
+          // `@user.name = x` is an occurrence of `@user` by itself
+          if !isTarget || !variable._argumentIn.contains(place)
+          field <- fieldOf(variable).filter(_.name.startsWith("@"))
+        yield field -> Occurrence(variable, at, occurrence(variable).key)
+    }
+  end changedInside
+
+  private def isInside(write: Occurrence): Boolean =
+      write.at != write.variable && write.at.isInstanceOf[Identifier]
+
+  /** `Settings[:path]` and `Settings.path` of a class that is not in the program, where such an
+    * element is assigned.
+    */
+  private def librarySettings: Iterator[(Field, Expression)] =
+      cpg.typeRef.filter(accessOf(_).isDefined).l.groupBy(_.code.split("::").last).iterator
+          .filter((_, refs) =>
+              refs.exists { ref =>
+                val o = occurrence(ref)
+                o.key.isDefined && RubyDefUse.isAssigned(o.at)
+              }
+          ).flatMap((name, refs) => refs.map(Field(Program, name) -> _))
 
   /** The methods that return an instance variable, and the variable: `attr_reader :items` and `def
     * items; @items ||= []; end`.
@@ -448,7 +918,9 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
   ): List[T] =
     val owner = base match
       case i: Identifier if i.name == "self" => Some(classOf(method))
-      case _                                 => constantIn(base).orElse(madeIn(base))
+      case _ => madeIn(base).orElse(
+            constantIn(base).filterNot(classesOfConstants.contains)
+          )
     owner match
       case Some(o) => candidates.filter(c => isShared("@", o, classOfCandidate(c)))
       case None    => candidates
@@ -535,15 +1007,35 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     }
 
   /** `Report` for `report`, when the method has `report = Report.new` */
-  private def madeIn(base: Expression): Option[String] = base match
-    case variable: Identifier =>
-        variable.method.ast.isCall.nameExact(Operators.assignment).filter(a =>
-            a.argumentOption(1).exists(_.code == variable.name)
-        ).argument(2).collectAll[Block].astChildren.isCall.nameExact("initialize").code
-            .flatMap(New.findFirstMatchIn).map(_.group(1).split("::").last).l.distinct match
-          case single :: Nil => Some(single)
-          case _             => None
+  private def madeIn(base: Expression): Option[String] =
+    val classes = constantIn(base).flatMap(classesOfConstants.get).getOrElse(base match
+      case variable: Identifier =>
+          variable.method.ast.isCall.nameExact(Operators.assignment).filter(a =>
+              a.argumentOption(1).exists(_.code == variable.name)
+          ).argument(2).l.flatMap(newIn).distinct
+      case _ => Nil
+    )
+    Option.when(classes.sizeIs == 1)(classes.head)
+
+  /** `Mailer` in `Mailer.new(x)` */
+  private def newIn(value: Expression): Option[String] = value match
+    case made: Block =>
+        made.astChildren.isCall.nameExact("initialize").code
+            .flatMap(New.findFirstMatchIn).map(_.group(1).split("::").last).nextOption()
     case _ => None
+
+  /** What the objects are that constants name, as by `MAILER = Mailer.new`. */
+  private lazy val classesOfConstants: Map[String, List[String]] =
+    // a class is assigned to its name as well
+    val classes = cpg.typeDecl.isExternal(false).name.toSet
+    cpg.call.nameExact(Operators.assignment).flatMap { a =>
+        for
+          name  <- a.argumentOption(1).flatMap(t => ConstantName.findFirstMatchIn(t.code))
+          value <- a.argumentOption(2)
+        yield name.group(1) -> newIn(value)
+    }.filterNot((name, _) => classes.contains(name)).toList.groupMap(_._1)(_._2).view.mapValues(
+      _.distinct.map(_.getOrElse(""))
+    ).toMap
 
   private def fieldOf(access: Call): Option[Field] =
       for
@@ -579,9 +1071,34 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             val outer = methodsAround(method).last._1
             val scope = withoutFile(outer.astParentFullName).stripSuffix("<class>")
             if outer.name == MainMethod || scope.isEmpty then outer.filename.replace('.', '_')
-            else scope
+            else if lastName(scope).startsWith("<lambda>") then
+              classEvaluated(outer.astParentFullName).getOrElse(scope)
+            else openedName(scope)
         }
       )
+
+  /** `Report` for a method declared in the block of `Report.class_eval do ... end` */
+  private def classEvaluated(block: String): Option[String] =
+      referencesTo.getOrElse(block, Nil).flatMap(_._argumentIn).collectFirst {
+          case c: Call if ClassEvaluation.contains(c.name) => c
+      }.flatMap(c => ReceiverClass.findFirstMatchIn(c.code)).map(_.group(1).replace("::", "."))
+
+  /** The name that the source gives a class. The graph calls one that is opened a second time in a
+    * file `Report0`, and writes `Admin::Report` for `class Admin::Report`.
+    */
+  private def openedName(fullName: String): String =
+      fullName.split("\\.").foldLeft(("", "")) { case ((graphName, name), part) =>
+          val here = if graphName.isEmpty then part else s"$graphName.$part"
+          val own  = openedAgain.getOrElse(here, part)
+          (here, if name.isEmpty then own else s"$name.$own")
+      }._2.replace("::", ".")
+
+  private lazy val openedAgain: Map[String, String] =
+      cpg.typeDecl.isExternal(false).flatMap { t =>
+        val graphName  = withoutFile(t.fullName)
+        val isNumbered = lastName(graphName).stripPrefix(t.name).forall(_.isDigit)
+        Option.when(isNumbered && lastName(graphName) != t.name)(graphName -> t.name)
+      }.toMap
   private val classNames = mutable.HashMap.empty[Long, String]
 
   private def withoutFile(fullName: String): String =
@@ -842,7 +1359,10 @@ object RubySharedValuePass:
   /** The name of a method that is called by an assignment, unlike `==` and `[]=`. */
   private val Writer = """[A-Za-z_]\w*=""".r
 
-  private val New = """^(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\.new\b""".r
+  private val ReceiverClass   = """^(?:\(<tmp-\d+> = )?(?:::)?([A-Z][\w:]*)""".r
+  private val ClassEvaluation = Set("class_eval", "class_exec", "module_eval")
+  private val ConstantName    = """^(?:self\.)?([A-Z]\w*)$""".r
+  private val New             = """^(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\.new\b""".r
 
   /** In how many classes the writer `path=` of an object of unknown class is looked for. */
   private val MaxMethodsSeeing = 500
@@ -902,8 +1422,20 @@ object RubySharedValuePass:
     "validate"
   )
 
+  private val StoresElsewhere = Set("insert", "update", "write", "print", "printf", "puts")
+
   private val StandardStreams =
-      Set("$stdout", "$stderr", "$stdin", "$PROGRAM_NAME", "$0", "$LOAD_PATH")
+      Set(
+        "$stdout",
+        "$stderr",
+        "$stdin",
+        "$PROGRAM_NAME",
+        "$0",
+        "$LOAD_PATH",
+        "$:",
+        "$LOADED_FEATURES",
+        "$\""
+      )
 
   private def SetByMatch(name: String): Boolean =
       name == "$~" || name == "$&" || name == "$`" || name == "$'" || name == "$+" ||
@@ -927,6 +1459,49 @@ object RubySharedValuePass:
     "partition",
     "start_with?"
   )
+
+  /** Methods that return an element of the object, and those that return the object. */
+  private val GivesPart = Set(
+    "first",
+    "last",
+    "find",
+    "detect",
+    "fetch",
+    "dig",
+    "sample",
+    "min_by",
+    "max_by",
+    "values",
+    "select",
+    "filter",
+    "reject",
+    "reverse",
+    "sort_by",
+    "compact",
+    "each_slice",
+    "each_with_index",
+    "each_value",
+    "each_pair",
+    "where",
+    "order",
+    "limit",
+    "find_by"
+  )
+  private val GivesSame =
+      Set(
+        "tap",
+        "then",
+        "yield_self",
+        "itself",
+        "each",
+        "freeze",
+        "presence",
+        "with_indifferent_access"
+      )
+
+  /** How many other names of one object, and how many reads of each, are looked at. */
+  private val MaxNames       = 16
+  private val MaxReadsOfName = 200
 
   private val MaxNesting   = 32
   private val MaxAncestors = 64

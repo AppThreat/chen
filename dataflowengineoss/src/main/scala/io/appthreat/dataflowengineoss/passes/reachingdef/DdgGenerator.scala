@@ -242,7 +242,12 @@ class DdgGenerator(
           inElements.foreach { inElement =>
             val inElemNode = numberToNode(inElement)
             val edgeLabel  = nodeToEdgeLabel(inElemNode)
-            addEdge(inElemNode, paramOut, edgeLabel)
+            // `list = list.to_a` in a Ruby method gives its own variable another object
+            val isOwn = isRuby && (inElemNode match
+              case i: Identifier => RubyDefUse.isAssigned(i)
+              case _             => false
+            )
+            if !isOwn then addEdge(inElemNode, paramOut, edgeLabel)
           }
       }
 
@@ -279,7 +284,10 @@ class DdgGenerator(
                         addDefinitionsOf(i, block)
                     }
                 case i: Identifier => addDefinitionsOf(i, i)
-                case _             =>
+                // `raise text[0..9]`
+                case part: Call if isRuby && usageAnalyzer.isContainerAccess(part) =>
+                    usageAnalyzer.definitionsUsed(part, part).foreach(addDefinition(_, part))
+                case _ =>
               PhpDefUse.takerOf(statement).foreach(addEdge(value, _, nodeToEdgeLabel(value)))
             }
         }
