@@ -3,6 +3,7 @@ dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFra
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
   s_0cb376f166bfad::t_6d62d3692a82dd 6,51,109-110,192-194,196-208,226,228
   s_0cb376f166bfad::t_98a7fd50cf57df 195
+  s_0cb376f166bfad::t_cc296f8f734b92 111-121
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
   s_0cb376f166bfad::t_2f5c75e834cd7b 7,115-117,143-144,166-167,169-174,180,226-232
   s_0cb376f166bfad::t_6d62d3692a82dd 1-6,8-114,118-142,145-165,168,175-179,181-199,201-225,233-255
@@ -11,6 +12,7 @@ dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/Call
   s_0cb376f166bfad::t_6d62d3692a82dd 48-51,58-59
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
   s_0cb376f166bfad::t_6d62d3692a82dd 126-133,151,158,165-171
+  s_0cb376f166bfad::t_cc296f8f734b92 105-108,157,225-239
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAccessors.scala
   s_0cb376f166bfad::t_6d62d3692a82dd 25-32,41-44,47-76,104,111
   s_0cb376f166bfad::t_2f5c75e834cd7b 45-46
@@ -26,6 +28,10 @@ platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
   s_e2efdd49f2b559::t_bbf02d6fd2eadf 576-641
 platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
   s_0cb376f166bfad::t_e8195b2470f079 1669,1804-1805,1821-1822
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_cc296f8f734b92 351-354,358-360,364-387
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/astcreation/AstCreator.scala
+  s_0cb376f166bfad::t_cc296f8f734b92 2087-2105,2141,2190
 ---
 {
   "schema_version": "authorship/3.0.0",
