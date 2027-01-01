@@ -180,220 +180,20 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             tagJavaPatterns(dstGraph)
         case _ =>
 
-  /** Ruby sink families, on the vocabulary of the Python and Java arms - until these existed a Ruby
-    * graph had no tagged sinks, and reachables found nothing in a Rails application. Kernel methods
-    * resolve to `__core.Kernel.<name>`; other calls mostly stay unresolved, so a class receiver is
-    * matched in the call's code, as written (`File.open(path)`) or lowered through a temporary
-    * (`(<tmp-0> = User).where(...)`).
-    */
   private def tagRubySinkFamilies(dstGraph: DiffGraphBuilder): Unit =
-    def onReceivers(receivers: Seq[String], methods: Seq[String]): Iterator[Call] =
-      val pattern =
-          raw"""(?s)^(?:\(<tmp-\d+> = )?(?:::)?(?:${receivers.mkString("|")})\)?\.(?:${methods
-                  .mkString("|")})\b.*"""
-      atom.call.nameExact(methods*).code(pattern)
-    // a call without arguments or parentheses (`klass.constantize`) is lowered as a field access
-    def named(methods: String*): Iterator[Call] =
-        atom.call.nameExact(methods*) ++ atom.call.nameExact(Operators.fieldAccess).filter(
-          _.argument.argumentIndex(2).exists(f => methods.contains(f.code))
+    RubySanitizers(atom).all.toList.distinct.foreach { (call, category) =>
+      tagNode(call, "sanitizer")(using dstGraph)
+      tagNode(call, s"sanitizer-$category")(using dstGraph)
+    }
+    RubySinks(atom).all.toList.groupBy(_.call.id()).values.foreach { sinks =>
+      val call = sinks.head.call
+      sinks.flatMap(_.tags).distinct.foreach(tagNode(call, _)(using dstGraph))
+      // a call that is a sink as a whole in one way is not narrowed to an argument
+      if sinks.forall(_.arguments.nonEmpty) then
+        sinks.flatMap(_.arguments).distinctBy(_.id()).foreach(
+          tagNode(_, RubySinks.SinkArgument)(using dstGraph)
         )
-    def kernel(methods: String*): Iterator[Call] =
-        atom.call.methodFullName(s"__core\\.Kernel\\.(${methods.mkString("|")})")
-    // the first argument is the query, the template or the target, not keywords (`where(id: x)`
-    // binds its value as a parameter)
-    def positionalFirst(calls: Iterator[Call]): Iterator[Call] =
-        calls.filter(_.argument.argumentIndex(1).exists(_.argumentName.isEmpty))
-    def nonLiteralFirst(calls: Iterator[Call]): Iterator[Call] =
-        calls.filter(_.argument.argumentIndex(1).exists(a => !a.isInstanceOf[Literal]))
-    def tag(calls: Iterator[Call], names: String*): Unit =
-      val sinks = calls.l
-      names.foreach(name => sinks.iterator.newTagNode(name).store()(using dstGraph))
-
-    // Commands: Kernel's, backticks and %x(), and the process libraries
-    tag(kernel("system", "exec", "spawn", "`"), "code-execution", "shell-exec")
-    tag(atom.call.nameExact("<operator>.backticks"), "code-execution", "shell-exec")
-    tag(
-      onReceivers(Seq("IO"), Seq("popen")) ++ onReceivers(Seq("Process"), Seq("spawn", "exec")) ++
-          onReceivers(Seq("PTY"), Seq("spawn")) ++
-          onReceivers(
-            Seq("Open3"),
-            Seq(
-              "capture2",
-              "capture2e",
-              "capture3",
-              "popen2",
-              "popen2e",
-              "popen3",
-              "pipeline_r",
-              "pipeline_w",
-              "pipeline_rw",
-              "pipeline"
-            )
-          ),
-      "code-execution",
-      "shell-exec"
-    )
-    // Kernel#open runs a command for a path starting with `|`
-    tag(kernel("open"), "file-io", "shell-exec")
-    // Code: eval and the *_eval/*_exec family on any receiver
-    tag(
-      kernel("eval", "instance_eval", "class_eval", "module_eval") ++
-          nonLiteralFirst(
-            atom.call.nameExact(
-              "instance_eval",
-              "class_eval",
-              "module_eval",
-              "instance_exec",
-              "class_exec"
-            )
-          ),
-      "code-execution"
-    )
-    // Reflection steered by data: a method or constant named by a non-literal
-    tag(
-      nonLiteralFirst(
-        atom.call.nameExact(
-          "send",
-          "public_send",
-          "__send__",
-          "const_get",
-          "method",
-          "instance_variable_get",
-          "instance_variable_set"
-        )
-      ) ++ named("constantize", "safe_constantize"),
-      "reflection"
-    )
-    // SQL: the connection's query methods, and ActiveRecord's query builders given SQL as text
-    tag(
-      atom.call.nameExact(
-        "find_by_sql",
-        "count_by_sql",
-        "execute",
-        "exec_query",
-        "exec_update",
-        "exec_delete",
-        "exec_insert",
-        "select_all",
-        "select_one",
-        "select_value",
-        "select_values",
-        "select_rows",
-        "sanitize_sql"
-      ) ++
-          positionalFirst(
-            atom.call.nameExact(
-              "where",
-              "rewhere",
-              "not",
-              "order",
-              "reorder",
-              "group",
-              "having",
-              "joins",
-              "from",
-              "select",
-              "pluck",
-              "lock",
-              "update_all",
-              "delete_all",
-              "destroy_all",
-              "exists?",
-              "find_by",
-              "calculate",
-              "sum",
-              "average",
-              "minimum",
-              "maximum"
-            )
-          ),
-      "sql"
-    )
-    // Files
-    tag(
-      onReceivers(
-        Seq("File", "IO"),
-        Seq(
-          "open",
-          "new",
-          "read",
-          "readlines",
-          "binread",
-          "write",
-          "binwrite",
-          "foreach",
-          "delete",
-          "unlink",
-          "rename",
-          "symlink",
-          "link",
-          "chmod",
-          "chown",
-          "truncate"
-        )
-      ) ++ onReceivers(
-        Seq("FileUtils"),
-        Seq(
-          "cp",
-          "cp_r",
-          "mv",
-          "rm",
-          "rm_r",
-          "rm_rf",
-          "rm_f",
-          "mkdir_p",
-          "ln_s",
-          "touch",
-          "copy",
-          "move",
-          "remove",
-          "remove_dir",
-          "install",
-          "chmod",
-          "chown"
-        )
-      ) ++ onReceivers(
-        Seq("Dir"),
-        Seq("glob", "entries", "children", "each_child", "scan", "mkdir", "rmdir")
-      )
-          ++ onReceivers(
-            Seq("YAML", "Psych"),
-            Seq("load_file", "safe_load_file", "unsafe_load_file")
-          ),
-      "file-io"
-    )
-    tag(atom.call.nameExact("send_file", "send_data"), "file-io", "framework-output")
-    // Deserialisation that instantiates objects from attacker-controlled bytes
-    tag(
-      onReceivers(Seq("Marshal"), Seq("load", "restore")) ++
-          onReceivers(Seq("YAML", "Psych"), Seq("load", "unsafe_load", "load_stream", "parse")) ++
-          onReceivers(Seq("Oj"), Seq("load", "object_load")) ++
-          onReceivers(Seq("JSON"), Seq("load", "restore")),
-      "unsafe-deserialization"
-    )
-    // Output: raw HTML, a template rendered from data, a redirect to a data-chosen target
-    tag(named("html_safe") ++ atom.call.nameExact("raw"), "framework-output")
-    tag(
-      atom.call.nameExact("render").filter(_.argument.exists(a =>
-          a.argumentName.exists(Set("inline", "html", "plain", "body"))
-      )),
-      "framework-output",
-      "template-injection"
-    )
-    // a redirect to a target the request chose: not a literal, not a route helper (`root_url`,
-    // `user_path(user)`), which are the application's own
-    // (an argument-less helper is lowered as a field access, so its code is matched)
-    val routeHelper = """(?s)^(?:[\w.]*\.)?\w+_(?:path|url)\b.*""".r
-    tag(
-      atom.call.nameExact("redirect_to", "redirect_back").filter(
-        _.argument.argumentIndex(1).exists {
-            case _: Literal => false
-            case target     => !routeHelper.matches(target.code)
-        }
-      ),
-      "framework-output"
-    )
-  end tagRubySinkFamilies
+    }
 
   private def tagRubyCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
     val cryptoPrefix =
@@ -487,22 +287,14 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
   private def tagRubyPatterns(dstGraph: DiffGraphBuilder): Unit =
     tagRubySinkFamilies(dstGraph)
     tagRubyCryptoPatterns(dstGraph)
-    val httpLibraries =
-        Seq("URI", "Net::HTTP", "HTTParty", "RestClient", "Faraday", "HTTP", "Excon")
-
-    httpLibraries.foreach { httpLib =>
-      val httpClientMethod = s".*$httpLib.*(new|get|post|parse).*"
-      atom.call.code(httpClientMethod).newTagNode("http-client").store()(using dstGraph)
-
-      atom.call.code(httpClientMethod)
-          .argument
-          .isLiteral
-          .filterNot(l => l.code.length < 4)
-          .filterNot(l => l.code.startsWith("'/#"))
-          .filter(l => Seq("http", "api", "/").exists(l.code.contains))
-          .newTagNode("http-endpoint")
-          .store()(using dstGraph)
-    }
+    RubySinks(atom).requests.map(_.call)
+        .argument
+        .isLiteral
+        .filterNot(l => l.code.length < 4)
+        .filterNot(l => l.code.startsWith("'/#"))
+        .filter(l => Seq("http", "api", "/").exists(l.code.contains))
+        .newTagNode("http-endpoint")
+        .store()(using dstGraph)
 
   // Raw-HTML template sinks: the value is interpolated into the DOM without
   // escaping, which is the XSS sink shape of every JS template dialect the
