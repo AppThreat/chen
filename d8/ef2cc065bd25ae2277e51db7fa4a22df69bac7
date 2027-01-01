@@ -1,0 +1,35 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/DefaultSemantics.scala
+  s_0cb376f166bfad::t_45318b11c3521f 74,93-115
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/layers/dataflows/OssDataFlow.scala
+  s_0cb376f166bfad::t_277f20c452604a 10,71-72
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/DdgGenerator.scala
+  s_0cb376f166bfad::t_37bcf36a19d9e6 18,61-62,68-71,84,102-113,151-153,175-178,506-507
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/ReachingDefProblem.scala
+  s_0cb376f166bfad::t_beb8523c3c3300 7,289-298
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubyDefUse.scala
+  s_0cb376f166bfad::t_5151d9b1388f74 1-283
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubySharedValuePass.scala
+  s_0cb376f166bfad::t_1496bc85311a92 1-719
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubyTemplates.scala
+  s_0cb376f166bfad::t_4d8c71522edbab 1-165
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CheckedPaths.scala
+  s_0cb376f166bfad::t_fa6b9af267ce61 7,231-238,268
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_aca3361b9220a7 26,87-88,101-103,109,207-211,435-441,454,479-521,527,539-561,604-607
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d8ef2cc065bd25ae2277e51db7fa4a22df69bac7",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
