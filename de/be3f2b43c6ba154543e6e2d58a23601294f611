@@ -1,0 +1,18 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletion.scala
+  h_6a4cc5cdf68def 5,38-39,42-77,84-86,88-89,91-92,95-103,105,107-110,112-153,159-161,163-187,190-206,208-232,235-255,258-262,264-273,275-355,357,359-363,365-414,416-443,445-475,499-501,503-507,510-514,517-519,523,527-541,543-558,560-561,563,566-572,576-579,582,584,586-595,598,600-602,604-615
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionEqualityTests.scala
+  h_6a4cc5cdf68def 1-169
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/ReferenceHeldTaskCompletion.scala
+  h_6a4cc5cdf68def 1-317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "debe3f2b43c6ba154543e6e2d58a23601294f611",
+  "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
