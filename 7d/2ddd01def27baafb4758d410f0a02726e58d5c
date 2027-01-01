@@ -1,0 +1,85 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFrameworkSemantics.scala
+  s_0cb376f166bfad::t_d46be603dac32e 270-284
+  s_0cb376f166bfad::t_5a6c9da3cc2a5e 238-239
+  s_0cb376f166bfad::t_2f5c75e834cd7b 77-86
+  s_0cb376f166bfad::t_baf638fbf21fcb 256-257,320-323,351
+  s_0cb376f166bfad::t_8b1692a7abc196 41-45,51-74,118-181,333-337
+  s_e2efdd49f2b559::t_6e90ee1d52044c 258
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/DefaultSemantics.scala
+  s_0cb376f166bfad::t_126096b885cc24 560
+  s_0cb376f166bfad::t_d46be603dac32e 558-559,561
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAccessors.scala
+  s_0cb376f166bfad::t_2f5c75e834cd7b 45-46
+  s_0cb376f166bfad::t_a4f55d2e5d7b41 107-110
+  s_0cb376f166bfad::t_6d62d3692a82dd 25-32,41-44,47-76,104,111
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PassedObjects.scala
+  s_0cb376f166bfad::t_6d6069d298ccc9 1-276
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CallSemantics.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 48-51,58-59
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpReceivers.scala
+  s_0cb376f166bfad::t_4a8377e969dd0b 1-75,77,93,98-99,101-119
+  s_e2efdd49f2b559::t_4921d89282bf0c 76,78-92,94-97,100
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpRequestToSystemDataflowTests.scala
+  s_0cb376f166bfad::t_13cd6000299a70 5,40-58
+  s_0cb376f166bfad::t_124e2b07637420 59-60
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_24c40361908518 229-231,239-247
+  s_0cb376f166bfad::t_2f5c75e834cd7b 7,115-117,143-144,166-167,169-174,180,226-228,232-234
+  s_0cb376f166bfad::t_6d62d3692a82dd 1-6,8-114,118-142,145-165,168,175-179,181-199,201-225,235-238,248-266
+  s_0cb376f166bfad::t_5647b03da2f6b5 200
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0cb376f166bfad::t_85a92670ca9237 172-174
+  s_0cb376f166bfad::t_6d62d3692a82dd 78-79,131,134-138,379,561-564
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_a25da79cb79c58 37,262-268,270-271,273-277
+  s_0cb376f166bfad::t_7aceaab08b5434 90,121-130,269,272
+  s_0cb376f166bfad::t_1d6eee76cfdf8c 105-107,151-152,282-286
+  s_0cb376f166bfad::t_b7e8daf2b30708 35-36,186-210,212-218,244-248,331-337
+  s_e2efdd49f2b559::t_4fbc32adb57966 131
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_44c8478b8763b2 142-152
+  s_0cb376f166bfad::t_c5c14d3b9c0503 3,16,65-67,132-136,141,174,213-217,236-240,245-259,261-262,345-347
+  s_0cb376f166bfad::t_cc296f8f734b92 109-112,241-244,260
+  s_0cb376f166bfad::t_6d62d3692a82dd 130-131,137-140,172-173,175-178
+  s_e2efdd49f2b559::t_417eac5e5ce44a 68,348
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_b9622a95d2638f 484-503
+  s_0cb376f166bfad::t_d46be603dac32e 553-567
+  s_0cb376f166bfad::t_42ce0ede9ab09b 642-763
+  s_0cb376f166bfad::t_a25da79cb79c58 504-514
+  s_0cb376f166bfad::t_a7150ec519a74c 515-552,568-575
+  s_e2efdd49f2b559::t_bbf02d6fd2eadf 576-641
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/LanguageScopedSemanticsTests.scala
+  s_0cb376f166bfad::t_32964ef3e9e891 17-18
+  s_0cb376f166bfad::t_e3b993d451cf4c 131-133,135-140
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/dataflow/FieldSensitivityTests.scala
+  s_0cb376f166bfad::t_ed8d9128c14b2d 70-81
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 6,51,109-110,192-194,196-208,226,228
+  s_0cb376f166bfad::t_98a7fd50cf57df 195
+  s_0cb376f166bfad::t_cc296f8f734b92 111-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7d2ddd01def27baafb4758d410f0a02726e58d5c",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_e2efdd49f2b559": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37b9288b-9568-4149-9642-87554adec5cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
