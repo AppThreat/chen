@@ -293,12 +293,22 @@ class RubyJsonToNodeCreator(
     val rhs = visit(obj(ParserKeys.Rhs))
     BinaryExpression(lhs, op, rhs)(obj.toTextSpan)
 
+  /** The target of `a += b`. That of `(@rows ||= {})[:a] ||= b` has an assignment before it. */
+  private def operatorTarget(obj: Obj): (List[RubyExpression], RubyExpression) =
+      visit(obj(ParserKeys.Lhs)) match
+        case param: MandatoryParameter => (Nil, param.toSimpleIdentifier)
+        case access: IndexAccess =>
+            val (assigned, target) = assignedFirst(access.target)
+            (assigned, if assigned.isEmpty then access else access.copy(target)(access.span))
+        case access: MemberAccess =>
+            val (assigned, target) = assignedFirst(access.target)
+            (assigned, if assigned.isEmpty then access else access.copy(target)(access.span))
+        case target => (Nil, target)
+
   private def visitAndAssign(obj: Obj): RubyExpression =
-    val lhs = visit(obj(ParserKeys.Lhs)) match
-      case param: MandatoryParameter => param.toSimpleIdentifier
-      case x                         => x
-    val rhs = visit(obj(ParserKeys.Rhs))
-    OperatorAssignment(lhs, "&&=", rhs)(obj.toTextSpan)
+    val (assigned, lhs) = operatorTarget(obj)
+    val rhs             = visit(obj(ParserKeys.Rhs))
+    afterAssigned(assigned, OperatorAssignment(lhs, "&&=", rhs)(obj.toTextSpan))
 
   private def visitArg(obj: Obj): RubyExpression =
       MandatoryParameter(obj(ParserKeys.Value).str)(obj.toTextSpan)
@@ -628,10 +638,12 @@ class RubyJsonToNodeCreator(
     Block(parameter :: Nil, StatementList(call :: Nil)(call.span))(span)
 
   private def visitBracketAssignmentAsSend(obj: Obj): RubyExpression =
-    val lhsBase = visit(obj(ParserKeys.Receiver))
-    val args    = obj.visitArray(ParserKeys.Arguments)
+    // `(@rows ||= {})[:a] = x`
+    val receiver            = visit(obj(ParserKeys.Receiver))
+    val (assigned, lhsBase) = assignedFirst(receiver)
+    val args                = obj.visitArray(ParserKeys.Arguments)
 
-    def element(indices: List[RubyExpression]) =
+    def element(indices: List[RubyExpression], lhsBase: RubyExpression = receiver) =
         IndexAccess(lhsBase, indices)(
           obj.toTextSpan.spanStart(
             s"${lhsBase.span.text}[${indices.map(_.span.text).mkString(", ")}]"
@@ -642,8 +654,13 @@ class RubyJsonToNodeCreator(
       // as a target of a multiple assignment (`h[:a], b = x`) it has no value of its own
       case index :: Nil => element(index :: Nil)
       // `x[1, 2] = v`: the value comes last
-      case indices :+ value => SingleAssignment(element(indices), "=", value)(obj.toTextSpan)
-      case _                => element(Nil)
+      case indices :+ value =>
+          afterAssigned(
+            assigned,
+            SingleAssignment(element(indices, lhsBase), "=", value)(obj.toTextSpan)
+          )
+      case _ => element(Nil)
+  end visitBracketAssignmentAsSend
 
   private def visitBreak(obj: Obj): RubyExpression =
       BreakExpression(obj.visitOption(ParserKeys.Arguments))(obj.toTextSpan)
@@ -778,8 +795,8 @@ class RubyJsonToNodeCreator(
       FindPattern(obj.visitArray(ParserKeys.Children))(obj.toTextSpan)
 
   private def visitFieldAssignmentSend(obj: Obj, fieldName: String): RubyExpression =
-    val span     = obj.toTextSpan
-    val receiver = visit(obj(ParserKeys.Receiver))
+    val span                 = obj.toTextSpan
+    val (assigned, receiver) = assignedFirst(visit(obj(ParserKeys.Receiver)))
     val memberAccess = MemberAccess(receiver, ".", fieldName)(
       receiver.span.spanStart(s"${receiver.text}.@$fieldName")
     )
@@ -787,7 +804,7 @@ class RubyJsonToNodeCreator(
         .visitArray(ParserKeys.Arguments)
         .headOption
         .getOrElse(StaticLiteral(getBuiltInType(Defines.NilClass))(span.spanStart("nil")))
-    SingleAssignment(memberAccess, "=", argument)(span)
+    afterAssigned(assigned, SingleAssignment(memberAccess, "=", argument)(span))
 
   private def visitFloat(obj: Obj): RubyExpression =
       StaticLiteral(getBuiltInType(Defines.Float))(obj.toTextSpan)
@@ -1270,12 +1287,10 @@ class RubyJsonToNodeCreator(
     SimpleObjectInstantiation(receiver, arguments)(obj.toTextSpan)
 
   private def visitOperatorAssign(obj: Obj): RubyExpression =
-    val lhs = visit(obj(ParserKeys.Lhs)) match
-      case param: MandatoryParameter => param.toSimpleIdentifier
-      case x                         => x
-    val op  = s"${obj(ParserKeys.Op).str}="
-    val rhs = visit(obj(ParserKeys.Rhs))
-    SingleAssignment(lhs, op, rhs)(obj.toTextSpan)
+    val (assigned, lhs) = operatorTarget(obj)
+    val op              = s"${obj(ParserKeys.Op).str}="
+    val rhs             = visit(obj(ParserKeys.Rhs))
+    afterAssigned(assigned, SingleAssignment(lhs, op, rhs)(obj.toTextSpan))
 
   private def visitOptionalArgument(obj: Obj): RubyExpression =
     val name    = obj(ParserKeys.Key).str
@@ -1289,11 +1304,9 @@ class RubyJsonToNodeCreator(
     BinaryExpression(lhs, op, rhs)(obj.toTextSpan)
 
   private def visitOrAssign(obj: Obj): RubyExpression =
-    val lhs = visit(obj(ParserKeys.Lhs)) match
-      case param: MandatoryParameter => param.toSimpleIdentifier
-      case x                         => x
-    val rhs = visit(obj(ParserKeys.Rhs))
-    OperatorAssignment(lhs, "||=", rhs)(obj.toTextSpan)
+    val (assigned, lhs) = operatorTarget(obj)
+    val rhs             = visit(obj(ParserKeys.Rhs))
+    afterAssigned(assigned, OperatorAssignment(lhs, "||=", rhs)(obj.toTextSpan))
 
   /** `^value` in a pattern - equality against an already-bound value; binds nothing. (Live.) */
   private def visitPin(obj: Obj): RubyExpression =
@@ -1537,7 +1550,7 @@ class RubyJsonToNodeCreator(
                   appendTo(base, op, arguments, obj.toTextSpan)
                 else if isMemberCall then MemberCall(base, op, callName, arguments)(obj.toTextSpan)
                 else MemberAccess(base, op, callName)(obj.toTextSpan)
-            if assigned.isEmpty then call else StatementList(assigned :+ call)(obj.toTextSpan)
+            afterAssigned(assigned, call)
           else if hasArguments || usesParenthesis then
             SimpleCall(target, arguments)(obj.toTextSpan)
           else
@@ -1559,6 +1572,13 @@ class RubyJsonToNodeCreator(
             (receiver :: Nil, variable)
         case SingleAssignment(variable, _, _) if isVariable(variable) => (receiver :: Nil, variable)
         case _                                                        => (Nil, receiver)
+
+  private def afterAssigned(
+    assigned: List[RubyExpression],
+    expression: RubyExpression
+  ): RubyExpression =
+      if assigned.isEmpty then expression
+      else StatementList(assigned :+ expression)(expression.span)
 
   private def isVariable(target: RubyExpression): Boolean = target match
     case _: (RubyFieldIdentifier | SimpleIdentifier) => true
