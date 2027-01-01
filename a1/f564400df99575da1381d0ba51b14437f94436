@@ -1,0 +1,25 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/controlflow/cfgcreation/CfgCreator.scala
+  s_0cb376f166bfad::t_d1f41a1d58e673 186,189,525-527,614-615,624
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_d1f41a1d58e673 58-60
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/ArgumentBinding.scala
+  s_0cb376f166bfad::t_d1f41a1d58e673 326-330,332-337,340-341
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubyDefUse.scala
+  s_0cb376f166bfad::t_d1f41a1d58e673 20-22,28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a1f564400df99575da1381d0ba51b14437f94436",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
