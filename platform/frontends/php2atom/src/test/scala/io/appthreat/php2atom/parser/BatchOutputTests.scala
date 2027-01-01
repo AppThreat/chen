@@ -29,7 +29,7 @@ class BatchOutputTests extends AnyWordSpec with Matchers:
       input.canonicalPath,
       File(output.canonicalPath),
       { document =>
-        decoded += output.relativize(document).toString
+        decoded += output.relativize(document).toString.replace('\\', '/')
         Some(document.contentAsString).filter(_.nonEmpty)
             .map(path => BatchParsedFile((input / path).pathAsString, asts(path)))
       }

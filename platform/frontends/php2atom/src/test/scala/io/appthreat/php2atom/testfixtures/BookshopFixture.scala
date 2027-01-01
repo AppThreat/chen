@@ -7,6 +7,7 @@ import io.shiftleft.semanticcpg.language.*
 import java.nio.file.{Files, Paths}
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
+import scala.util.matching.Regex
 
 /** The graph of the PHP project in `src/test/resources/safetynet/bookshop`, a small WordPress
   * plugin, and the text the snapshots use for its nodes. The text never contains a node id.
@@ -28,8 +29,15 @@ class BookshopFixture extends PhpCode2CpgFixture(runOssDataflow = true):
   protected def oneLine(text: String): String =
       text.replace("\r", "").replace("\\n", "\\\\n").replace("\n", "\\n")
 
+  /** A name with the paths of PHP files in it as they are on Linux, but the namespaces kept. */
+  protected def portable(name: String): String =
+      BookshopFixture.WindowsPath.replaceAllIn(
+        name,
+        path => Regex.quoteReplacement(path.matched.replace('\\', '/'))
+      )
+
   protected def place(node: AstNode): String =
-    val file = node.file.name.headOption.getOrElse("<no file>").replace('\\', '/')
+    val file = portable(node.file.name.headOption.getOrElse("<no file>"))
     s"$file:${node.lineNumber.fold("-")(_.toString)}"
 
   /** `file:line:LABEL:code`, with the full name for a method and for what belongs to a method that
@@ -42,7 +50,7 @@ class BookshopFixture extends PhpCode2CpgFixture(runOssDataflow = true):
       case p: MethodParameterOut if isStub(p.method) => s" of ${p.method.fullName}"
       case r: MethodReturn                           => s" of ${r.method.fullName}"
       case _                                         => ""
-    s"${place(node)}:${node.label}:${oneLine(node.code)}$name"
+    s"${place(node)}:${node.label}:${oneLine(node.code)}${portable(name)}"
 
   /** Every tagged node with its tags and their values. */
   protected def tagLines(cpg: Cpg): List[String] =
@@ -53,3 +61,6 @@ class BookshopFixture extends PhpCode2CpgFixture(runOssDataflow = true):
 
   private def isStub(method: Method): Boolean = method.isExternal
 end BookshopFixture
+
+object BookshopFixture:
+  private val WindowsPath = """(?:[\w.-]+\\)+[\w.-]+\.php\b""".r

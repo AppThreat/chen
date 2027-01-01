@@ -16,7 +16,7 @@ class PhpGraphSnapshotTests extends BookshopFixture:
   private lazy val cpg: Cpg = bookshop()
 
   private def section(title: String, lines: Iterator[String]): List[String] =
-      s"## $title" :: lines.toList.sorted
+      s"## $title" :: lines.map(portable).toList.sorted
 
   private def counts(title: String, keys: Iterator[String]): List[String] =
       section(title, keys.toList.groupBy(identity).iterator.map((key, all) => s"$key ${all.size}"))
