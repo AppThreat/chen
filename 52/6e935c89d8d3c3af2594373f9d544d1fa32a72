@@ -1,0 +1,103 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/DefaultSemantics.scala
+  s_0cb376f166bfad::t_c2a91d5a13b2f2 559-563,582-590
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/package.scala
+  s_0cb376f166bfad::t_c920c89fefec32 3-9,11-13,31,35-48
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/EdgeValidator.scala
+  s_0cb376f166bfad::t_f7eebbdda5a319 22,42-43,64-78
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpDefUse.scala
+  s_0cb376f166bfad::t_1caee34a69f1a9 255,367-378
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_18d4836f7a1239 7,28-32,47,50,195-266,269-272,277-281,292-306,320,341-342,345-347,364-382,388-396,406-409,413-415,419-442,447-499,523,594-595
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/ReachingDefProblem.scala
+  s_0cb376f166bfad::t_96bd9734925cd0 53-59,61-63,66,122,129-134,175-176,188,192,205-206,446-448
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CallSemantics.scala
+  s_0cb376f166bfad::t_b7e0374077db20 3,21-23,25-28,48-51,58-59
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAccessors.scala
+  s_0cb376f166bfad::t_5fb4a20bd68a62 25-32,41-76,104,107-111
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_2173409f8d946e 7,52,119-131,215-220,225-235,252,254
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0cb376f166bfad::t_648f6a3efcc1c6 78-79,131,134-138,172-174,379,561-564
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PassedObjects.scala
+  s_0cb376f166bfad::t_98c24808e8780b 1-284
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_c3346c0c367093 1-266
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpReceivers.scala
+  s_0cb376f166bfad::t_f8b637f6b068a4 1-119
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_7b5fd959c6eec9 36-38,96,115,117-119,133-140,160-161,195-219,221-227,262-266,284-299,304-308,372-378
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_751ff3d3694cc3 3,16,65-68,109-112,130-152,172-178,213-217,236-262,345-348
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFrameworkSemantics.scala
+  s_0cb376f166bfad::t_7fdbee79ab6df2 41-45,51-74,77-86,118-181,238-239,256-258,265,267,270-312,320-323,333-337,351
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/LanguageScopedSemanticsTests.scala
+  s_0cb376f166bfad::t_af9cc3b6868aa1 17-21,131-140,272,276
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/dataflow/FieldSensitivityTests.scala
+  s_0cb376f166bfad::t_ac9ef532769a1e 70-81
+platform/frontends/php2atom/src/main/resources/builtin_functions.txt
+  s_0cb376f166bfad::t_139af2c3dffc2e 1-3,33-34,48-50,62,106,109-110,115,146,159,162-174,214,221,236,245,247-250,253-260,263,267-291,348,351-352,355,472,474,476,488,491,527,565-566,579,619,666-667,690,729-730,982,985,999-1072,1083,1090,1093,1107,1120,1126,1129,1141,1158,1178,1209-1229,1274,1276,1283,1287,1306-1307,1367-1376,1428-1462,1464-1466,1468-1533,1541-1543,1545-1560,1642-1644,1647,1659,1687-1688,1715-1716,1774,1779,1782,1792,1795,1801,1805,1807,1809-1810,1823,1828,1845-1850,1853,1857,1860,1876-1884,1888-1889,1896-1897,1901,1904,1912,1914,1916,1918,1948,1951-1952,1976,1985,2067,2069-2074,2107,2129,2152,2160,2176,2191,2202-2203,2218,2221-2222,2229-2338,2352-2377,2388,2391,2402,2416,2432,2495,2497,2499-2505,2507-2516,2521-2523,2525-2528,2698-2704,2723,2867-2908
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/Php2Atom.scala
+  s_0cb376f166bfad::t_67aa9c08534ae4 58
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/astcreation/AstCreator.scala
+  s_0cb376f166bfad::t_cf48f0ec728802 42-44,784,1034-1037,1043,1095,1124-1128,1167-1205,1293-1294,1336-1337,1385-1386,1388-1389,1576,1581-1594,2087-2105,2141,2190
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/DocTypes.scala
+  s_0cb376f166bfad::t_9ec3f31a4a56ce 1-178
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/Domain.scala
+  s_0cb376f166bfad::t_c6530cb2adca64 126-131,138-145,216-221,772,777,1595-1596
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/AstCreationPass.scala
+  s_0cb376f166bfad::t_19059d9207f98e 179
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/GlobalFunctionPass.scala
+  s_0cb376f166bfad::t_8b454691bcc06b 1-40
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/LocalCreationPass.scala
+  s_0cb376f166bfad::t_bb47754223566a 24,38,119-120
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/PhpFrameworkTagsPass.scala
+  s_0cb376f166bfad::t_0c516ce742a1e2 4-10,23-26,30,78,90-91,116-120,124-172,180-211
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_3aa337f37cfbe5 447-763
+platform/frontends/php2atom/src/test/resources/safetynet/flows.txt
+  s_0cb376f166bfad::t_a8d22a18323a08 1,95-108,223-236,336-342,349-362,463-476,557-570,645-658,713-726,743-756,759-773,779-787,793-801,928-941,1076-1089,1224-1237,1342-1355,1488-1492,1509-1514,1531-1532,1539-1542,1561-1565,1576-1581,1614-1618,1629-1634,1644,1677,1686-1687,1694-1697,1772,1801-1805,1814-1819,1834,1892-1905,1982-1995,2052-2058,2065-2078,2134-2147,2197-2210,2260-2273,2303-2316,2333-2346,2349-2363,2412-2425,2519-2532,2598-2611,2675-2688,2731-2735,2746-2751,2761,2771,2816
+platform/frontends/php2atom/src/test/resources/safetynet/graph.txt
+  s_0cb376f166bfad::t_e91ac983518c11 2-3,7,9,14,16,20-21,25-27,30-32,35,37-39,42-45,47,50,52-53,62,73,75-76,83-84,87,91-92,97,100,120,128,130,132,146,148,156-157,159-160,176,184,186,188,202,204,210-212,215,219,228-229,235,237,242,257,268,270-272,277,279-281,283-284,287-288,294-297,302,306,309,313,385,466,472,526,532,542-550,555-559,697,700,979-982,1084-1085,1091-1095,1137-1138,1348-1351,1378,1401,1441,1475-1476,1483,1488-1491,1497,1506,1511,1530-1531
+platform/frontends/php2atom/src/test/resources/safetynet/tags.txt
+  s_0cb376f166bfad::t_452c678a95b86d 123,125
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpRequestToSystemDataflowTests.scala
+  s_0cb376f166bfad::t_8e8070ab8c5270 5,40-60
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/parser/DocTypesTests.scala
+  s_0cb376f166bfad::t_6106d468d34762 1-73
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/GlobalFunctionPassTests.scala
+  s_0cb376f166bfad::t_6d74c698e91f4d 1-50
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpCallLinkerTests.scala
+  s_0cb376f166bfad::t_a01e3f0dce098a 299-341
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpFrameworkTagsPassTests.scala
+  s_0cb376f166bfad::t_e3caa9aeb0e6df 389-432
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/SinkTagsTests.scala
+  s_0cb376f166bfad::t_ae9cdad2dbec48 37-97
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/CallSiteShapesTests.scala
+  s_0cb376f166bfad::t_65bbf6658e2c94 346,350-351,355
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/ControlStructureTests.scala
+  s_0cb376f166bfad::t_e5dcef4ed27201 1250-1268
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/querying/MemberTests.scala
+  s_0cb376f166bfad::t_9227278ebe88b4 102-156
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpCallLinker.scala
+  s_0cb376f166bfad::t_bf8d7a7355570b 288-289,314-315,319-324,718-722,724-725,758-759,761
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_0cb376f166bfad::t_dbb05ff282c1cd 124-127,138-141,144-154,438-448,451-487,712,942-944
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0cb376f166bfad::t_fe21de03095d66 7-16,1443-1447,1450-1453,1465-1466,1470,1478,1480,1482,1486,1489-1491,1501-1504,1538-1552,1556,1558-1559,1563-1570,1578-1594,1599-1660
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "526e935c89d8d3c3af2594373f9d544d1fa32a72",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
