@@ -1,6 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.appthreat.dataflowengineoss.semanticsloader.{FlowSemantic, Semantics}
+import io.appthreat.dataflowengineoss.semanticsloader.{FlowMapping, FlowSemantic, Semantics}
 import io.shiftleft.codepropertygraph.generated.nodes.{Call, Method}
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.utils.ArgumentBinding.isPhp
@@ -18,9 +18,14 @@ object CallSemantics:
       if !callees.hasNext then semantics.forMethod(first.fullName).iterator
       else ofSeveral(call, first :: callees.toList).iterator
 
-  /** Whether nothing the function is given comes out of it, as for a sanitizer. */
+  /** Whether nothing the function is given comes out of it, as for a sanitizer. What it is given
+    * may keep its value.
+    */
   def blocks(callee: Method)(implicit semantics: Semantics): Boolean =
-      semantics.forMethod(callee.fullName).exists(_.mappings.isEmpty)
+      semantics.forMethod(callee.fullName).exists(_.mappings.forall {
+          case FlowMapping(from, to) => from == to
+          case _                     => false
+      })
 
   /** Whether the call runs a function it is given by value, and that can only be a sanitizer:
     * `call_user_func("esc_html", $x)`.
