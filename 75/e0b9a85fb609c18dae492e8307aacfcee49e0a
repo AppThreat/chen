@@ -1,0 +1,31 @@
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstCreatorHelper.scala
+  s_0cb376f166bfad::t_23a5e32426e2c4 3,170-182
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForControlStructuresCreator.scala
+  s_0cb376f166bfad::t_cbc11d3e55c6ed 333-334
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForExpressionsCreator.scala
+  s_0cb376f166bfad::t_0ded389fa8183e 29-36,70,609-610
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForStatementsCreator.scala
+  s_0cb376f166bfad::t_1e18a894031940 234,433
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForTypesCreator.scala
+  s_0cb376f166bfad::t_c9feac5575d480 305,314,327,332,340,343
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/RubyIntermediateAst.scala
+  s_0cb376f166bfad::t_1cc2adecc2a4ac 133-142,147-153
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonToNodeCreator.scala
+  s_0cb376f166bfad::t_f8e60db318bf39 1482-1484
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "75e0b9a85fb609c18dae492e8307aacfcee49e0a",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
