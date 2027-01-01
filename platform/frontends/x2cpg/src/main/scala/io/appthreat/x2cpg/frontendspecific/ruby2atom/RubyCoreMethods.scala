@@ -65,7 +65,13 @@ object RubyCoreMethods:
   private val names: Set[String] =
       namesIn(ofObject, ofCollections, ofText, ofFilesAndTime, ofRecords)
 
-  private val ofValues = namesIn(ofObject, ofCollections, ofText)
+  /** Names of methods of Ruby's reflection, and of some that take an argument. Written without one
+    * on any other object they are attributes, as in `user.name`.
+    */
+  private val ofAttributes =
+      "name owner source parameters display method center offset format index member match b"
+
+  private val ofValues = namesIn(ofObject, ofCollections, ofText) -- namesIn(ofAttributes)
 
   /** Whether the methods of this name make a new object of a text, list or any other object, rather
     * than being the name of an attribute as well, like `host`.
