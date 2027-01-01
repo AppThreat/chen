@@ -273,16 +273,16 @@ class RubyScope(summary: RubyProgramSummary, projectRoot: Option[String])
       .collectFirst { case ScopeElement(x: MethodLikeScope, _) => x.acceptsBlock }
       .getOrElse(true)
 
-  /** If a proc param is used, provides the node to add to the AST.
+  /** If the innermost method or block uses its proc param, provides the node to add to the AST. A
+    * block that calls the one of the method around it, `xs.each { |x| b.call(x) }`, has none.
     */
   def procParamName: Option[NewMethodParameterIn] =
       stack
           .collectFirst {
-              case ScopeElement(x: MethodLikeScope, _) if x.hasYield =>
-                  x.procParam match
-                    case Left(param)  => param
-                    case Right(param) => param
+              case ScopeElement(x: MethodLikeScope, _) => x
           }
+          .filter(_.hasYield)
+          .map(_.procParam.fold(identity, identity))
           .flatMap(lookupVariable(_).collect { case p: NewMethodParameterIn => p })
 
   def surroundingTypeFullName: Option[String] =

@@ -103,20 +103,20 @@ class RubyJsonToNodeCreator(
           case AstType.ConstPattern                 => visitConstPattern(obj)
           case AstType.BackRef                      => visitBackRef(obj)
           case AstType.Begin                        => visitBegin(obj)
-          case AstType.Block                        => visitBlock(obj)
+          case AstType.Block                        => inBlock(visitBlock(obj))
           case AstType.BlockArg                     => visitBlockArg(obj)
           case AstType.BlockArgExpression           => visitValueExpression(obj)
           case AstType.BlockNilArg                  => visitBlockNilArg(obj)
           case AstType.BlockPass                    => visitBlockPass(obj)
-          case AstType.BlockWithNumberedParams      => visitBlockWithNumberedParams(obj)
-          case AstType.ItBlock                      => visitItBlock(obj)
+          case AstType.BlockWithNumberedParams      => inBlock(visitBlockWithNumberedParams(obj))
+          case AstType.ItBlock                      => inBlock(visitItBlock(obj))
           case AstType.Break                        => visitBreak(obj)
           case AstType.CaseExpression               => visitCaseExpression(obj)
           case AstType.CaseMatchStatement           => visitCaseMatchStatement(obj)
           case AstType.ClassDefinition              => visitClassDefinition(obj)
           case AstType.ClassVariable                => visitClassVariable(obj)
           case AstType.ClassVariableAssign          => visitSingleAssignment(obj)
-          case AstType.ConstVariableAssign          => visitSingleAssignment(obj)
+          case AstType.ConstVariableAssign          => visitConstantAssignment(obj)
           case AstType.Complex                      => visitComplex(obj)
           case AstType.ConditionalSend              => visitSend(obj, isConditional = true)
           case AstType.Defined                      => visitDefined(obj)
@@ -229,7 +229,7 @@ class RubyJsonToNodeCreator(
           case AstType.UntilPostExpression          => visitUntilPostExpression(obj)
           case AstType.WhenStatement                => visitWhenStatement(obj)
           case AstType.WhileStatement               => visitWhileStatement(obj)
-          case AstType.WhilePostStatement           => visitWhileStatement(obj)
+          case AstType.WhilePostStatement           => visitWhilePostStatement(obj)
           case AstType.Yield                        => visitYield(obj)
 
     val astTypeStr = obj(ParserKeys.Type).str
@@ -456,31 +456,25 @@ class RubyJsonToNodeCreator(
         case _: IndexAccess                                      => Defines.Any
         case other                                               => other.text
 
-  private def visitGroupedParameter(arrayParam: ArrayLiteral): RubyExpression =
+  private def visitGroupedParameter(arrayParam: ArrayLiteral): GroupedParameter =
     val freshTmpVar       = variableNameGen.fresh
     val tmpMandatoryParam = MandatoryParameter(freshTmpVar)(arrayParam.span.spanStart(freshTmpVar))
 
-    val singleAssignments = arrayParam.elements.map { param =>
+    val singleAssignments = arrayParam.elements.flatMap { param =>
       val rhsSplattingNode =
           SplattingRubyNode(tmpMandatoryParam)(arrayParam.span.spanStart(s"*$freshTmpVar"))
-      val lhs = param match
-        case x: SimpleIdentifier => SimpleIdentifier()(x.span)
-        case x: ArrayParameter =>
-            SplattingRubyNode(
-              SimpleIdentifier()(arrayParam.span.spanStart(x.span.text.stripPrefix("*")))
-            )(
-              arrayParam.span.spanStart(x.span.text)
-            )
+      val (lhs, inner) = param match
+        // `(b, c)` in `|a, (b, c)|` has a variable of its own, which is taken apart next
         case x: ArrayLiteral =>
-            visitGroupedParameter(x)
-        case x =>
-            logger.warn(
-              s"Invalid parameter type in grouped parameter list: ${x.getClass} (code: ${arrayParam.span.text})"
+            val nested = visitGroupedParameter(x)
+            (
+              SimpleIdentifier()(arrayParam.span.spanStart(nested.name)),
+              nested.multipleAssignment.assignments
             )
-            defaultResult(Option(arrayParam.span))
+        case x => (groupedTarget(x, arrayParam), Nil)
       SingleAssignment(lhs, "=", rhsSplattingNode)(
         arrayParam.span.spanStart(s"${lhs.span.text} = ${rhsSplattingNode.span.text}")
-      )
+      ) :: inner
     }
 
     GroupedParameter(
@@ -489,6 +483,21 @@ class RubyJsonToNodeCreator(
       GroupedParameterDesugaring(singleAssignments)(arrayParam.span)
     )(arrayParam.span)
   end visitGroupedParameter
+
+  private def groupedTarget(param: RubyExpression, arrayParam: ArrayLiteral): RubyExpression =
+      param match
+        case x: SimpleIdentifier => SimpleIdentifier()(x.span)
+        case x: ArrayParameter =>
+            SplattingRubyNode(
+              SimpleIdentifier()(arrayParam.span.spanStart(x.span.text.stripPrefix("*")))
+            )(
+              arrayParam.span.spanStart(x.span.text)
+            )
+        case x =>
+            logger.warn(
+              s"Invalid parameter type in grouped parameter list: ${x.getClass} (code: ${arrayParam.span.text})"
+            )
+            defaultResult(Option(arrayParam.span))
 
   private def visitBlock(obj: Obj): RubyExpression =
     val parameters = obj.getAsObj(ParserKeys.Arguments) match
@@ -1014,18 +1023,57 @@ class RubyJsonToNodeCreator(
   /** The parameters of the method whose body is being visited. */
   private var enclosingParameters: List[RubyExpression] = Nil
 
-  private def withParameters[T](parameters: List[RubyExpression])(body: => T): T =
-    val around = enclosingParameters
+  /** The block of a method, which `yield` runs, also where the `yield` is written in another block:
+    * `def each; @items.each { |item| yield item }; end`. There it is called by its name. A method
+    * that does not name it gets a parameter for it.
+    */
+  private final class OwnBlock(declared: Option[String]):
+    private lazy val made = procParamGen.fresh.value
+    private var isCalled  = false
+
+    def call(): String =
+      isCalled = true
+      declared.getOrElse(made)
+
+    def parameter(span: TextSpan): List[RubyExpression] =
+        if isCalled && declared.isEmpty then ProcParameter(made)(span.spanStart(s"&$made")) :: Nil
+        else Nil
+
+  private var ownBlock: Option[OwnBlock] = None
+  private var isInBlock                  = false
+
+  private def inBlock[T](visiting: => T): T =
+    val around = isInBlock
+    isInBlock = true
+    try visiting
+    finally isInBlock = around
+
+  /** Visits the body of a method with these parameters, and returns them with the one for a block
+    * that the body calls.
+    */
+  private def withParameters[T](parameters: List[RubyExpression], span: TextSpan)(
+    body: => T
+  ): (T, List[RubyExpression]) =
+    val around = (enclosingParameters, ownBlock, isInBlock)
     enclosingParameters = parameters
-    try body
-    finally enclosingParameters = around
+    isInBlock = false
+    ownBlock =
+        if parameters.exists(_.isInstanceOf[NoBlockParameter]) then None
+        else Some(OwnBlock(parameters.collectFirst { case p: ProcParameter => p.name }))
+    try
+      val visited = body
+      (visited, parameters ++ ownBlock.toList.flatMap(_.parameter(span)))
+    finally
+      enclosingParameters = around._1
+      ownBlock = around._2
+      isInBlock = around._3
 
   private def visitMethodDefinition(obj: Obj): RubyExpression =
     val name = obj(ParserKeys.Name).str
     val parameters = obj.getAsObj(ParserKeys.Arguments) match
       case Some(argsObj) => visitMethodParameters(argsObj)
       case None          => Nil
-    val body = withParameters(parameters) {
+    val (body, allParameters) = withParameters(parameters, obj.toTextSpan) {
         obj.visitOption(ParserKeys.Body)
             .map {
                 case x: StatementList => x
@@ -1033,7 +1081,13 @@ class RubyJsonToNodeCreator(
             }
             .getOrElse(StatementList(Nil)(obj.toTextSpan.spanStart("<empty>")))
     }
-    MethodDeclaration(name, parameters, body)(obj.toTextSpan)
+    MethodDeclaration(name, allParameters, takingApart(parameters, body))(obj.toTextSpan)
+
+  /** `def add((x, y), z)` takes its first argument apart before the body runs. */
+  private def takingApart(parameters: List[RubyExpression], body: StatementList): StatementList =
+      parameters.collect { case p: GroupedParameter => p.multipleAssignment } match
+        case Nil         => body
+        case assignments => body.copy(assignments ++ body.statements)(body.span)
 
   private def visitModuleDefinition(obj: Obj): RubyExpression =
     val (name, namespaceParts) = visit(obj(ParserKeys.Name)) match
@@ -1255,7 +1309,11 @@ class RubyJsonToNodeCreator(
 
   private def visitMethodParameters(paramsNode: Obj): List[RubyExpression] =
       AstType.fromString(paramsNode(ParserKeys.Type).str) match
-        case Some(AstType.Args)        => paramsNode.visitArray(ParserKeys.Children)
+        case Some(AstType.Args) =>
+            paramsNode.visitArray(ParserKeys.Children).map {
+                case x: ArrayLiteral => visitGroupedParameter(x)
+                case x               => x
+            }
         case Some(AstType.ForwardArgs) => visit(paramsNode) :: Nil
         case Some(x) =>
             logger.warn(s"Not explicitly handled parameter type '$x', no special handling applied")
@@ -1345,7 +1403,24 @@ class RubyJsonToNodeCreator(
       case Some(stmt: StatementList) => stmt
       case Some(expr)                => StatementList(expr :: Nil)(expr.span)
       case None                      => StatementList(Nil)(obj.toTextSpan)
-    RescueClause(exceptionClassList, variables, body)(obj.toTextSpan)
+    variables match
+      // `rescue => @error` and `rescue => self.error` assign the exception
+      case Some(target) if !target.isInstanceOf[SimpleIdentifier] =>
+          val name      = variableNameGen.fresh
+          val exception = SimpleIdentifier()(target.span.spanStart(name))
+          val assigned = target match
+            case setter: SingleAssignment => setter.lhs
+            case other                    => other
+          val assignment = SingleAssignment(assigned, "=", exception)(
+            target.span.spanStart(s"${assigned.text} = $name")
+          )
+          RescueClause(
+            exceptionClassList,
+            Some(exception),
+            StatementList(assignment :: body.statements)(body.span)
+          )(obj.toTextSpan)
+      case _ => RescueClause(exceptionClassList, variables, body)(obj.toTextSpan)
+  end visitResBody
 
   private def visitRestArg(obj: Obj): RubyExpression =
       obj(ParserKeys.Value) match
@@ -1541,13 +1616,15 @@ class RubyJsonToNodeCreator(
     val parameters = obj.getAsObj(ParserKeys.Arguments) match
       case Some(argsObj) => visitMethodParameters(argsObj)
       case None          => Nil
-    val body =
-        withParameters(parameters)(obj.visitOption(ParserKeys.Body)).getOrElse(
-          StatementList(Nil)(obj.toTextSpan.spanStart("<empty>"))
-        ) match
-          case stmtList: StatementList => stmtList
-          case expr                    => StatementList(expr :: Nil)(expr.span)
-    SingletonMethodDeclaration(base, name, parameters, body)(obj.toTextSpan)
+    val (visited, allParameters) =
+        withParameters(parameters, obj.toTextSpan)(obj.visitOption(ParserKeys.Body))
+    val body = visited match
+      case Some(stmtList: StatementList) => stmtList
+      case Some(expr)                    => StatementList(expr :: Nil)(expr.span)
+      case None                          => StatementList(Nil)(obj.toTextSpan.spanStart("<empty>"))
+    SingletonMethodDeclaration(base, name, allParameters, takingApart(parameters, body))(
+      obj.toTextSpan
+    )
 
   private def visitSingletonClassDefinition(obj: Obj): RubyExpression =
     val name      = visit(obj(ParserKeys.Name))
@@ -1600,6 +1677,43 @@ class RubyJsonToNodeCreator(
           )
     end match
   end visitSingletonClassDefinition
+
+  /** `Point = Struct.new(:x) do ... end`, and the same with `Data.define` and `Class.new`, is the
+    * class `class Point < Struct.new(:x) ... end`.
+    */
+  private def visitConstantAssignment(obj: Obj): RubyExpression =
+    val asClass =
+        for
+          block <- obj.getAsObj(ParserKeys.Rhs)
+          if AstType.fromString(block(ParserKeys.Type).str).contains(AstType.Block)
+          if !obj.obj.get(ParserKeys.Base).exists(b => !b.isNull)
+          call      <- block.getAsObj(ParserKeys.CallName)
+          receiver  <- call.getAsObj(ParserKeys.Receiver)
+          className <- receiver.obj.get(ParserKeys.Name).flatMap(_.strOpt)
+          method    <- call.obj.get(ParserKeys.Name).flatMap(_.strOpt)
+          superClass <- (className, method) match
+            case ("Struct", "new") | ("Data", "define") => Some(Option[ujson.Value](call))
+            case ("Class", "new") =>
+                Some(call.obj.get(ParserKeys.Arguments).flatMap(_.arrOpt).flatMap(_.headOption))
+            case _ => None
+        yield
+          val nameData = ujson.Obj.from(obj(ParserKeys.MetaData).obj.toSeq)
+          nameData(ParserKeys.Code) = obj(ParserKeys.Lhs)
+          val name = ujson.Obj(
+            ParserKeys.Type     -> "const",
+            ParserKeys.MetaData -> nameData,
+            ParserKeys.Base     -> ujson.Null,
+            ParserKeys.Name     -> obj(ParserKeys.Lhs)
+          )
+          visitClassDefinition(ujson.Obj(
+            ParserKeys.Type       -> "class",
+            ParserKeys.MetaData   -> obj(ParserKeys.MetaData),
+            ParserKeys.Name       -> name,
+            ParserKeys.SuperClass -> superClass.getOrElse(ujson.Null),
+            ParserKeys.Body       -> block.obj.getOrElse(ParserKeys.Body, ujson.Null)
+          ).obj)
+    asClass.getOrElse(visitSingleAssignment(obj))
+  end visitConstantAssignment
 
   private def visitSingleAssignment(obj: Obj): RubyExpression =
     val lhsSpan = obj.toTextSpan.spanStart(obj(ParserKeys.Lhs).str)
@@ -1732,6 +1846,12 @@ class RubyJsonToNodeCreator(
 
     WhenClause(matchCondition, matchSplatCondition.headOption, thenClause)(obj.toTextSpan)
 
+  /** `begin; x = read; end while x` runs its body before the condition. */
+  private def visitWhilePostStatement(obj: Obj): RubyExpression =
+      DoWhileExpression(visit(obj(ParserKeys.Condition)), visit(obj(ParserKeys.Body)))(
+        obj.toTextSpan
+      )
+
   private def visitWhileStatement(obj: Obj): RubyExpression =
     val condition = visit(obj(ParserKeys.Condition)) match
       case x: StatementList if x.size == 1 => x.statements.head
@@ -1743,7 +1863,11 @@ class RubyJsonToNodeCreator(
 
   private def visitYield(obj: Obj): RubyExpression =
     val arguments = obj.visitArray(ParserKeys.Arguments)
-    YieldExpr(arguments)(obj.toTextSpan)
+    ownBlock.filter(_ => isInBlock) match
+      case Some(block) =>
+          val name = SimpleIdentifier()(obj.toTextSpan.spanStart(block.call()))
+          MemberCall(name, ".", "call", arguments)(obj.toTextSpan)
+      case None => YieldExpr(arguments)(obj.toTextSpan)
 end RubyJsonToNodeCreator
 
 private object RubyJsonToNodeCreator:
