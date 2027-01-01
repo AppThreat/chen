@@ -4,7 +4,16 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.codepropertygraph.generated.nodes.{Call, Identifier, Literal, Local, StoredNode}
+import io.shiftleft.codepropertygraph.generated.nodes.{
+    Call,
+    Expression,
+    Identifier,
+    Literal,
+    Local,
+    Method,
+    StoredNode
+}
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
 import scala.util.matching.Regex
 
 /** Creates tags on nodes based on common patterns and language-specific conventions */
@@ -1639,11 +1648,17 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     * or `::name`.
     */
   private def tagPhpSinkFamilies(dstGraph: DiffGraphBuilder): Unit =
-    def builtin(names: String*): Iterator[Call] = atom.call.methodFullNameExact(names*)
+    lazy val byText = phpCallsByText
+    // what runs there is known, and is judged by its name
+    lazy val namedInText = byText.valuesIterator.flatten.toSet
+    def builtin(names: String*): Iterator[Call] =
+        atom.call.methodFullNameExact(names*) ++ names.iterator.flatMap(byText.getOrElse(_, Nil))
     def method(names: String*): Iterator[Call] =
         atom.call.nameExact(names*).methodFullName(s".*(->|::)(${names.mkString("|")})")
-    def tag(calls: Iterator[Call], names: String*): Unit =
-      val sinks = calls.l
+    def madeOf(classes: String*): Iterator[Call] =
+        atom.call.methodFullNameExact(classes.map(c => s"$c->__construct")*)
+    def tag(nodes: Iterator[Expression], names: String*): Unit =
+      val sinks = nodes.l
       names.foreach(name => sinks.iterator.newTagNode(name).store()(using dstGraph))
 
     tag(
@@ -1655,20 +1670,12 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     tag(builtin("eval", "assert", "create_function"), "code-execution")
     // including a file runs it
     tag(builtin("include", "include_once", "require", "require_once"), "code-execution", "file-io")
-    tag(
-      builtin(
-        "call_user_func",
-        "call_user_func_array",
-        "forward_static_call",
-        "forward_static_call_array",
-        "extract",
-        "parse_str"
-      ),
-      "reflection"
-    )
+    tag(builtin("extract", "parse_str"), "reflection")
+    tag(phpNamesRun(namedInText), "reflection")
     tag(
       builtin(
         "mysqli_query",
+        "mysqli_execute_query",
         "mysqli_multi_query",
         "mysqli_real_query",
         "mysqli_prepare",
@@ -1676,14 +1683,20 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         "mysql_unbuffered_query",
         "mysql_db_query",
         "pg_query",
+        "pg_query_params",
         "pg_send_query",
+        "pg_send_query_params",
         "pg_prepare",
+        "pg_send_prepare",
         "sqlite_query",
         "sqlite_exec",
         "db2_exec",
+        "db2_prepare",
         "oci_parse",
         "odbc_exec",
-        "sqlsrv_query"
+        "odbc_prepare",
+        "sqlsrv_query",
+        "sqlsrv_prepare"
       ) ++
           method(
             "query",
@@ -1693,6 +1706,10 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             "real_query",
             "unprepared",
             "statement",
+            "createCommand",
+            "executeQuery",
+            "executeStatement",
+            "querySingle",
             "raw",
             "whereRaw",
             "orWhereRaw",
@@ -1726,17 +1743,39 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         "show_source",
         "tempnam",
         "touch",
-        "chmod"
+        "chmod",
+        "fwrite",
+        "fputs",
+        "fputcsv",
+        "symlink",
+        "link",
+        "gzopen",
+        "gzfile",
+        "readgzfile"
+      ) ++ madeOf(
+        "SplFileObject",
+        "SplFileInfo",
+        "DirectoryIterator",
+        "FilesystemIterator",
+        "RecursiveDirectoryIterator"
       ),
       "file-io"
     )
-    tag(builtin("unserialize"), "unsafe-deserialization")
+    tag(builtin("unserialize", "igbinary_unserialize", "yaml_parse"), "unsafe-deserialization")
     tag(
-      builtin("simplexml_load_string", "simplexml_load_file") ++ method("loadXML", "loadHTML"),
+      builtin("simplexml_load_string", "simplexml_load_file") ++
+          method("loadXML", "loadHTML") ++ madeOf("SimpleXMLElement"),
       "xxe"
     )
     tag(
-      builtin("curl_exec", "curl_init", "fsockopen", "stream_socket_client", "get_headers"),
+      builtin(
+        "curl_exec",
+        "curl_init",
+        "fsockopen",
+        "pfsockopen",
+        "stream_socket_client",
+        "get_headers"
+      ) ++ madeOf("SoapClient"),
       "http-client"
     )
     tag(builtin("ldap_search", "ldap_list", "ldap_read"), "ldap")
@@ -1744,10 +1783,88 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
     // what the response carries: the page, its headers
     tag(
       atom.call.nameExact("echo", "print") ++
-          builtin("printf", "vprintf", "print_r", "var_dump", "header", "setcookie"),
+          // PSR-7, `$response->getBody()->write($html)`
+          atom.call.nameExact("write").methodFullName(
+            "(?i).*(\\$response|getBody\\(\\))->write"
+          ) ++
+          builtin(
+            "printf",
+            "vprintf",
+            "print_r",
+            "var_dump",
+            "var_export",
+            "exit",
+            "header",
+            "setcookie",
+            "setrawcookie",
+            "wp_redirect",
+            "wp_die"
+          ),
       "framework-output"
     )
   end tagPhpSinkFamilies
+
+  /** The calls that run a function named in place, by that name: `array_map("system", $a)`,
+    * `array_map(system(...), $a)`, and `$f($x)` where the function around it assigns only such
+    * names to `$f`.
+    */
+  private def phpCallsByText: Map[String, List[Call]] =
+    // every function it may be, and none when one of them is not known
+    def named(e: Expression): List[String] =
+        e match
+          case c: Call if c.name == Operators.conditional =>
+              val branches = c.argument.filter(_.argumentIndex > 1).map(named).l
+              if branches.exists(_.isEmpty) then Nil else branches.flatten
+          case c: Call if c.code == s"${c.name}(...)" => List(c.methodFullName.toLowerCase)
+          case _ => PhpCallbacks.literal(e).map(_.stripPrefix("\\").toLowerCase).toList
+    val calledBack = atom.call.filter(call => call.methodFullName == call.name).flatMap { call =>
+        PhpCallbacks.of(call).flatMap(PhpCallbacks.functionArgument(call, _)).flatMap(named)
+            .map(_ -> call)
+    }
+    val called = atom.call.name("\\$\\w+").filter(_.method != null).flatMap { call =>
+        call.argumentOption(0).collect { case f: Identifier => f }.toList.flatMap { f =>
+          val values = call.method.ast.isCall.nameExact(Operators.assignment).filter(
+            _.argumentOption(1).exists {
+                case i: Identifier => i.name == f.name
+                case _             => false
+            }
+          ).map(_.argumentOption(2).toList.flatMap(named)).l
+          if values.forall(_.nonEmpty) then values.flatten.distinct.map(_ -> call) else Nil
+        }
+    }
+    (calledBack ++ called).toList.distinct.groupMap(_._1)(_._2)
+  end phpCallsByText
+
+  /** What names a function, method or class that PHP code runs: `$f` in `$f($x)`, `$o->$f()`, `new
+    * $f`, `call_user_func($f, $x)` and `usort($a, $f)`. What the function is given is not among
+    * them, and neither is a variable that is known to hold a function of the project, or whose
+    * function is one of `named`.
+    */
+  private def phpNamesRun(named: Set[Call]): Iterator[Expression] =
+    def runsKnownFunction(call: Call): Boolean =
+        call._callOut.exists {
+            case m: Method => !m.isExternal
+            case _         => false
+        }
+    val called =
+        atom.call.name("\\$.*").filterNot(runsKnownFunction).filterNot(named).flatMap { call =>
+            call.argumentOption(0) match
+              case Some(access: Call) if access.name == Operators.fieldAccess =>
+                  access.argumentOption(2)
+              case function => function
+        }
+    val made = atom.call.nameExact(Operators.alloc).flatMap(_.argumentOption(0))
+    val calledBack = atom.call.filter(call =>
+        call.methodFullName == call.name &&
+            (!runsKnownFunction(call) || PhpCallbacks.mayCallUnknown(call))
+    ).flatMap(call => PhpCallbacks.of(call).flatMap(PhpCallbacks.functionArgument(call, _)))
+    (called ++ made ++ calledBack).collect {
+        case i: Identifier => i
+        // request data in place, `usort($a, $_GET["f"])`: a flow needs a second node to end at
+        case c: Call if c.tag.nameExact("framework-input").nonEmpty => c.inCall.head
+        case c: Call                                                => c
+    }.dedup
+  end phpNamesRun
 
   private def tagPhpCryptoPatterns(dstGraph: DiffGraphBuilder): Unit =
     val phpCryptoGenerateBuiltins = Set(

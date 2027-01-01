@@ -1,4 +1,3 @@
-<no file>:19:CALL:$this->books->rows($id,$_COOKIE["last"]) {callsites-name={"line":19,"col":31}}
 <unknown>:-:METHOD:<empty> of GuzzleHttp\Client->__construct {pkg:composer/guzzlehttp/guzzle@7.8.1}
 <unknown>:-:METHOD:<empty> of GuzzleHttp\Client->get {pkg:composer/guzzlehttp/guzzle@7.8.1}
 <unknown>:-:METHOD:<empty> of GuzzleHttp\Client->send {pkg:composer/guzzlehttp/guzzle@7.8.1}
@@ -121,7 +120,9 @@ src/Model/Book.php:9:METHOD_PARAMETER_IN:$price {parameter-kind=optional}
 src/Model/Entity.php:-:METHOD:VIRTUAL PUBLIC STATIC function <global>() of src/Model/Entity.php:<global> {callsites-type={"type":"Bookshop\\Support\\LogsEvents","line":9,"col":8,"kind":"use","member":""}, callsites-type={"type":"Bookshop\\Support\\Renderable","line":7,"col":33,"kind":"implements","member":""}}
 src/Model/Entity.php:12:MEMBER:$parent {callsites-type={"type":"Bookshop\\Model\\Entity","line":12,"col":12,"kind":"decltype","member":""}}
 src/Model/Entity.php:16:METHOD_PARAMETER_IN:$price {parameter-kind=optional}
+src/Model/EntityFactory.php:12:IDENTIFIER:$class {reflection}
 src/Model/EntityFactory.php:15:METHOD_RETURN:RET of Bookshop\Model\EntityFactory->build {callsites-type={"type":"Bookshop\\Model\\Entity","line":15,"col":57,"kind":"decltype","member":""}}
+src/Model/EntityFactory.php:19:IDENTIFIER:$class {reflection}
 src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make {callsites-type={"type":"Bookshop\\Model\\Entity","line":9,"col":62,"kind":"decltype","member":""}}
 src/Storage/BookRepository.php:12:METHOD_PARAMETER_IN:$db {callsites-type={"type":"wpdb","line":12,"col":40,"kind":"decltype","member":""}}
 src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id) {framework-output, sql}

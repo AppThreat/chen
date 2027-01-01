@@ -2,6 +2,7 @@ package io.appthreat.php2atom.passes
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{
+    CodeIgniter,
     Php,
     Sinks,
     Sources,
@@ -19,10 +20,14 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Expression,
     Identifier,
     Literal,
-    Method
+    Method,
+    MethodParameterIn,
+    MethodRef,
+    TypeRef
 }
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
 
 import java.util.regex.Pattern
 import scala.collection.mutable
@@ -70,6 +75,7 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
 
   private val FRAMEWORK_INPUT  = "framework-input"
   private val FRAMEWORK_OUTPUT = "framework-output"
+  private val FRAMEWORK_ROUTE  = "framework-route"
   private val SQL              = "sql"
 
   private val NotReadingOperators = Set(
@@ -81,6 +87,8 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
 
   private val RequestReceiverPattern  = Pattern.compile(Sources.requestReceiverRegex)
   private val DatabaseReceiverPattern = Pattern.compile(Sinks.databaseReceiverRegex)
+  private val InputReceiverPattern    = Pattern.compile(CodeIgniter.inputReceiverRegex)
+  private val RouteRegistrarPatterns  = Sources.routeRegistrars.map(Pattern.compile)
 
   private def language: String = atom.metaData.language.headOption.getOrElse("")
 
@@ -105,8 +113,62 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
     sinks.iterator.newTagNode(FRAMEWORK_OUTPUT).store()(using dstGraph)
     sqlSinks.iterator.newTagNode(SQL).store()(using dstGraph)
 
+    val handlers = routeHandlers
+    handlers.iterator.newTagNode(FRAMEWORK_ROUTE).store()(using dstGraph)
+    handlers.iterator.parameter.filter(isRouteInput).newTagNode(FRAMEWORK_INPUT).store()(using
+    dstGraph)
+
     tagForwardedHeaders(dstGraph)
   end run
+
+  // --------------------------------------------------------------------------------------------
+  // Routes
+  // --------------------------------------------------------------------------------------------
+
+  /** The functions that routes name as their handlers: a closure, `[Users::class, 'show']` or
+    * `'Users@show'`.
+    */
+  private def routeHandlers: List[Method] =
+      atom.call.filter(call =>
+          RouteRegistrarPatterns.exists(_.matcher(call.methodFullName).matches())
+      ).flatMap(call =>
+          call.argument.filter(_.argumentIndex > 1).flatMap(handlersIn)
+      ).dedup.l
+
+  private def handlersIn(handler: Expression): List[Method] =
+      handler match
+        case ref: MethodRef => atom.method.fullNameExact(ref.methodFullName).l
+        case l: Literal =>
+            unquote(l.code).split('@') match
+              case Array(owner, name) => methodsOf(owner, name)
+              case _                  => Nil
+        case array: Block =>
+            PhpCallbacks.elementsOf(array).map(_.map(_._3)) match
+              case Some(List(owner: TypeRef, name: Literal)) =>
+                  methodsOf(owner.typeFullName, unquote(name.code))
+              case _ => Nil
+        case _ => Nil
+
+  private def methodsOf(owner: String, name: String): List[Method] =
+    val simpleName = owner.substring(owner.lastIndexOf('\\') + 1)
+    atom.method.nameExact(name).filter { m =>
+      val declaredIn = m.fullName.stripSuffix(name).stripSuffix("->").stripSuffix("::")
+      declaredIn == simpleName || declaredIn.endsWith(s"\\$simpleName")
+    }.l
+
+  private val RequestTypePattern = Pattern.compile("(?i).*request.*")
+
+  /** Whether a route hands request data to the parameter. The services that a framework passes to
+    * the parameters of other classes, and the response, hold none.
+    */
+  private def isRouteInput(param: MethodParameterIn): Boolean =
+    val declared = param.typeFullName
+    param.index > 0 && !ResponseParameters.contains(param.name.toLowerCase) &&
+    (declared == "ANY" || ScalarTypes.contains(declared.toLowerCase) ||
+        RequestTypePattern.matcher(declared).matches())
+
+  private val ResponseParameters = Set("response", "res", "resp", "next", "handler")
+  private val ScalarTypes = Set("string", "int", "float", "bool", "array", "mixed", "iterable")
 
   // --------------------------------------------------------------------------------------------
   // Sources
@@ -116,6 +178,8 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
       matchesFullName(call, Sources.fullNames) ||
           (Sources.receiverGatedCallNames.contains(call.name) &&
               matchesReceiver(call, RequestReceiverPattern)) ||
+          (CodeIgniter.inputCallNames.contains(call.name) &&
+              matchesReceiver(call, InputReceiverPattern)) ||
           isReadByFunction(call)
 
   /** Whether a function of PHP reads request data here: `filter_input(INPUT_GET, 'q')`, the body of

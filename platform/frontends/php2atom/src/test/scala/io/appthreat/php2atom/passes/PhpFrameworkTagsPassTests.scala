@@ -386,4 +386,48 @@ class PhpFrameworkTagsPassTests extends PhpCode2CpgFixture:
               List("forwarded")
       }
   }
+
+  "handlers of routes" should {
+      val cpg = code("""<?php
+        |class Users {
+        |  function show($id) {}
+        |  function edit(string $id, Repo $repo, Request $r) {}
+        |  function other($id) {}
+        |}
+        |Route::get("/u/{id}", [Users::class, "show"]);
+        |Route::post("/u/{id}", "Users@edit");
+        |Route::get("/c/{c}", function ($c) {});
+        |$app->get("/a/{n}", function ($request, $response, $args) {});
+        |$list->get("x", function ($item) {});
+        |""".stripMargin)
+
+      "have request data in their parameters, but not in services or the response" in {
+          cpg.tag.nameExact("framework-input").parameter.name.toSet shouldBe
+              Set("id", "r", "c", "request", "args")
+          cpg.tag.nameExact("framework-input").parameter.method.name.toSet should not contain "other"
+      }
+
+      "be tagged as routes" in {
+          (cpg.tag.nameExact("framework-route").method.name.toSet should contain).allOf(
+            "show",
+            "edit"
+          )
+      }
+  }
+
+  "request accessors of CodeIgniter, CakePHP and Laravel" should {
+      "be sources on a request only" in {
+          val cpg = code("""<?php
+            |$this->input->get("a");
+            |$this->request->getGet("a");
+            |$this->request->getQuery("a");
+            |$request->getParsedBody();
+            |Input::get("a");
+            |$this->inputs->get("a");
+            |$cache->get("a");
+            |$repo->getData("a");
+            |""".stripMargin)
+          cpg.tag.nameExact("framework-input").call.lineNumber.l.sorted shouldBe List(2, 3, 4, 5, 6)
+      }
+  }
 end PhpFrameworkTagsPassTests
