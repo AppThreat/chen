@@ -88,8 +88,9 @@ class DdgGenerator(
                   .flatMap(numberToNode.get)
                   .filter(inDef => usageAnalyzer.isUsing(node, inDef))
                   .collect {
-                      case identifier: Identifier => identifier
-                      case call: Call             => call
+                      case identifier: Identifier             => identifier
+                      case call: Call                         => call
+                      case param: MethodParameterIn if isRuby => param
                   }
               edgesToAdd.foreach { inNode =>
                   addEdge(inNode, block, nodeToEdgeLabel(inNode))

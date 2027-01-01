@@ -50,7 +50,15 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
   private val firstOutputParam = firstParam.flatMap(_.asOutput.headOption)
   private val lastOutputParam  = method.parameter.sortBy(_.index).asOutput.lastOption
 
-  private val lastActualCfgNode = exitNode._cfgIn.nextOption()
+  /** The last nodes of the body. A Ruby method that ends at an early `return` or `next` as well as
+    * at its end has several, and what a variable holds at each of them is what it holds afterwards.
+    * For other languages the first one is used.
+    */
+  private lazy val lastNodesOfBody: List[StoredNode] =
+      if !ArgumentBinding.isRuby(method) then exitNode._cfgIn.nextOption().toList
+      else
+        val reached = method.reversePostOrder.map(_.id).toSet
+        exitNode._cfgIn.filter(n => reached.contains(n.id)).toList
 
   val allNodesReversePostOrder: List[StoredNode] =
       List(entryNode) ++ method.parameter.toList ++ method.reversePostOrder.toList.filter(x =>
@@ -104,8 +112,9 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
           case param: MethodParameterIn => param -> previousParamOrEntry(param)
           case paramOut: MethodParameterOut =>
               paramOut -> previousOutputParamOrLastNodeOfBody(paramOut)
+          // the first node of the body follows itself when the body starts with a loop
           case n: CfgNode if method.cfgFirst.headOption.contains(n) =>
-              n -> List(lastParam.getOrElse(method))
+              n -> (lastParam.getOrElse(method) :: n.cfgPrev.filterNot(_ == method).l)
           case n if n == exitNode     => n -> lastOutputParamOrLastNodeOfBody()
           case n @ (cfgNode: CfgNode) => n -> cfgNode.cfgPrev.l
           case n =>
@@ -163,11 +172,11 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
   private def previousOutputParamOrLastNodeOfBody(paramOut: MethodParameterOut): List[StoredNode] =
     val prevParam = paramOut.method.parameter.index(paramOut.index - 1).asOutput.headOption
     if prevParam.isDefined then prevParam.toList
-    else lastActualCfgNode.toList
+    else lastNodesOfBody
 
   private def lastOutputParamOrLastNodeOfBody(): List[StoredNode] =
       if lastOutputParam.isDefined then lastOutputParam.toList
-      else lastActualCfgNode.toList
+      else lastNodesOfBody
 end ReachingDefFlowGraph
 
 /** For each node of the graph, this transfer function defines how it affects the propagation of
@@ -451,8 +460,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
 
             sameIdentifiers ++ sameObjects
         case call: Call =>
+            // `self.name` in Ruby can be the attribute that is assigned and a call that reads it
             allCalls(call.code).iterator
-                .filter(x => x.id != call.id)
+                .filter(x => x.id != call.id && (!isRuby || x.name == call.name))
         case _ => Iterator.empty
       definedNodes
           // It can happen that the CFG is broken and contains isolated nodes,
