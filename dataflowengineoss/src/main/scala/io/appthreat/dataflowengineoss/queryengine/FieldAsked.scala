@@ -55,6 +55,7 @@ object FieldAsked:
                       ) && !inOneCall(access, node)
                   // `config.mail.host`, of which Ruby has a temporary for `config.mail`
                   case access: Call if isFieldAccess(access) && access.code.startsWith("(<tmp-") =>
+                      !inOneCall(access, node) &&
                       fieldsDown(access, node, Some(name)).exists(fields =>
                           fields.zip(asked.get.split('.')).exists(_ != _)
                       )

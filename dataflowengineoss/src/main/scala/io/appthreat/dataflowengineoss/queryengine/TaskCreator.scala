@@ -51,6 +51,11 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
   private def isTooDeep(callDepth: Int): Boolean =
       context.config.maxCallDepth != -1 && callDepth > context.config.maxCallDepth
 
+  /** Whether the walk went into the Ruby block that has the parameter by what the block returns. */
+  private def cameThroughValueOf(param: MethodParameterIn, path: SharedPath): Boolean =
+      ArgumentBinding.isRuby(param) && param.method.name.startsWith("<lambda>") &&
+          path.exists(_.node == param.method.methodReturn)
+
   /** Create new tasks from all results that start in a parameter. In essence, we want to traverse
     * to corresponding arguments of call sites, but we need to be careful here not to create
     * unrealizable paths. We achieve this by holding a call stack in results.
@@ -101,13 +106,18 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
               }
           case stack =>
               // Case 2. A Ruby walk that left the callee through a field it shares with this method
-              // has as many calls on it as before.
+              // has as many calls on it as before, and one that came into a block through its value
+              // is back in the method around it.
+              val depth =
+                  if cameThroughValueOf(param, result.path) then result.callDepth - 1
+                  else if stack.isEmpty then result.callDepth + 1
+                  else result.callDepth
               readByKey(parameterArguments.atAllCallSites(param)).map { arg =>
                   ReachableByTask(
                     result.taskStack :+ TaskFingerprint(
                       arg,
                       List(),
-                      if stack.isEmpty then result.callDepth + 1 else result.callDepth,
+                      depth,
                       fieldAskedOf(arg, result.path)
                     ),
                     result.path
@@ -224,11 +234,15 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                 // no call site on the stack the output parameter leads there. It is followed only
                 // in functions that were called back. Following it in every callee takes the
                 // query many times as long on a large project.
+                // A Ruby variable holds the same object past the call. Where the callee is not
+                // followed, the walk goes on to what the variable held before.
                 val pastCall = Option.when(
-                  ArgumentBinding.isPhp(arg) &&
+                  (ArgumentBinding.isPhp(arg) &&
                       result.callSiteStack.exists(PhpCallbacks.of(_).isDefined) &&
                       isReadAfterCall(arg, path) &&
-                      !argToOutputParams(arg).exists(isByReference)
+                      !argToOutputParams(arg).exists(isByReference)) ||
+                      (ArgumentBinding.isRuby(arg) && outParams.isEmpty &&
+                          result.callSiteStack.nonEmpty && isReadAfterCall(arg, path))
                 )(ReachableByTask(
                   result.taskStack :+ TaskFingerprint(arg, result.callSiteStack, callDepth),
                   path
