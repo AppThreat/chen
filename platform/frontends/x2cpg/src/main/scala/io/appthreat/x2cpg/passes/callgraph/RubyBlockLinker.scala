@@ -54,6 +54,12 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
         c.argumentOption(2).collect { case f: FieldIdentifier => Field(f.canonicalName) }
     case _ => None
 
+  /** A call without arguments, `f.to_proc`, is written as a field access. */
+  private def called(call: Call): String =
+      if call.name != Operators.fieldAccess then call.name
+      else
+        call.argumentOption(2).collect { case f: FieldIdentifier => f.code }.getOrElse("")
+
   private def calleesOf(call: Call): List[Method] =
       call._callOut.collect { case m: Method if !m.isExternal => m }.toList
 
@@ -89,6 +95,8 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
         call.argumentOption(0).toSet.flatMap(heldBy).filter(_.isElement).map(_.copy(isElement =
             false
         ))
+    case call: Call if called(call) == "to_proc" =>
+        call.argument.find(_.argumentIndex <= 1).toSet.flatMap(heldBy)
     case e =>
         val returned = e match
           case call: Call => calleesOf(call).flatMap(m => held.getOrElse(Returned(m.id()), Nil))

@@ -65,6 +65,61 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
           builder.setNodeProperty(_, PropertyNames.METHOD_FULL_NAME, RecordLookup)
         )
 
+    // `total + price` and `settings[key] = value` of a class that has such a method. The value is
+    // the second argument of the assignment and the second parameter of `[]=`.
+    def becomesCallOf(call: Call, method: String): Unit =
+      builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, method)
+      builder.setNodeProperty(call, PropertyNames.DISPATCH_TYPE, DispatchTypes.DYNAMIC_DISPATCH)
+    OperatorMethods.filter((_, name) => index.declares(name)).foreach { (operator, name) =>
+        cpg.call.nameExact(operator).filter(_.argument.size == 2).foreach { call =>
+            index.calleesOf(Called(call, name, call.argument(1) :: Nil)) match
+              case single :: Nil =>
+                  builder.setNodeProperty(call, PropertyNames.NAME, name)
+                  builder.setNodeProperty(
+                    call.argument(1),
+                    PropertyNames.ARGUMENT_INDEX,
+                    0: Integer
+                  )
+                  builder.setNodeProperty(
+                    call.argument(2),
+                    PropertyNames.ARGUMENT_INDEX,
+                    1: Integer
+                  )
+                  becomesCallOf(call, single)
+              case _ =>
+        }
+    }
+    if index.declares("[]=") then
+      for
+        call    <- cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2)
+        element <- call.argumentOption(1).collect { case c: Call => c }
+        if element.name == Operators.indexAccess
+        receiver <- element.argumentOption(1)
+      do
+        index.calleesOf(Called(call, "[]=", receiver :: Nil)) match
+          case single :: Nil =>
+              builder.setNodeProperty(call, PropertyNames.NAME, "[]=")
+              becomesCallOf(call, single)
+          case _ =>
+
+    // `self[key]` and `settings[key]` of a class with a method `[]` of its own
+    if index.declares("[]") then
+      cpg.call.nameExact(Operators.indexAccess).filter(a => a.argument.size == 2 && !isAssigned(a))
+          .foreach { access =>
+            val receiver = access.argument(1)
+            index.calleesOf(Called(access, "[]", receiver :: Nil)) match
+              case single :: Nil =>
+                  builder.setNodeProperty(access, PropertyNames.NAME, "[]")
+                  becomesCallOf(access, single)
+                  builder.setNodeProperty(
+                    access.argument(2),
+                    PropertyNames.ARGUMENT_INDEX,
+                    1: Integer
+                  )
+                  builder.setNodeProperty(receiver, PropertyNames.ARGUMENT_INDEX, 0: Integer)
+              case _ =>
+          }
+
     cpg.call.nameExact(Operators.fieldAccess).filter(isCallWithoutArguments).foreach { access =>
         for
           field    <- access.argumentOption(2).collect { case f: FieldIdentifier => f }
@@ -111,6 +166,15 @@ end RubyCallLinker
 
 object RubyCallLinker:
 
+  /** The operators that are methods in Ruby, by the name the class declares them with. */
+  private val OperatorMethods = List(
+    Operators.addition       -> "+",
+    Operators.subtraction    -> "-",
+    Operators.multiplication -> "*",
+    Operators.division       -> "/",
+    Operators.modulo         -> "%"
+  )
+
   /** `proc.call` */
   val ProcCall = "call"
 
@@ -133,10 +197,12 @@ object RubyCallLinker:
           case f: FieldIdentifier =>
               f.canonicalName == s"@${f.code}" && MethodName.matches(f.code)
           case _ => false
-      } && !access._receiverIn.hasNext && !access._argumentIn.exists {
-          case c: Call => c.name.startsWith(Operators.assignment) && access.argumentIndex == 1
-          case _       => false
-      }
+      } && !access._receiverIn.hasNext && !isAssigned(access)
+
+  private def isAssigned(access: Call): Boolean = access._argumentIn.exists {
+      case c: Call => c.name.startsWith(Operators.assignment) && access.argumentIndex == 1
+      case _       => false
+  }
 
   private class MethodIndex(cpg: Cpg):
     private val internal = cpg.method.isExternal(false).l
@@ -213,11 +279,15 @@ object RubyCallLinker:
       if !parent.contains("<lambda>") then parent
       else parent.split("\\.<lambda>", 2).head.stripSuffix(".<body>")
 
+    private lazy val names = internal.map(_.name).toSet
+
+    def declares(name: String): Boolean = names.contains(name)
+
     def isMethod(fullName: String): Boolean = methods.contains(fullName)
 
     def calleesOf(called: Called): List[String] =
       val receiver = called.arguments.find(_.argumentIndex == 0).orElse(
-        called.arguments.headOption.filter(_ => called.call.name == Operators.fieldAccess)
+        called.arguments.headOption.filter(_ => called.call.name.startsWith("<operator>"))
       ).map(valueOf)
       val onSelf = receiver.forall(isSelf)
       val exact =
@@ -234,6 +304,11 @@ object RubyCallLinker:
           then performOfQueued(called.arguments)
           else if called.name == "super" then superOf(called.call)
           else if onSelf then ofScopesAround(called.call, called.name)
+          // `self.class.build(x)` in a method of an object
+          else if receiver.exists(r => OwnClass.matches(r.code)) then
+            typeAround(called.call).flatMap(typesByFullName.get).toList.flatMap(t =>
+                ofTypes(t :: Nil, called.name, isStatic = true)
+            )
           else
             receiver.toList.flatMap(r =>
                 constantOf(r) match
@@ -460,7 +535,9 @@ object RubyCallLinker:
     /** `Report.new(x)`, which the frontend writes as a block of an allocation and a call. */
     private def newOf(e: Expression): Option[List[String]] = e match
       case b: Block => b.astChildren.collectAll[Call].find(_.name == "initialize").flatMap(newIn)
-      case _        => None
+      // the one object of a class that includes `Singleton`
+      case c: Call => Instance.findFirstMatchIn(c.code).map(_.group(1).split("::").toList)
+      case _       => None
 
     /** The class a call of a constructor names. `new(x)`, in `def self.call(x)`, is of the class
       * around it.
@@ -494,6 +571,7 @@ object RubyCallLinker:
             .toList
   end MethodIndex
 
+  private val OwnClass      = "(?:self\\.)?class".r
   private val MaxAncestors  = 64
   private val MethodMissing = "method_missing"
 
@@ -527,7 +605,9 @@ object RubyCallLinker:
   // `Benefits`, `Admin::User` and, as the value of a temporary, `(<tmp-0> = Benefits)`
   private val Constant = """^(?:\(<tmp-\d+> = )?(?:self\.)?(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\)?$""".r
   private val New      = """^(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\.new\b""".r
-  private val OwnNew   = """^(?:self\.)?new\b""".r
+  private val Instance =
+      """^(?:\(<tmp-\d+> = )?(?:self\.)?(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\)?\.instance$""".r
+  private val OwnNew = """^(?:self\.)?new\b""".r
 
   private def constantOf(e: Expression): Option[List[String]] = e match
     case c: Call if c.name == Operators.assignment =>
