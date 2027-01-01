@@ -38,16 +38,52 @@ object PhpFrameworkSemantics:
     /** Request sources. `Request::input` is a static call; `request()->input` is an instance call
       * whose call name is `input`.
       */
-    val sourceFullNames: Set[String] = Set("Request::input", "Request::get", "Request::all")
+    val sourceFullNames: Set[String] =
+        for
+          facade <- Set("Request", "Input")
+          read   <- Set("input", "get", "all", "only", "except", "query", "post", "cookie", "json")
+        yield s"$facade::$read"
 
     /** Bare call names. These are ambiguous on their own (`->all()`, `->query()` and `->post()` are
       * everyday collection/ORM/HTTP-client methods), so the tagging pass only accepts them when the
       * receiver looks like a request object - see [[Sources.requestReceiverRegex]].
       */
-    val sourceCallNames: Set[String] = Set("input", "all", "query", "post")
+    val sourceCallNames: Set[String] = Set(
+      "input",
+      "all",
+      "query",
+      "post",
+      "only",
+      "except",
+      "validate",
+      "validated",
+      "json",
+      "cookie",
+      "header",
+      "file",
+      "route",
+      "segment",
+      "segments",
+      "string",
+      "str",
+      "collect"
+    )
+
+    /** The registrars of a route, `Route::get('/x/{id}', $handler)`. */
+    val routeRegistrar: String =
+        "(?i)(.*\\\\)?(Route|Router)::(get|post|put|patch|delete|options|any|match)"
 
     /** Raw query sink. */
-    val sinkFullNames: Set[String] = Set("DB::raw", "DB::statement")
+    val sinkFullNames: Set[String] = Set(
+      "DB::delete",
+      "DB::insert",
+      "DB::raw",
+      "DB::select",
+      "DB::selectOne",
+      "DB::statement",
+      "DB::unprepared",
+      "DB::update"
+    )
 
     /** Bare call names, receiver-gated against [[Sinks.databaseReceiverRegex]] (`raw` and
       * `statement` are far too common to accept unconditionally).
@@ -78,6 +114,70 @@ object PhpFrameworkSemantics:
       * modeled here.
       */
     val sanitizerNames: Set[String] = Set.empty
+
+  /** The request object of PSR-7, which Slim, Laminas and CakePHP use, and the accessors that
+    * CakePHP, Symfony and Yii add to it. Accepted on a request-shaped receiver only.
+    */
+  object Psr7:
+    val sourceCallNames: Set[String] = Set(
+      "getQueryParams",
+      "getParsedBody",
+      "getCookieParams",
+      "getUploadedFiles",
+      "getAttribute",
+      "getHeader",
+      "getHeaderLine",
+      "getBody",
+      "getContent",
+      "getQuery",
+      "getData",
+      "getParam",
+      "getParams",
+      "getCookie",
+      "getQueryParam",
+      "getBodyParam",
+      "getBodyParams",
+      "getQueryString",
+      "getPathInfo",
+      "getRequestUri"
+    )
+
+    /** The registrars of a route, `$app->get('/x/{id}', $handler)`. */
+    val routeRegistrar: String =
+        "(?i).*\\$(app|router|routes|r|group)->(get|post|put|patch|delete|options|any|map)"
+  end Psr7
+
+  /** CodeIgniter. */
+  object CodeIgniter:
+    /** Version 4, on the request: `$this->request->getGet('q')`. */
+    val sourceCallNames: Set[String] = Set(
+      "getGet",
+      "getPost",
+      "getVar",
+      "getGetPost",
+      "getPostGet",
+      "getJSON",
+      "getJsonVar",
+      "getRawInput",
+      "getRawInputVar"
+    )
+
+    /** Version 3, on the input class: `$this->input->get('q')`. */
+    val inputCallNames: Set[String] = Set(
+      "get",
+      "post",
+      "get_post",
+      "post_get",
+      "cookie",
+      "input_stream",
+      "user_agent",
+      "request_headers",
+      "get_request_header"
+    )
+
+    /** The receiver of version 3's accessors. */
+    val inputReceiverRegex: String = "^\\$(this->|CI->|ci->)?input$"
+  end CodeIgniter
 
   /** WordPress. */
   object WordPress:
@@ -135,7 +235,8 @@ object PhpFrameworkSemantics:
     /** Database sinks - `$wpdb->query(...)`, `$wpdb->get_results(...)` (instance calls). These are
       * receiver-gated: a bare `query()` is also a Symfony/Laravel request accessor.
       */
-    val databaseSinkNames: Set[String] = Set("query", "get_results")
+    val databaseSinkNames: Set[String] =
+        Set("query", "get_results", "get_row", "get_col", "get_var")
 
     /** Sinks: output plus `$wpdb` database access. */
     val sinkCallNames: Set[String] = outputSinkNames ++ databaseSinkNames
@@ -152,15 +253,62 @@ object PhpFrameworkSemantics:
           "wp_kses_post"
         )
 
+    /** Functions that write what they are given to the response. */
+    val responseFunctionNames: Set[String] = Set("wp_redirect", "wp_die")
+
     /** Entrypoints: `add_action('hook', callable)` / `add_filter('hook', callable)`. The callable
       * (2nd argument) is the tagged entrypoint.
       */
     val entrypointRegistrars: Set[String] = Set("add_action", "add_filter")
   end WordPress
 
-  /** PHP language-level escapers (not framework specific). */
+  /** What PHP itself offers, whatever the framework. */
   object Php:
+    /** Escapers of the language. */
     val sanitizerNames: Set[String] = Set("htmlspecialchars", "htmlentities")
+
+    /** Functions whose result is made of some of their arguments, by position. The others are a
+      * size, an offset or a count, and say only how much of them.
+      */
+    val partsOfArguments: Map[String, List[Int]] = Map(
+      "array_chunk"   -> List(1),
+      "array_pad"     -> List(1, 3),
+      "array_slice"   -> List(1),
+      "mb_strimwidth" -> List(1, 4),
+      "mb_substr"     -> List(1),
+      "str_pad"       -> List(1, 3),
+      "str_repeat"    -> List(1),
+      "substr"        -> List(1),
+      "wordwrap"      -> List(1, 3)
+    )
+
+    /** Functions that read a request variable, of the kind their first argument names. */
+    val inputFilterNames: Set[String] = Set("filter_input", "filter_input_array")
+
+    /** The kinds of request variables that `filter_input` reads and that come from the client;
+      * `INPUT_SERVER` does for some keys only, and `INPUT_ENV` never does.
+      */
+    val clientInputTypes: Set[String] = Set("INPUT_GET", "INPUT_POST", "INPUT_COOKIE")
+
+    /** The filters that leave a number or a truth value. */
+    val numberFilters: Set[String] = Set(
+      "FILTER_VALIDATE_INT",
+      "FILTER_VALIDATE_FLOAT",
+      "FILTER_VALIDATE_BOOL",
+      "FILTER_VALIDATE_BOOLEAN",
+      "FILTER_SANITIZE_NUMBER_INT",
+      "FILTER_SANITIZE_NUMBER_FLOAT"
+    )
+
+    /** Functions that open or read the stream their first argument names. */
+    val streamReaderNames: Set[String] = Set("file_get_contents", "fopen", "file", "readfile")
+
+    /** The stream with the body of the request. */
+    val requestBodyStream = "php://input"
+
+    /** Functions that return the headers of the request. */
+    val requestHeaderNames: Set[String] = Set("getallheaders", "apache_request_headers")
+  end Php
 
   /** Every sanitizer name across the frameworks and the language itself. Drives
     * `DefaultSemantics.phpFlows`.
@@ -168,6 +316,10 @@ object PhpFrameworkSemantics:
   val allSanitizerNames: Set[String] =
       Laravel.sanitizerNames ++ Symfony.sanitizerNames ++ WordPress.sanitizerNames ++
           Php.sanitizerNames
+
+  /** The functions named here are global, and code in a namespace calls them without saying so. */
+  val globalFunctionNames: Set[String] = allSanitizerNames ++ WordPress.responseFunctionNames ++
+      WordPress.entrypointRegistrars
 
   /** Source matchers used by the tagging pass.
     *
@@ -178,7 +330,11 @@ object PhpFrameworkSemantics:
   object Sources:
     val fullNames: Set[String] = Laravel.sourceFullNames ++ Symfony.sourceFullNames
 
-    val receiverGatedCallNames: Set[String] = Laravel.sourceCallNames ++ Symfony.sourceCallNames
+    val receiverGatedCallNames: Set[String] =
+        Laravel.sourceCallNames ++ Symfony.sourceCallNames ++ Psr7.sourceCallNames ++
+            CodeIgniter.sourceCallNames
+
+    val routeRegistrars: List[String] = List(Laravel.routeRegistrar, Psr7.routeRegistrar)
 
     val superglobals: Set[String] = WordPress.sourceSuperglobals
 
@@ -192,6 +348,7 @@ object PhpFrameworkSemantics:
       */
     val requestReceiverRegex: String =
         "(?i)(^|[^a-z0-9_])(request|req|httprequest)([^a-z0-9_]|$)"
+  end Sources
 
   /** Sink matchers used by the tagging pass.
     *

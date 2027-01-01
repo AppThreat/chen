@@ -4,6 +4,7 @@ import io.appthreat.dataflowengineoss.passes.reachingdef.RubyDefUse
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
 import scala.annotation.tailrec
 
@@ -48,7 +49,7 @@ object FieldAsked:
             parents.filterNot(parent => source.contains(parent.node))
         case (Some(wanted), Some(name)) if !ObjectUses.of(node)(wanted) =>
             parents.filterNot { parent =>
-                parent.node match
+                elementOwner(parent.node) match
                   case access: Call if isFieldAccess(access) && baseCode(access).contains(name) =>
                       fieldOf(access).exists(f =>
                           f != wanted && !FieldAccessors.isWholeView(f)
@@ -115,6 +116,19 @@ object FieldAsked:
         case held: Call if RubyDefUse.isTemporary(held) => held.argumentOption(2).getOrElse(held)
         case other                                      => other
       step match
+        // `$this->cart` that is called on is no property of the `$this` of the method called
+        case next: Expression
+            if here.isInstanceOf[MethodParameterOut] && ArgumentBinding.isPhp(next) =>
+            walk(
+              next,
+              after,
+              end,
+              nameOf(next).orElse(Some(next.code)),
+              inside,
+              read,
+              beyond,
+              stands
+            )
         case next: Call if isFieldAccess(next) && name.contains(textOf(next)) =>
             walk(next, after, end, name, inside, read, beyond, stands)
         case next: Call if isFieldAccess(next) && fieldsDown(next, here, name).isDefined =>
@@ -198,10 +212,26 @@ object FieldAsked:
           case written                                    => Some(written)
       }
 
-  private def baseCode(access: Call): Option[String] = base(access).map(textOf)
+  // PHP writes `$o` for the variable that is called `o`
+  private def baseCode(access: Call): Option[String] =
+      base(access).map {
+          case i: Identifier if i.code == "$" + i.name && ArgumentBinding.isPhp(i) => i.name
+          case e                                                                   => textOf(e)
+      }
 
   /** The code of an expression, by which one that is written twice is told to be the same. */
   private def textOf(expression: Expression): String = RubyDefUse.textOf(expression)
+
+  /** `$o->list` for an element of it, `$o->list["a"][]`, in PHP. */
+  @tailrec
+  private def elementOwner(node: AstNode): AstNode =
+      node match
+        case element: Call
+            if element.name == Operators.indexAccess && ArgumentBinding.isPhp(element) =>
+            base(element) match
+              case Some(owner) => elementOwner(owner)
+              case None        => node
+        case _ => node
 
   private def fieldOf(access: Call): Option[String] = ObjectUses.memberName(access)
 
@@ -219,9 +249,9 @@ object FieldAsked:
     here: AstNode,
     name: Option[String]
   ): Option[List[String]] =
-      fieldOf(access).filterNot(FieldAccessors.isAccessor(access.graph, _)).flatMap { field =>
+      fieldOf(access).filterNot(FieldAccessors.isAccessor(access, _)).flatMap { field =>
           base(access) match
-            case Some(b) if b == here || name.contains(textOf(b)) || isHeldIn(access, name) =>
+            case Some(b) if b == here || baseCode(access) == name || isHeldIn(access, name) =>
                 Some(List(field))
             case Some(inner: Call) if isFieldAccess(inner) =>
                 fieldsDown(inner, here, name).map(_ :+ field)

@@ -75,7 +75,8 @@ private[queryengine] object ObjectUses:
     "<operator>.isNot"
   )
 
-  private val Temporary = "_tmp_\\d+".r
+  private val Temporary    = "_tmp_\\d+".r
+  private val PhpTemporary = "tmp\\d+".r
 
   /** The method name of the call that the JavaScript frontend makes of a rest element. */
   val RestElement = "<operator>.rest"
@@ -127,8 +128,13 @@ private[queryengine] object ObjectUses:
                   enclosingMethod(access).map(method => (method, access.code))
               case _ => None
             of(node)(first) || within.exists { (method, name) =>
-                open(node.graph, method, (name :: members).mkString("."))(field)
+                open(node.graph, method, written(node, name, members))(field)
             }
+
+  /** The members of an object as the code writes them, `o.a.b` or PHP's `$o->a->b`. */
+  private def written(node: AstNode, name: String, members: List[String]): String =
+      if !ArgumentBinding.isPhp(node) then (name :: members).mkString(".")
+      else ((if name.startsWith("$") then name else "$" + name) :: members).mkString("->")
 
   /** Whether `value` is the object in a member access. Bytecode numbers that argument -1. */
   private def isBase(value: Expression): Boolean =
@@ -163,7 +169,9 @@ private[queryengine] object ObjectUses:
     * declaration of `o.a` is that of `o`.
     */
   private def declaring(method: Method, name: String): Method =
-    val root = name.takeWhile(c => c != '.' && c != '-' && c != '?' && c != '!')
+    // `$this->p` is a property of what PHP's graph calls `this`; in JavaScript `$` is a letter
+    val variable = if ArgumentBinding.isPhp(method) then name.stripPrefix("$") else name
+    val root     = variable.takeWhile(c => c != '.' && c != '-' && c != '?' && c != '!')
     @scala.annotation.tailrec
     def from(inner: Method): Method =
         if !inner.local.nameExact(root).exists(_.closureBindingId.isDefined) then inner
@@ -368,7 +376,7 @@ private[queryengine] object ObjectUses:
         if !flag then Closed else field.fold(Everything)(f => Open(fields = Set(f)))
     // a view of the whole object, and a setter, work on other fields than the one named
     if field.exists(FieldAccessors.isWholeView) ||
-      isWritten(access) && field.exists(FieldAccessors.isAccessor(access.graph, _))
+      isWritten(access) && field.exists(FieldAccessors.isAccessor(access, _))
     then Escapes
     else if isWritten(access) && givesOutCaptured(access) then Escapes
     else if !isWritten(access) && isTaken(scope, access) then Escapes
@@ -550,8 +558,10 @@ private[queryengine] object ObjectUses:
 
   private def isTemporary(node: Expression): Boolean =
       node match
-        case id: Identifier => Temporary.matches(id.name)
-        case _              => false
+        case id: Identifier =>
+            Temporary.matches(id.name) ||
+            PhpTemporary.matches(id.name) && ArgumentBinding.isPhp(id)
+        case _ => false
 
   private def isWritten(access: Call): Boolean =
       access.argumentIndex == 1 && access.inCall.exists(_.name.startsWith(Operators.assignment))

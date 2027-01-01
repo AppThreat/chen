@@ -556,11 +556,11 @@ object DefaultSemantics:
 
   /** Semantic summaries for PHP framework sanitizers (Laravel, Symfony, WordPress).
     *
-    * These entries model the taint-clearing behaviour of common framework sanitizers. A sanitizer
-    * is declared with an EMPTY mapping list: because a declared semantic is authoritative, only the
-    * mappings listed propagate taint. With no mapping, the argument does NOT flow to the return, so
-    * a value that is passed through the sanitizer before reaching a sink breaks the tainted flow
-    * (see MethodFlowSummary: an undeclared parameter is treated as sanitized).
+    * These entries model the taint-clearing behaviour of common framework sanitizers. Because a
+    * declared semantic is authoritative, only the mappings listed propagate taint. No argument is
+    * mapped to the return, so a value that is passed through the sanitizer before reaching a sink
+    * breaks the tainted flow. Each argument is mapped to itself, because PHP passes it by value:
+    * after `echo esc_html($x);` the variable holds what it held before.
     *
     * The `methodFullName` values match how php2atom names free-function calls: a builtin or bare
     * function call `foo(...)` is named `foo` (its own name is used as the fullName). The names come
@@ -579,7 +579,15 @@ object DefaultSemantics:
     * added per graph by [[flowsForLanguage]].
     */
   def phpFlows: List[FlowSemantic] =
-      PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, List.empty[(Int, Int)]))
+      PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, keptArguments)) ++
+          PhpFrameworkSemantics.Php.partsOfArguments.toList.sortBy(_._1).map { (name, from) =>
+              F(name, keptArguments ++ from.map(_ -> -1))
+          }
+
+  /** The mappings of a call that leaves its arguments as they are. No PHP sanitizer has more than
+    * four parameters.
+    */
+  private def keptArguments: List[(Int, Int)] = (1 to 4).map(i => (i, i)).toList
 
   /** Request-reader summaries for Java graphs, from
     * [[io.appthreat.dataflowengineoss.semantics.JavaFrameworkSemantics.RequestReaders]]: the value

@@ -33,6 +33,9 @@ import scala.collection.concurrent.TrieMap
   */
 class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments):
 
+  /** With more properties to ask for, the object is followed as a whole. */
+  private val MaxPropertiesAsked = 8
+
   private val logger: Logger = LoggerFactory.getLogger(this.getClass)
 
   /** For a given list of results and sources, generate new tasks.
@@ -90,8 +93,7 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                 )
             )
         result.callSiteStack match
-          case callSite :: tail
-              if !ArgumentBinding.isRuby(param) || parameterArguments.isCalled(param, callSite) =>
+          case callSite :: tail if !isReachedBySharing(param, callSite) =>
               // Case 1
               readByKey(parameterArguments.atCallSite(param, callSite)).map { arg =>
                   ReachableByTask(
@@ -110,9 +112,11 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
               // is back in the method around it.
               val depth =
                   if cameThroughValueOf(param, result.path) then result.callDepth - 1
-                  else if stack.isEmpty then result.callDepth + 1
+                  else if stack.isEmpty || !ArgumentBinding.isRuby(param) then result.callDepth + 1
                   else result.callDepth
-              readByKey(parameterArguments.atAllCallSites(param)).map { arg =>
+              val arguments = parameterArguments.atAllCallSites(param)
+                  .filter(PhpReceivers.canPass(_, result.path))
+              readByKey(arguments).map { arg =>
                   ReachableByTask(
                     result.taskStack :+ TaskFingerprint(
                       arg,
@@ -125,6 +129,14 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
               }
         end match
       }
+
+  /** Whether the walk came to a PHP or Ruby function through a value it shares with another one,
+    * such as a static property, a global or an instance variable, and not through `callSite`. Any
+    * call may have passed the parameter then.
+    */
+  private def isReachedBySharing(param: MethodParameterIn, callSite: Call): Boolean =
+      (ArgumentBinding.isPhp(param) || ArgumentBinding.isRuby(param)) &&
+          !parameterArguments.isCalled(param, callSite)
 
   /** Returns only those results that start at a parameter node.
     */
@@ -145,7 +157,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     val forCalls = outArgsAndCalls.flatMap { case (result, outArg, path, callDepth) =>
         outArg.toList.flatMap {
             case call: Call =>
-                val callees      = NoResolve.getCalledMethods(call).toList
+                val callees = NoResolve.getCalledMethods(call).toList
+                    .filter(PhpReceivers.canRun(call, _, result.callSiteStack))
                 val resultOrigin = ResultOrigin(call, callees)(using context.semantics)
                 val methodReturns =
                     callees.filter(resultOrigin.isFollowed).methodReturn.map(y => (call, y))
@@ -179,9 +192,39 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                     then
                       // The body of this callee is out of reach, so the call counts as one that
                       // is not resolved. Of a hook, only the value it filters is returned.
-                      handedOn(resultOrigin.valueOfHook.getOrElse(everyArgument))
+                      resultOrigin.valueOfHook.map(handedOn(_)).getOrElse {
+                          val (receivers, others) =
+                              everyArgument.partition(PassedObjects.isReceiverOf(_, call))
+                          handedOn(others) ++ receivers.distinct.flatMap(receiver =>
+                              propertiesReadBy(method, receiver) match
+                                case None => handedOn(List(receiver))
+                                // the reads stand on the path in place of the walk to them
+                                case Some(reads) => reads.toVector.flatMap { read =>
+                                      val stack = call :: result.callSiteStack
+                                      read.method.parameter.find(_.name == "this").map { self =>
+                                        val newPath = PathElement(self, stack) ::
+                                            PathElement(read, stack) :: path
+                                        ReachableByTask(
+                                          result.taskStack :+ TaskFingerprint(
+                                            receiver,
+                                            result.callSiteStack,
+                                            callDepth,
+                                            fieldAskedOf(receiver, newPath)
+                                          ),
+                                          newPath
+                                        )
+                                      }
+                                    }
+                          )
+                      }
                     else
-                      val newPath = PathElement(methodReturn, result.callSiteStack) :: path
+                      // With the call on the stack, a path can go through the function for one call
+                      // and then for another. Without it, both pass the same place, and a path
+                      // that is joined from two parts must not.
+                      val atReturn = if ArgumentBinding.isPhp(call) then
+                        call :: result.callSiteStack
+                      else result.callSiteStack
+                      val newPath = PathElement(methodReturn, atReturn) :: path
                       returnStatements.toVector.map { returnStatement =>
                         val taskStack =
                             result.taskStack :+ TaskFingerprint(
@@ -216,20 +259,11 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     val forArgs = outArgsAndCalls.flatMap { case (result, args, path, callDepth) =>
         args.toList.flatMap {
             case arg: Expression =>
-                val outParams = result.callSiteStack match
-                  case Nil => argToOutputParams(arg).l
-                  // The walk is inside a callee that hands the object on to another method, as
-                  // a constructor does that calls a setter. That method is followed when it
-                  // writes the object. Following every nested callee would walk through most
-                  // of a class for each method called on `$this`.
-                  case List(callSite) if !arg.inCall.contains(callSite) =>
-                      argToOutputParams(arg).filter(isWritten).l
-                  // A Ruby factory often calls another one. What makes the object says what it holds.
-                  case _ if ArgumentBinding.isRuby(arg) && !ImplicitReceiver.matches(arg) =>
-                      argToOutputParams(arg).filter(p =>
-                          p.method.name == "initialize" || isWritten(p)
-                      ).l
-                  case _ => List[MethodParameterOut]()
+                val outParams = PassedObjects.followed(
+                  arg,
+                  result.callSiteStack,
+                  if ArgumentBinding.isPhp(arg) then fieldAskedOf(arg, path.tail) else None
+                )
                 // PHP passes a copy, so past the call the variable holds what it held before. With
                 // no call site on the stack the output parameter leads there. It is followed only
                 // in functions that were called back. Following it in every callee takes the
@@ -247,11 +281,31 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                   result.taskStack :+ TaskFingerprint(arg, result.callSiteStack, callDepth),
                   path
                 ))
-                pastCall ++ withinExpansionLimit(outParams.toVector
+                // The body of a method that is called on a PHP object is out of reach, so the
+                // object counts as holding what the method was given.
+                val intoObject = Option.when(
+                  ArgumentBinding.isPhp(arg) && isTooDeep(callDepth + 1) && outParams.nonEmpty &&
+                      arg.argumentIndex == 0
+                )(withinExpansionLimit(
+                  arg.inCall.headOption.toVector.flatMap(_.argument.filter(_.argumentIndex > 0))
+                      .map(passed =>
+                          ReachableByTask(
+                            result.taskStack :+
+                                TaskFingerprint(passed, result.callSiteStack, callDepth),
+                            path
+                          )
+                      )
+                )).getOrElse(Vector.empty)
+                pastCall ++ intoObject ++ withinExpansionLimit(outParams.toVector
                     // Only callees the engine can explore have output parameters worth
                     // expanding into; a bodyless external method's "out parameter" is the
                     // permissive default's fiction, not a place taint can pass through.
                     .filter(p => MethodExplorability.stopsWalkAtCallSite(p.method))
+                    .filter(p =>
+                        arg.inCall.headOption.forall(
+                          PhpReceivers.canRun(_, p.method, result.callSiteStack)
+                        )
+                    )
                     .filterNot(summaryProvesUntaintableOutParam)
                     .map { p =>
                       val newStack =
@@ -315,6 +369,13 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
             )
         case _ => true
 
+  /** The reads of its object that a method out of reach may return, when they are few. */
+  private def propertiesReadBy(method: Method, receiver: Expression): Option[List[Expression]] =
+      receiver match
+        case _: Identifier =>
+            PassedObjects.propertiesRead(method).filter(_.sizeIs <= MaxPropertiesAsked)
+        case _ => None
+
   /** Whether the walk came to `arg`, the head of `path`, from a use of the variable after the call
     * and not from the call itself or an expression around it. The read of a property is left out:
     * which properties of the object the function sets is not known.
@@ -334,16 +395,6 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
 
   private def isByReference(param: MethodParameterOut): Boolean =
       param.paramIn.exists(_.evaluationStrategy == EvaluationStrategies.BY_REFERENCE)
-
-  /** Whether the method itself assigns to the parameter or to a part of it. */
-  private def isWritten(param: MethodParameterOut): Boolean =
-      param._reachingDefIn.exists {
-          case written: Expression =>
-              written.argumentIndex == 1 && written.inCall.exists(c =>
-                  c.name.startsWith(Operators.assignment) || c.name == "array_push"
-              )
-          case _ => false
-      }
 
   /** When method flow summaries are enabled, an output parameter whose summary proves it carries no
     * taint from any origin can be skipped: exploring the callee for a flow into it would find

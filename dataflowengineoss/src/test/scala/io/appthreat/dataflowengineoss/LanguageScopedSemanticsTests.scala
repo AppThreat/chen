@@ -14,7 +14,11 @@ import org.scalatest.wordspec.AnyWordSpec
   */
 class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
-  private val phpSanitizerNames = PhpFrameworkSemantics.allSanitizerNames
+  private val phpSanitizerNames   = PhpFrameworkSemantics.allSanitizerNames
+  private val phpPartsOfArguments = PhpFrameworkSemantics.Php.partsOfArguments
+
+  /** What a call maps that reads its arguments by value and returns nothing of them. */
+  private val keptArguments = (1 to 4).map(i => FlowMapping(i, i)).toList
 
   /** C summaries whose bare names are the most likely to collide with a user function of the same
     * name in a non-C graph.
@@ -124,9 +128,16 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
       "return the PHP sanitizer flows for a PHP graph" in {
           val flows = DefaultSemantics.flowsForLanguage(Languages.PHP)
-          flows.map(_.methodFullName).toSet shouldBe phpSanitizerNames
-          // A sanitizer must declare no mapping at all, otherwise taint would flow to the return value.
-          flows.foreach(_.mappings shouldBe List.empty)
+          val (parts, sanitizers) =
+              flows.partition(f => phpPartsOfArguments.contains(f.methodFullName))
+          sanitizers.map(_.methodFullName).toSet shouldBe phpSanitizerNames
+          // A mapping to the return value would let taint through.
+          sanitizers.foreach(_.mappings shouldBe keptArguments)
+          parts.map(_.methodFullName).toSet shouldBe phpPartsOfArguments.keySet
+          parts.foreach(f =>
+              f.mappings shouldBe keptArguments ++
+                  phpPartsOfArguments(f.methodFullName).map(FlowMapping(_, -1))
+          )
       }
 
       "return the C library flows for C/C++ graphs" in {
@@ -258,11 +269,11 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
   "phpSemantics" should {
 
-      "declare every PHP sanitizer as taint clearing" in {
+      "give nothing of an argument to the result of a PHP sanitizer, and keep the argument" in {
           val semantics = DefaultSemantics.phpSemantics()
           phpSanitizerNames.foreach { name =>
               withClue(s"$name must be declared for PHP: ") {
-                  semantics.forMethod(name).map(_.mappings) shouldBe Some(List.empty)
+                  semantics.forMethod(name).map(_.mappings) shouldBe Some(keptArguments)
               }
           }
       }

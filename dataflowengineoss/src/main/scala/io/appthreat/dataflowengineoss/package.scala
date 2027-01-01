@@ -1,7 +1,16 @@
 package io.appthreat
 
-import io.shiftleft.codepropertygraph.generated.nodes.{Declaration, Expression, Identifier, Literal}
+import io.shiftleft.codepropertygraph.generated.nodes.{
+    Declaration,
+    Expression,
+    Identifier,
+    Literal,
+    Method
+}
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
+
+import scala.collection.mutable
 
 package object dataflowengineoss:
 
@@ -19,8 +28,22 @@ package object dataflowengineoss:
       node.refsTo.flatMap(identifiersFromCapturedScopes).l
 
   def identifiersFromCapturedScopes(i: Declaration): List[Identifier] =
-      i.capturedByMethodRef.referencedMethod.ast.isIdentifier
+      capturingScopes(i).iterator.ast.isIdentifier
           .nameExact(i.name)
           .sortBy(x => (x.lineNumber, x.columnNumber))
           .l
+
+  /** The functions that capture the variable. A PHP closure need not name what a closure inside it
+    * captures in turn, so those inside are among them: `fn() => fn() => $x`.
+    */
+  private def capturingScopes(variable: Declaration): List[Method] =
+    val scopes  = mutable.LinkedHashMap.empty[Long, Method]
+    val pending = mutable.Queue[Declaration](variable)
+    while pending.nonEmpty do
+      pending.dequeue().capturedByMethodRef.referencedMethod.foreach { scope =>
+          if scopes.put(scope.id(), scope).isEmpty && ArgumentBinding.isPhp(scope) then
+            pending ++= scope.local.nameExact(variable.name)
+                .filter(_.closureBindingId.isDefined)
+      }
+    scopes.values.toList
 end dataflowengineoss

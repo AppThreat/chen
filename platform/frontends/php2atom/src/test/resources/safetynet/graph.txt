@@ -1,56 +1,56 @@
 ## nodes per label
-BLOCK 182
-CALL 388
+BLOCK 181
+CALL 399
 CLOSURE_BINDING 2
 CONFIG_FILE 2
 CONTROL_STRUCTURE 17
-FIELD_IDENTIFIER 32
+FIELD_IDENTIFIER 38
 FILE 14
-IDENTIFIER 329
+IDENTIFIER 338
 IMPORT 12
 JUMP_TARGET 4
 LITERAL 146
 LOCAL 86
-MEMBER 13
+MEMBER 19
 META_DATA 1
-METHOD 136
+METHOD 135
 METHOD_PARAMETER_IN 228
 METHOD_PARAMETER_OUT 228
 METHOD_REF 3
-METHOD_RETURN 136
-MODIFIER 128
+METHOD_RETURN 135
+MODIFIER 135
 NAMESPACE 5
 NAMESPACE_BLOCK 23
 RETURN 30
-TAG 125
-TYPE 34
-TYPE_DECL 46
+TAG 124
+TYPE 36
+TYPE_DECL 48
 TYPE_REF 5
 ## edges per label
-ARGUMENT 717
-AST 2153
-CALL 411
+ARGUMENT 742
+AST 2196
+CALL 421
 CAPTURE 2
 CDG 152
-CFG 1113
+CFG 1143
 CONDITION 13
-CONTAINS 1206
-DOMINATE 1093
-EVAL_TYPE 1744
+CONTAINS 1236
+DOMINATE 1123
+EVAL_TYPE 1768
 INHERITS_FROM 4
 PARAMETER_LINK 228
-POST_DOMINATE 1093
-REACHING_DEF 2716
-RECEIVER 64
-REF 386
+POST_DOMINATE 1123
+REACHING_DEF 2798
+RECEIVER 65
+REF 397
 SOURCE_FILE 102
-TAGGED_BY 125
+TAGGED_BY 124
 ## edges per label and ends
 ARGUMENT CALL->BLOCK 15
-ARGUMENT CALL->CALL 191
+ARGUMENT CALL->CALL 197
 ARGUMENT CALL->CONTROL_STRUCTURE 1
-ARGUMENT CALL->FIELD_IDENTIFIER 32
-ARGUMENT CALL->IDENTIFIER 297
+ARGUMENT CALL->FIELD_IDENTIFIER 38
+ARGUMENT CALL->IDENTIFIER 310
 ARGUMENT CALL->LITERAL 144
 ARGUMENT CALL->METHOD_REF 3
 ARGUMENT CALL->TYPE_REF 5
@@ -59,7 +59,7 @@ ARGUMENT RETURN->CALL 20
 ARGUMENT RETURN->CONTROL_STRUCTURE 1
 ARGUMENT RETURN->IDENTIFIER 5
 AST BLOCK->BLOCK 1
-AST BLOCK->CALL 163
+AST BLOCK->CALL 169
 AST BLOCK->CONTROL_STRUCTURE 15
 AST BLOCK->IDENTIFIER 19
 AST BLOCK->IMPORT 8
@@ -70,34 +70,34 @@ AST BLOCK->METHOD 13
 AST BLOCK->NAMESPACE_BLOCK 9
 AST BLOCK->RETURN 30
 AST CALL->BLOCK 15
-AST CALL->CALL 191
+AST CALL->CALL 197
 AST CALL->CONTROL_STRUCTURE 1
-AST CALL->FIELD_IDENTIFIER 32
-AST CALL->IDENTIFIER 297
+AST CALL->FIELD_IDENTIFIER 38
+AST CALL->IDENTIFIER 310
 AST CALL->LITERAL 144
 AST CALL->METHOD_REF 3
 AST CALL->TYPE_REF 5
 AST CONTROL_STRUCTURE->BLOCK 25
 AST CONTROL_STRUCTURE->CALL 13
 AST CONTROL_STRUCTURE->IDENTIFIER 4
-AST MEMBER->MODIFIER 15
-AST METHOD->BLOCK 136
+AST MEMBER->MODIFIER 22
+AST METHOD->BLOCK 135
 AST METHOD->METHOD_PARAMETER_IN 228
 AST METHOD->METHOD_PARAMETER_OUT 228
-AST METHOD->METHOD_RETURN 136
+AST METHOD->METHOD_RETURN 135
 AST METHOD->MODIFIER 111
 AST NAMESPACE_BLOCK->BLOCK 2
 AST NAMESPACE_BLOCK->IMPORT 4
-AST NAMESPACE_BLOCK->METHOD 71
-AST NAMESPACE_BLOCK->TYPE_DECL 46
+AST NAMESPACE_BLOCK->METHOD 70
+AST NAMESPACE_BLOCK->TYPE_DECL 48
 AST RETURN->BLOCK 3
 AST RETURN->CALL 20
 AST RETURN->CONTROL_STRUCTURE 1
 AST RETURN->IDENTIFIER 5
-AST TYPE_DECL->MEMBER 13
+AST TYPE_DECL->MEMBER 19
 AST TYPE_DECL->METHOD 52
 AST TYPE_DECL->MODIFIER 2
-CALL CALL->METHOD 411
+CALL CALL->METHOD 421
 CAPTURE METHOD_REF->CLOSURE_BINDING 2
 CDG CALL->BLOCK 1
 CDG CALL->CALL 60
@@ -117,7 +117,7 @@ CFG BLOCK->METHOD_RETURN 2
 CFG BLOCK->RETURN 3
 CFG CALL->CALL 120
 CFG CALL->CONTROL_STRUCTURE 3
-CFG CALL->IDENTIFIER 181
+CFG CALL->IDENTIFIER 193
 CFG CALL->LITERAL 50
 CFG CALL->METHOD_RETURN 24
 CFG CALL->RETURN 21
@@ -125,11 +125,11 @@ CFG CALL->TYPE_REF 5
 CFG CONTROL_STRUCTURE->CALL 1
 CFG CONTROL_STRUCTURE->IDENTIFIER 1
 CFG CONTROL_STRUCTURE->METHOD_RETURN 2
-CFG FIELD_IDENTIFIER->CALL 32
+CFG FIELD_IDENTIFIER->CALL 38
 CFG IDENTIFIER->BLOCK 19
-CFG IDENTIFIER->CALL 105
+CFG IDENTIFIER->CALL 112
 CFG IDENTIFIER->CONTROL_STRUCTURE 1
-CFG IDENTIFIER->FIELD_IDENTIFIER 32
+CFG IDENTIFIER->FIELD_IDENTIFIER 38
 CFG IDENTIFIER->IDENTIFIER 74
 CFG IDENTIFIER->JUMP_TARGET 4
 CFG IDENTIFIER->LITERAL 86
@@ -143,10 +143,9 @@ CFG LITERAL->LITERAL 5
 CFG LITERAL->METHOD_REF 2
 CFG LITERAL->RETURN 2
 CFG METHOD->BLOCK 2
-CFG METHOD->CALL 1
-CFG METHOD->IDENTIFIER 46
+CFG METHOD->IDENTIFIER 47
 CFG METHOD->LITERAL 3
-CFG METHOD->METHOD_RETURN 84
+CFG METHOD->METHOD_RETURN 83
 CFG METHOD_REF->CALL 2
 CFG METHOD_REF->IDENTIFIER 1
 CFG RETURN->METHOD_RETURN 30
@@ -154,11 +153,11 @@ CFG TYPE_REF->CALL 3
 CFG TYPE_REF->IDENTIFIER 2
 CONDITION CONTROL_STRUCTURE->CALL 11
 CONDITION CONTROL_STRUCTURE->IDENTIFIER 2
-CONTAINS METHOD->BLOCK 182
-CONTAINS METHOD->CALL 387
+CONTAINS METHOD->BLOCK 181
+CONTAINS METHOD->CALL 399
 CONTAINS METHOD->CONTROL_STRUCTURE 17
-CONTAINS METHOD->FIELD_IDENTIFIER 32
-CONTAINS METHOD->IDENTIFIER 325
+CONTAINS METHOD->FIELD_IDENTIFIER 38
+CONTAINS METHOD->IDENTIFIER 338
 CONTAINS METHOD->JUMP_TARGET 4
 CONTAINS METHOD->LITERAL 146
 CONTAINS METHOD->METHOD 13
@@ -174,7 +173,7 @@ DOMINATE BLOCK->METHOD_RETURN 2
 DOMINATE BLOCK->RETURN 3
 DOMINATE CALL->CALL 120
 DOMINATE CALL->CONTROL_STRUCTURE 3
-DOMINATE CALL->IDENTIFIER 170
+DOMINATE CALL->IDENTIFIER 182
 DOMINATE CALL->LITERAL 49
 DOMINATE CALL->METHOD_RETURN 27
 DOMINATE CALL->RETURN 21
@@ -182,11 +181,11 @@ DOMINATE CALL->TYPE_REF 5
 DOMINATE CONTROL_STRUCTURE->CALL 1
 DOMINATE CONTROL_STRUCTURE->IDENTIFIER 1
 DOMINATE CONTROL_STRUCTURE->METHOD_RETURN 1
-DOMINATE FIELD_IDENTIFIER->CALL 32
+DOMINATE FIELD_IDENTIFIER->CALL 38
 DOMINATE IDENTIFIER->BLOCK 19
-DOMINATE IDENTIFIER->CALL 105
+DOMINATE IDENTIFIER->CALL 112
 DOMINATE IDENTIFIER->CONTROL_STRUCTURE 1
-DOMINATE IDENTIFIER->FIELD_IDENTIFIER 32
+DOMINATE IDENTIFIER->FIELD_IDENTIFIER 38
 DOMINATE IDENTIFIER->IDENTIFIER 74
 DOMINATE IDENTIFIER->JUMP_TARGET 4
 DOMINATE IDENTIFIER->LITERAL 86
@@ -200,25 +199,24 @@ DOMINATE LITERAL->IDENTIFIER 27
 DOMINATE LITERAL->LITERAL 5
 DOMINATE LITERAL->METHOD_REF 2
 DOMINATE METHOD->BLOCK 2
-DOMINATE METHOD->CALL 1
-DOMINATE METHOD->IDENTIFIER 46
+DOMINATE METHOD->IDENTIFIER 47
 DOMINATE METHOD->LITERAL 3
-DOMINATE METHOD->METHOD_RETURN 84
+DOMINATE METHOD->METHOD_RETURN 83
 DOMINATE METHOD_REF->CALL 2
 DOMINATE METHOD_REF->IDENTIFIER 1
 DOMINATE RETURN->METHOD_RETURN 21
 DOMINATE TYPE_REF->CALL 3
 DOMINATE TYPE_REF->IDENTIFIER 2
-EVAL_TYPE BLOCK->TYPE 182
-EVAL_TYPE CALL->TYPE 388
-EVAL_TYPE IDENTIFIER->TYPE 329
+EVAL_TYPE BLOCK->TYPE 181
+EVAL_TYPE CALL->TYPE 399
+EVAL_TYPE IDENTIFIER->TYPE 338
 EVAL_TYPE LITERAL->TYPE 146
 EVAL_TYPE LOCAL->TYPE 86
-EVAL_TYPE MEMBER->TYPE 13
+EVAL_TYPE MEMBER->TYPE 19
 EVAL_TYPE METHOD_PARAMETER_IN->TYPE 228
 EVAL_TYPE METHOD_PARAMETER_OUT->TYPE 228
 EVAL_TYPE METHOD_REF->TYPE 3
-EVAL_TYPE METHOD_RETURN->TYPE 136
+EVAL_TYPE METHOD_RETURN->TYPE 135
 EVAL_TYPE TYPE_REF->TYPE 5
 INHERITS_FROM TYPE_DECL->TYPE 4
 PARAMETER_LINK METHOD_PARAMETER_IN->METHOD_PARAMETER_OUT 228
@@ -227,22 +225,21 @@ POST_DOMINATE BLOCK->METHOD 2
 POST_DOMINATE CALL->BLOCK 13
 POST_DOMINATE CALL->CALL 120
 POST_DOMINATE CALL->CONTROL_STRUCTURE 1
-POST_DOMINATE CALL->FIELD_IDENTIFIER 32
-POST_DOMINATE CALL->IDENTIFIER 105
+POST_DOMINATE CALL->FIELD_IDENTIFIER 38
+POST_DOMINATE CALL->IDENTIFIER 112
 POST_DOMINATE CALL->LITERAL 110
-POST_DOMINATE CALL->METHOD 1
 POST_DOMINATE CALL->METHOD_REF 2
 POST_DOMINATE CALL->TYPE_REF 3
 POST_DOMINATE CONTROL_STRUCTURE->CALL 3
 POST_DOMINATE CONTROL_STRUCTURE->IDENTIFIER 1
-POST_DOMINATE FIELD_IDENTIFIER->IDENTIFIER 32
+POST_DOMINATE FIELD_IDENTIFIER->IDENTIFIER 38
 POST_DOMINATE IDENTIFIER->BLOCK 2
-POST_DOMINATE IDENTIFIER->CALL 162
+POST_DOMINATE IDENTIFIER->CALL 174
 POST_DOMINATE IDENTIFIER->CONTROL_STRUCTURE 1
 POST_DOMINATE IDENTIFIER->IDENTIFIER 74
 POST_DOMINATE IDENTIFIER->JUMP_TARGET 2
 POST_DOMINATE IDENTIFIER->LITERAL 27
-POST_DOMINATE IDENTIFIER->METHOD 46
+POST_DOMINATE IDENTIFIER->METHOD 47
 POST_DOMINATE IDENTIFIER->METHOD_REF 1
 POST_DOMINATE IDENTIFIER->TYPE_REF 2
 POST_DOMINATE LITERAL->BLOCK 1
@@ -257,7 +254,7 @@ POST_DOMINATE METHOD_RETURN->BLOCK 2
 POST_DOMINATE METHOD_RETURN->CALL 29
 POST_DOMINATE METHOD_RETURN->CONTROL_STRUCTURE 2
 POST_DOMINATE METHOD_RETURN->IDENTIFIER 1
-POST_DOMINATE METHOD_RETURN->METHOD 84
+POST_DOMINATE METHOD_RETURN->METHOD 83
 POST_DOMINATE METHOD_RETURN->RETURN 30
 POST_DOMINATE RETURN->BLOCK 3
 POST_DOMINATE RETURN->CALL 20
@@ -268,52 +265,52 @@ REACHING_DEF BLOCK->CALL 31
 REACHING_DEF BLOCK->IDENTIFIER 8
 REACHING_DEF BLOCK->RETURN 6
 REACHING_DEF CALL->BLOCK 14
-REACHING_DEF CALL->CALL 211
+REACHING_DEF CALL->CALL 214
 REACHING_DEF CALL->CONTROL_STRUCTURE 2
-REACHING_DEF CALL->IDENTIFIER 107
-REACHING_DEF CALL->METHOD_PARAMETER_OUT 22
-REACHING_DEF CALL->METHOD_RETURN 366
+REACHING_DEF CALL->IDENTIFIER 117
+REACHING_DEF CALL->METHOD_PARAMETER_OUT 29
+REACHING_DEF CALL->METHOD_RETURN 386
 REACHING_DEF CALL->RETURN 20
 REACHING_DEF CONTROL_STRUCTURE->METHOD_RETURN 3
 REACHING_DEF CONTROL_STRUCTURE->RETURN 1
 REACHING_DEF IDENTIFIER->BLOCK 10
-REACHING_DEF IDENTIFIER->CALL 238
+REACHING_DEF IDENTIFIER->CALL 251
 REACHING_DEF IDENTIFIER->CONTROL_STRUCTURE 2
-REACHING_DEF IDENTIFIER->IDENTIFIER 141
-REACHING_DEF IDENTIFIER->METHOD_PARAMETER_OUT 43
-REACHING_DEF IDENTIFIER->METHOD_RETURN 116
+REACHING_DEF IDENTIFIER->IDENTIFIER 134
+REACHING_DEF IDENTIFIER->METHOD_PARAMETER_OUT 56
+REACHING_DEF IDENTIFIER->METHOD_RETURN 132
 REACHING_DEF IDENTIFIER->RETURN 5
-REACHING_DEF LITERAL->CALL 131
-REACHING_DEF LITERAL->IDENTIFIER 32
+REACHING_DEF LITERAL->CALL 129
+REACHING_DEF LITERAL->IDENTIFIER 30
 REACHING_DEF LITERAL->RETURN 2
 REACHING_DEF METHOD->BLOCK 21
-REACHING_DEF METHOD->CALL 9
-REACHING_DEF METHOD->IDENTIFIER 254
+REACHING_DEF METHOD->CALL 8
+REACHING_DEF METHOD->IDENTIFIER 268
 REACHING_DEF METHOD->LITERAL 100
 REACHING_DEF METHOD->METHOD_PARAMETER_IN 228
 REACHING_DEF METHOD->METHOD_REF 3
 REACHING_DEF METHOD->RETURN 5
 REACHING_DEF METHOD->TYPE_REF 5
-REACHING_DEF METHOD_PARAMETER_IN->CALL 18
-REACHING_DEF METHOD_PARAMETER_IN->IDENTIFIER 79
-REACHING_DEF METHOD_PARAMETER_IN->METHOD_PARAMETER_OUT 257
-REACHING_DEF METHOD_PARAMETER_IN->METHOD_RETURN 185
+REACHING_DEF METHOD_PARAMETER_IN->CALL 17
+REACHING_DEF METHOD_PARAMETER_IN->IDENTIFIER 90
+REACHING_DEF METHOD_PARAMETER_IN->METHOD_PARAMETER_OUT 251
+REACHING_DEF METHOD_PARAMETER_IN->METHOD_RETURN 179
 REACHING_DEF METHOD_REF->CALL 3
 REACHING_DEF RETURN->METHOD_RETURN 30
 REACHING_DEF TYPE_REF->CALL 8
 RECEIVER CALL->CALL 12
-RECEIVER CALL->IDENTIFIER 52
+RECEIVER CALL->IDENTIFIER 53
 REF CLOSURE_BINDING->LOCAL 1
 REF IDENTIFIER->LOCAL 219
 REF IDENTIFIER->MEMBER 5
-REF IDENTIFIER->METHOD_PARAMETER_IN 101
+REF IDENTIFIER->METHOD_PARAMETER_IN 110
 REF METHOD_REF->METHOD 3
 REF NAMESPACE_BLOCK->NAMESPACE 23
-REF TYPE->TYPE_DECL 34
+REF TYPE->TYPE_DECL 36
 SOURCE_FILE METHOD->FILE 65
 SOURCE_FILE NAMESPACE_BLOCK->FILE 14
 SOURCE_FILE TYPE_DECL->FILE 23
-TAGGED_BY CALL->TAG 99
+TAGGED_BY CALL->TAG 98
 TAGGED_BY IDENTIFIER->TAG 1
 TAGGED_BY MEMBER->TAG 3
 TAGGED_BY METHOD->TAG 4
@@ -350,8 +347,6 @@ TAGGED_BY METHOD_RETURN->TAG 3
 <empty>#<unresolvedNamespace>\$wpdb->get_results signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
 <empty>#<unresolvedNamespace>\$wpdb->query signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
 <empty>#Bookshop\Http\call_user_func signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
-<empty>#Bookshop\Http\esc_html signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
-<empty>#Bookshop\Http\sanitize_text_field signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
 <empty>#Bookshop\Http\trim signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
 <empty>#Bookshop\Model\Book::$method signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
 <empty>#Bookshop\Model\Format::tryFrom signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
@@ -387,6 +382,7 @@ TAGGED_BY METHOD_RETURN->TAG 3
 <empty>#parent::label signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
 <empty>#print signature [] external true modifiers [] returns ANY
 <empty>#require_once signature [] external true modifiers [] returns ANY
+<empty>#sanitize_text_field signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
 <empty>#static->__construct signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
 <empty>#unset signature [] external true modifiers [] returns ANY
 <empty>#wpdb->get_results signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
@@ -467,11 +463,13 @@ templates/list.php#templates/list.php:<global>-><lambda>0 signature [<unresolved
 <unknown>#Generator external true inherits []
 <unknown>#GuzzleHttp\Client external true inherits []
 <unknown>#GuzzleHttp\Psr7\Request external true inherits []
+<unknown>#Magazine external true inherits []
 <unknown>#array external true inherits []
 <unknown>#bool external true inherits []
 <unknown>#float external true inherits []
 <unknown>#int external true inherits []
 <unknown>#int|float|null external true inherits []
+<unknown>#int|string external true inherits []
 <unknown>#iterable external true inherits []
 <unknown>#mixed external true inherits []
 <unknown>#null external true inherits []
@@ -525,11 +523,13 @@ Entity
 Generator
 GuzzleHttp\Client
 GuzzleHttp\Psr7\Request
+Magazine
 array
 bool
 float
 int
 int|float|null
+int|string
 iterable
 mixed
 null
@@ -539,18 +539,24 @@ string
 void
 wpdb
 ## members
-Bookshop\Http\Controller.covers: ANY
-Bookshop\Http\CoverClient.client: ANY
-Bookshop\Model\Entity.id: ANY
-Bookshop\Model\Entity.parent: ANY
+Bookshop\Http\Controller.books: Bookshop\Storage\BookRepository
+Bookshop\Http\Controller.covers: Bookshop\Http\CoverClient
+Bookshop\Http\Controller.theme: ?string
+Bookshop\Http\CoverClient.client: GuzzleHttp\Client
+Bookshop\Model\Book.format: Bookshop\Model\Format
+Bookshop\Model\Book.price: int|float|null
+Bookshop\Model\Book.title: string
+Bookshop\Model\Entity.id: int|string
+Bookshop\Model\Entity.parent: ?Bookshop\Model\Entity
 Bookshop\Model\EntityFactory.KINDS: ANY
 Bookshop\Model\Format.Audio: ANY
 Bookshop\Model\Format.Fallback: ANY
 Bookshop\Model\Format.Paper: ANY
-Bookshop\Storage\BookRepository.table: ANY
-Bookshop\Storage\BookRepository.where: ANY
-Bookshop\Support\LogsEvents.events: ANY
-Bookshop\Support\LogsEvents.written: ANY
+Bookshop\Storage\BookRepository.db: wpdb
+Bookshop\Storage\BookRepository.table: string
+Bookshop\Storage\BookRepository.where: ?string
+Bookshop\Support\LogsEvents.events: array
+Bookshop\Support\LogsEvents.written: int
 Bookshop\Support\Renderable.FORMAT: ANY
 ## parameters
 <empty>#$class->__construct 0 p0 BY_VALUE variadic false: ANY
@@ -619,8 +625,6 @@ Bookshop\Support\Renderable.FORMAT: ANY
 <empty>#<unresolvedNamespace>\$wpdb->query 2 p2 BY_VALUE variadic false: ANY
 <empty>#Bookshop\Http\call_user_func 1 p1 BY_VALUE variadic false: ANY
 <empty>#Bookshop\Http\call_user_func 2 p2 BY_VALUE variadic false: ANY
-<empty>#Bookshop\Http\esc_html 1 p1 BY_VALUE variadic false: ANY
-<empty>#Bookshop\Http\sanitize_text_field 1 p1 BY_VALUE variadic false: ANY
 <empty>#Bookshop\Http\trim 1 p1 BY_VALUE variadic false: ANY
 <empty>#Bookshop\Model\Book::$method 1 p1 BY_VALUE variadic false: ANY
 <empty>#Bookshop\Model\Book::$method 2 p2 BY_VALUE variadic false: ANY
@@ -690,8 +694,10 @@ Bookshop\Support\Renderable.FORMAT: ANY
 <empty>#htmlspecialchars 1 p1 BY_VALUE variadic false: ANY
 <empty>#include 1 p1 BY_VALUE variadic false: ANY
 <empty>#is_null 1 p1 BY_VALUE variadic false: mixed
+<empty>#parent::label 1 p1 BY_VALUE variadic false: ANY
 <empty>#print 1 p1 BY_VALUE variadic false: ANY
 <empty>#require_once 1 p1 BY_VALUE variadic false: ANY
+<empty>#sanitize_text_field 1 p1 BY_VALUE variadic false: ANY
 <empty>#static->__construct 0 p0 BY_VALUE variadic false: ANY
 <empty>#static->__construct 1 p1 BY_VALUE variadic false: ANY
 <empty>#static->__construct 2 p2 BY_VALUE variadic false: ANY
@@ -869,10 +875,6 @@ templates/list.php:6 templates/list.php:<global> rows: ANY
 templates/list.php:7 templates/list.php:<global> names: ANY
 templates/list.php:7 templates/list.php:<global>-><lambda>0 prefix: ANY
 ## identifiers
-<no file>:19 id: ANY
-<no file>:19 this: ANY
-<no file>:45 ids: ANY
-<no file>:56 text: ANY
 bookshop.php:11 bookshop_controller: ANY
 bookshop.php:11 tmp0: Bookshop\Http\Controller
 bookshop.php:11 tmp0: Bookshop\Http\Controller
@@ -974,6 +976,10 @@ includes/hooks.php:37 <global>: ANY
 includes/hooks.php:37 _GET: ANY
 includes/hooks.php:5 suffix: ANY
 includes/hooks.php:5 title: ANY
+src/Http/Controller.php:12 books: ANY
+src/Http/Controller.php:12 theme: ANY
+src/Http/Controller.php:12 this: ANY
+src/Http/Controller.php:12 this: ANY
 src/Http/Controller.php:14 this: ANY
 src/Http/Controller.php:14 tmp0: Bookshop\Http\CoverClient
 src/Http/Controller.php:14 tmp0: Bookshop\Http\CoverClient
@@ -1075,11 +1081,18 @@ src/Http/CoverClient.php:32 tmp3: GuzzleHttp\Client
 src/Http/CoverClient.php:32 tmp4: ANY
 src/Http/CoverClient.php:32 tmp4: array
 src/Http/CoverClient.php:33 client: ANY
+src/Model/Book.php:10 format: ANY
+src/Model/Book.php:10 this: ANY
 src/Model/Book.php:12 this: ANY
 src/Model/Book.php:12 title: ANY
 src/Model/Book.php:17 this: ANY
 src/Model/Book.php:22 this: ANY
 src/Model/Book.php:30 this: ANY
+src/Model/Book.php:30 this: Magazine hints [Magazine]
+src/Model/Book.php:8 this: ANY
+src/Model/Book.php:8 title: ANY
+src/Model/Book.php:9 price: ANY
+src/Model/Book.php:9 this: ANY
 src/Model/Entity.php:11 this: Entity hints [Entity]
 src/Model/Entity.php:12 this: Entity hints [Entity]
 src/Model/Entity.php:18 price: ANY
@@ -1121,6 +1134,8 @@ src/Model/Format.php:14 name: ANY
 src/Model/Format.php:14 self: ANY
 src/Model/Format.php:19 this: ANY
 src/Storage/BookRepository.php:10 this: BookRepository hints [BookRepository]
+src/Storage/BookRepository.php:12 db: ANY
+src/Storage/BookRepository.php:12 this: ANY
 src/Storage/BookRepository.php:18 column: ANY
 src/Storage/BookRepository.php:18 this: ANY
 src/Storage/BookRepository.php:18 value: ANY
@@ -1199,7 +1214,6 @@ templates/list.php:8 prefix: ANY
 templates/list.php:8 row: ANY
 templates/list.php:9 rows: ANY
 ## calls
-<no file>:19:CALL:$this->books->rows($id,$_COOKIE["last"]) -> Bookshop\Storage\BookRepository->rows DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->rows]
 bookshop.php:11:CALL:$bookshop_controller =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 bookshop.php:11:CALL:$tmp0 = Bookshop\Http\Controller.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Http\Controller callees [<empty>#<operator>.assignment]
 bookshop.php:11:CALL:$tmp1 = Bookshop\Storage\BookRepository.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Storage\BookRepository callees [<empty>#<operator>.assignment]
@@ -1331,6 +1345,10 @@ includes/hooks.php:37:CALL:__DIR__ . "/pages/" . $_GET["page"] -> <operator>.con
 includes/hooks.php:37:CALL:__DIR__ . "/pages/" . $_GET["page"] . ".php" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 includes/hooks.php:37:CALL:include __DIR__ . "/pages/" . $_GET["page"] . ".php" -> include STATIC_DISPATCH type ANY callees [<empty>#include]
 includes/hooks.php:5:CALL:$title . $suffix -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:12:CALL:$this->books -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:12:CALL:$this->books = $books -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:12:CALL:$this->theme -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:12:CALL:$this->theme = $theme -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Http/Controller.php:14:CALL:$this->covers -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Http/Controller.php:14:CALL:$this->covers =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Http/Controller.php:14:CALL:$tmp0 = Bookshop\Http\CoverClient.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Http\CoverClient callees [<empty>#<operator>.assignment]
@@ -1357,7 +1375,7 @@ src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'
 src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')") -> <unresolvedNamespace>\$wpdb->query DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$wpdb->query]
-src/Http/Controller.php:28:CALL:esc_html($author) -> Bookshop\Http\esc_html STATIC_DISPATCH type ANY hints [esc_html] callees [<empty>#Bookshop\Http\esc_html]
+src/Http/Controller.php:28:CALL:esc_html($author) -> esc_html STATIC_DISPATCH type ANY hints [esc_html] callees [<empty>#esc_html]
 src/Http/Controller.php:29:CALL:bookshop_print($note,"note") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
 src/Http/Controller.php:34:CALL:$this->theme -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Http/Controller.php:34:CALL:$this->theme . "<b>" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
@@ -1380,7 +1398,7 @@ src/Http/Controller.php:43:CALL:Bookshop\Model\Book->__construct($_POST["title"]
 src/Http/Controller.php:43:CALL:Bookshop\Model\Book.<alloc>() -> <operator>.alloc STATIC_DISPATCH type Bookshop\Model\Book callees [<empty>#<operator>.alloc]
 src/Http/Controller.php:43:CALL:Bookshop\Model\Format::fromInput($_POST["format"]) -> Bookshop\Model\Format::fromInput STATIC_DISPATCH type ANY callees [src/Model/Format.php#Bookshop\Model\Format::fromInput]
 src/Http/Controller.php:44:CALL:$book->format -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
-src/Http/Controller.php:44:CALL:$book->format->suffix() -> <unresolvedNamespace>\$book->format->suffix DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$book->format->suffix, src/Model/Format.php#Bookshop\Model\Format->suffix]
+src/Http/Controller.php:44:CALL:$book->format->suffix() -> <unresolvedNamespace>\$book->format->suffix DYNAMIC_DISPATCH type ANY callees [src/Model/Format.php#Bookshop\Model\Format->suffix]
 src/Http/Controller.php:44:CALL:$book->label() -> Bookshop\Model\Book->label DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->label]
 src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix() -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
 src/Http/Controller.php:46:CALL:$action = "decorate" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
@@ -1420,7 +1438,7 @@ src/Http/Controller.php:55:CALL:trim($field) -> Bookshop\Http\trim STATIC_DISPAT
 src/Http/Controller.php:57:CALL:unset($field) -> unset STATIC_DISPATCH type void callees [<empty>#unset]
 src/Http/Controller.php:58:CALL:$_GET["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
 src/Http/Controller.php:58:CALL:$safe = sanitize_text_field($_GET["title"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
-src/Http/Controller.php:58:CALL:sanitize_text_field($_GET["title"]) -> Bookshop\Http\sanitize_text_field STATIC_DISPATCH type ANY hints [sanitize_text_field] callees [<empty>#Bookshop\Http\sanitize_text_field]
+src/Http/Controller.php:58:CALL:sanitize_text_field($_GET["title"]) -> sanitize_text_field STATIC_DISPATCH type ANY hints [sanitize_text_field] callees [<empty>#sanitize_text_field]
 src/Http/Controller.php:59:CALL:$fields["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
 src/Http/Controller.php:59:CALL:$this->books -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"]) -> Bookshop\Storage\BookRepository->filter DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter]
@@ -1454,23 +1472,29 @@ src/Http/CoverClient.php:32:CALL:$tmp4["base_uri"] = $_GET["host"] -> <operator>
 src/Http/CoverClient.php:32:CALL:GuzzleHttp\Client->__construct() -> GuzzleHttp\Client->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#GuzzleHttp\Client->__construct]
 src/Http/CoverClient.php:32:CALL:GuzzleHttp\Client.<alloc>() -> <operator>.alloc STATIC_DISPATCH type GuzzleHttp\Client callees [<empty>#<operator>.alloc]
 src/Http/CoverClient.php:33:CALL:self::warm($client,"/status") -> Bookshop\Http\CoverClient::warm STATIC_DISPATCH type ANY callees [src/Http/CoverClient.php#Bookshop\Http\CoverClient::warm]
+src/Model/Book.php:10:CALL:$this->format -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:10:CALL:$this->format = $format -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Model/Book.php:12:CALL:$this->id -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Model/Book.php:12:CALL:$this->id = strtolower($title) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Model/Book.php:12:CALL:strtolower($title) -> Bookshop\Model\strtolower STATIC_DISPATCH type ANY hints [strtolower] callees [<empty>#Bookshop\Model\strtolower]
 src/Model/Book.php:17:CALL:$this->title -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Model/Book.php:22:CALL:$this->price -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Model/Book.php:30:CALL:$this->format -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
-src/Model/Book.php:30:CALL:$this->format->suffix() -> <unresolvedNamespace>\$this->format->suffix DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$this->format->suffix, src/Model/Format.php#Bookshop\Model\Format->suffix]
+src/Model/Book.php:30:CALL:$this->format->suffix() -> <unresolvedNamespace>\$this->format->suffix DYNAMIC_DISPATCH type ANY callees [src/Model/Format.php#Bookshop\Model\Format->suffix]
 src/Model/Book.php:30:CALL:parent::label() -> parent::label STATIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->label]
 src/Model/Book.php:30:CALL:parent::label() . " (" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Model/Book.php:8:CALL:$this->title -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:8:CALL:$this->title = $title -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Book.php:9:CALL:$this->price -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:9:CALL:$this->price = $price -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Model/Entity.php:11:CALL:$this->id -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Model/Entity.php:11:CALL:$this->id = 0 -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Model/Entity.php:12:CALL:$this->parent -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Model/Entity.php:12:CALL:$this->parent = null -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Model/Entity.php:18:CALL:$tmp0 = static.<alloc>() -> <operator>.assignment STATIC_DISPATCH type static callees [<empty>#<operator>.assignment]
-src/Model/Entity.php:18:CALL:static->__construct($title,$price) -> static->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#static->__construct]
+src/Model/Entity.php:18:CALL:static->__construct($title,$price) -> static->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#static->__construct, src/Model/Book.php#Bookshop\Model\Book->__construct]
 src/Model/Entity.php:18:CALL:static.<alloc>() -> <operator>.alloc STATIC_DISPATCH type static callees [<empty>#<operator>.alloc]
 src/Model/Entity.php:23:CALL:$this->log("render",$prefix) -> <unresolvedNamespace>\$this->log DYNAMIC_DISPATCH type ANY callees [src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->log]
 src/Model/Entity.php:24:CALL:$prefix . $this->label() -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
@@ -1479,12 +1503,12 @@ src/Model/EntityFactory.php:11:CALL:$class = self::KINDS[$kind] ?? Bookshop\Mode
 src/Model/EntityFactory.php:11:CALL:self::KINDS -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Model/EntityFactory.php:11:CALL:self::KINDS[$kind] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
 src/Model/EntityFactory.php:11:CALL:self::KINDS[$kind] ?? Bookshop\Model\Book -> <operator>.coalesce STATIC_DISPATCH type ANY callees [<empty>#<operator>.coalesce]
-src/Model/EntityFactory.php:12:CALL:$class->__construct($title) -> $class->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#$class->__construct]
+src/Model/EntityFactory.php:12:CALL:$class->__construct($title) -> $class->__construct DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->__construct]
 src/Model/EntityFactory.php:12:CALL:$class.<alloc>() -> <operator>.alloc STATIC_DISPATCH type $class callees [<empty>#<operator>.alloc]
 src/Model/EntityFactory.php:12:CALL:$tmp1 = $class.<alloc>() -> <operator>.assignment STATIC_DISPATCH type $class callees [<empty>#<operator>.assignment]
 src/Model/EntityFactory.php:17:CALL:$class = "\\Bookshop\\Model\\Magazine" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Model/EntityFactory.php:18:CALL:$kind === "magazine" -> <operator>.identical STATIC_DISPATCH type ANY callees [<empty>#<operator>.identical]
-src/Model/EntityFactory.php:19:CALL:$class->__construct($title) -> $class->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#$class->__construct]
+src/Model/EntityFactory.php:19:CALL:$class->__construct($title) -> $class->__construct DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->__construct]
 src/Model/EntityFactory.php:19:CALL:$class.<alloc>() -> <operator>.alloc STATIC_DISPATCH type $class callees [<empty>#<operator>.alloc]
 src/Model/EntityFactory.php:19:CALL:$tmp2 = $class.<alloc>() -> <operator>.assignment STATIC_DISPATCH type $class callees [<empty>#<operator>.assignment]
 src/Model/EntityFactory.php:21:CALL:$method = "create" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
@@ -1503,6 +1527,8 @@ src/Model/Format.php:7:CALL:Paper = "paper" -> <operator>.assignment STATIC_DISP
 src/Model/Format.php:8:CALL:Audio = "audio" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Storage/BookRepository.php:10:CALL:$this->where -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
 src/Storage/BookRepository.php:10:CALL:$this->where = null -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:12:CALL:$this->db -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:12:CALL:$this->db = $db -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
 src/Storage/BookRepository.php:18:CALL:$column . " = \'" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value . "\'" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
@@ -1588,7 +1614,6 @@ templates/list.php:7:CALL:array_map(templates/list.php:<global>-><lambda>0,$rows
 templates/list.php:8:CALL:$prefix . $row["title"] -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
 templates/list.php:8:CALL:$row["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
 ## tags of the frontend
-<no file>:19:CALL:$this->books->rows($id,$_COOKIE["last"]) {callsites-name={"line":19,"col":31}}
 bookshop.php:16:METHOD_PARAMETER_IN:$level {parameter-kind=optional}
 bookshop.php:17:CALL:echo "<p class=\'" . $level . "\'>" . $message . "</p>" {framework-output}
 bookshop.php:26:CALL:$_GET["id"] {framework-input}
