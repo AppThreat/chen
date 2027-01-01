@@ -12,6 +12,7 @@ import io.shiftleft.codepropertygraph.generated.{
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.RubyApplications
 
 import scala.collection.mutable
 import scala.util.matching.Regex
@@ -56,7 +57,15 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
       (if hinted.nonEmpty then hinted else found) match
         case single :: Nil =>
             builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, single)
+            index.calledThrough(call, single).foreach(builder.addEdge(call, _, EdgeTypes.CALL))
         case _ =>
+    }
+
+    // `User.new(attributes)` of a class that leaves its constructor to `ActiveRecord::Base`
+    cpg.call.nameExact("initialize").foreach { call =>
+        index.libraryConstructorOf(call).foreach(
+          builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, _)
+        )
     }
 
     // `User[id]` looks a record up, whereas `Set[id]` and `Point[x, y]` hold what they are given
@@ -71,7 +80,9 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
       builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, method)
       builder.setNodeProperty(call, PropertyNames.DISPATCH_TYPE, DispatchTypes.DYNAMIC_DISPATCH)
     OperatorMethods.filter((_, name) => index.declares(name)).foreach { (operator, name) =>
-        cpg.call.nameExact(operator).filter(_.argument.size == 2).foreach { call =>
+        cpg.call.nameExact(operator).filter(c =>
+            c.argument.size == 2 && (operator != Operators.equals || name == equalityOf(c))
+        ).foreach { call =>
             index.calleesOf(Called(call, name, call.argument(1) :: Nil)) match
               case single :: Nil =>
                   builder.setNodeProperty(call, PropertyNames.NAME, name)
@@ -168,12 +179,29 @@ object RubyCallLinker:
 
   /** The operators that are methods in Ruby, by the name the class declares them with. */
   private val OperatorMethods = List(
-    Operators.addition       -> "+",
-    Operators.subtraction    -> "-",
-    Operators.multiplication -> "*",
-    Operators.division       -> "/",
-    Operators.modulo         -> "%"
+    Operators.addition             -> "+",
+    Operators.subtraction          -> "-",
+    Operators.multiplication       -> "*",
+    Operators.division             -> "/",
+    Operators.modulo               -> "%",
+    Operators.exponentiation       -> "**",
+    Operators.equals               -> "==",
+    Operators.equals               -> "===",
+    Operators.notEquals            -> "==",
+    Operators.lessThan             -> "<",
+    Operators.lessEqualsThan       -> "<=",
+    Operators.greaterThan          -> ">",
+    Operators.greaterEqualsThan    -> ">=",
+    Operators.compare              -> "<=>",
+    Operators.and                  -> "&",
+    Operators.or                   -> "|",
+    Operators.xor                  -> "^",
+    Operators.arithmeticShiftRight -> ">>"
   )
+
+  /** `==`, or `===`, which a `when` is written with in the graph. */
+  private def equalityOf(call: Call): String =
+      if call.code.contains("==") && !call.code.contains("===") then "==" else "==="
 
   /** `proc.call` */
   val ProcCall = "call"
@@ -191,11 +219,13 @@ object RubyCallLinker:
 
   private val MethodName = "[a-z_]\\w*[?!]?".r
 
-  /** `a.b` or `b` where it is a value of its own: not the callee of a call and not assigned to. */
+  /** `a.b` or `b` where it is a value of its own: not the callee of a call and not assigned to. The
+    * field is `@b`, or `b` inside of a longer chain and on a class that is named inside of itself.
+    */
   private def isCallWithoutArguments(access: Call): Boolean =
       access.argumentOption(2).exists {
           case f: FieldIdentifier =>
-              f.canonicalName == s"@${f.code}" && MethodName.matches(f.code)
+              MethodName.matches(f.code) && f.canonicalName.stripPrefix("@") == f.code
           case _ => false
       } && !access._receiverIn.hasNext && !isAssigned(access)
 
@@ -271,7 +301,7 @@ object RubyCallLinker:
     private lazy val attributes: Set[String] =
         cpg.call.name("attr_reader|attr_accessor|attribute").argument.collectAll[Literal]
             .code.map(_.stripPrefix(":")).toSet ++
-            cpg.member.name.filter(n => n.startsWith("@")).map(_.stripPrefix("@"))
+            cpg.member.name.filter(n => n.startsWith("@")).map(_.dropWhile(_ == '@'))
 
     /** The scope a method belongs to: for `included do def run ... end end` the module. */
     private def declaringScope(method: Method): String =
@@ -286,6 +316,16 @@ object RubyCallLinker:
     def isMethod(fullName: String): Boolean = methods.contains(fullName)
 
     def calleesOf(called: Called): List[String] =
+        candidatesOf(called).filterNot(isSeparate(_, called.call))
+
+    private lazy val applications = new RubyApplications(cpg)
+
+    private def isSeparate(callee: String, call: Call): Boolean =
+        applications.areSeparate(fileIn(callee), fileOf(call))
+
+    private def fileIn(fullName: String): String = fullName.takeWhile(_ != ':')
+
+    private def candidatesOf(called: Called): List[String] =
       val receiver = called.arguments.find(_.argumentIndex == 0).orElse(
         called.arguments.headOption.filter(_ => called.call.name.startsWith("<operator>"))
       ).map(valueOf)
@@ -327,7 +367,7 @@ object RubyCallLinker:
         theOnly(called, onSelf) match
           case Nil if !RubyCoreMethods.contains(called.name) => missing(receiver, called.call)
           case only                                          => only
-    end calleesOf
+    end candidatesOf
 
     /** A query is made of calls, each on the result of the one before: in `User.active.named(x)`
       * and `account.users.named(x)` the last one is a method, or a scope, of the class `User`.
@@ -381,6 +421,10 @@ object RubyCallLinker:
     private def valueOf(receiver: Expression): Expression = receiver match
       case tmp: Identifier if tmp.name.startsWith("<tmp-") =>
           temporaries.getOrElse((fileOf(tmp), tmp.name), tmp)
+      case chained: Call
+          if chained.name == Operators.assignment &&
+              chained.argumentOption(1).exists(_.code.startsWith("<tmp-")) =>
+          chained.argumentOption(2).getOrElse(chained)
       case other => other
 
     private lazy val temporaries: Map[(String, String), Expression] =
@@ -400,7 +444,7 @@ object RubyCallLinker:
           (!onSelf && attributes.contains(called.name))
         then Nil
         else
-          byName.getOrElse(called.name, Nil).filter(m =>
+          byName.getOrElse(called.name, Nil).filterNot(isSeparate(_, called.call)).filter(m =>
               (called.anyArguments || methods.get(m).forall(takes(_, called.arguments))) &&
                   // a method written outside of any class is private to every object
                   (onSelf || !methods.get(m).exists(_.astParentFullName.endsWith("<main>")))
@@ -429,8 +473,8 @@ object RubyCallLinker:
 
     private def ofScopesAround(call: Call, name: String): List[String] =
       val scopes = scopesOf(call)
-      // `self` is the class in `def self.run` and in the class body
-      val onClass = scopes.flatMap(methods.get).lastOption.exists(m =>
+      // `self` is the class in `def self.run` and in the class body, and in the blocks there
+      val onClass = scopes.flatMap(methods.get).find(!_.name.startsWith("<lambda>")).exists(m =>
           m.name == "<body>" || isStatic(m)
       )
       scopes.iterator.map { scope =>
@@ -456,11 +500,59 @@ object RubyCallLinker:
 
     /** The methods `name` of each of these types, from the nearest ancestor that declares it. */
     private def ofTypes(types: List[TypeDecl], name: String, isStatic: Boolean): List[String] =
-        types.flatMap(t =>
-            ancestorsOf(t).iterator.map(declaredBy(_, name, isStatic)).find(_.nonEmpty).getOrElse(
-              Nil
-            )
+        types.flatMap { t =>
+          // an object does not have the methods of its class
+          val declared = ancestorsOf(t).map(
+            declaredBy(_, name, isStatic).filter(m => isStatic || !isOnClass(m))
+          ).filter(_.nonEmpty)
+          val fitting =
+              if isStatic then
+                declared.find(_.exists(isOnClass)).orElse(declared.find(_.exists(isExtension)))
+              // a class that declares no constructor has an empty one in the graph, and is made
+              // with the one it inherits
+              else declared.find(m => name != "initialize" || m.exists(isWritten))
+          fitting.orElse(declared.headOption).getOrElse(Nil)
+        }
+
+    /** A method of a class itself: `def self.run`, or `def run` in `class_methods do ... end`. */
+    private def isOnClass(method: String): Boolean =
+        methods.get(method).exists(m =>
+            isStatic(m) || classMethodBlocks.exists(m.astParentFullName.startsWith)
         )
+
+    /** The name of the constructor a class inherits from outside of the project, when neither the
+      * class nor what it inherits from declares one.
+      */
+    def libraryConstructorOf(call: Call): Option[String] =
+        for
+          path <- newIn(call)
+          cls  <- typesAt(path).find(t => !isSeparate(t.fullName, call))
+          ancestors = ancestorsOf(cls)
+          if !ancestors.exists(t => declaredBy(t, "initialize", isStatic = false).exists(takesAny))
+          parent <- ancestors.flatMap(_.inheritsFromTypeFullName).find(n =>
+              !typesByFullName.contains(n) && typesAt(n.split("\\.|::").toList).isEmpty
+          )
+        yield s"$parent.initialize"
+
+    /** Whether it is more than the empty constructor the frontend adds to a class without one. */
+    private def takesAny(constructor: String): Boolean =
+        isWritten(constructor) || methods.get(constructor).exists(_.parameter.exists(_.index > 0))
+
+    /** Whether the module that declares the method is one that classes are extended with. */
+    private def isExtension(method: String): Boolean =
+        methods.get(method).exists { m =>
+          val module = m.astParentFullName.stripSuffix(".<body>").stripSuffix("<class>")
+          module.endsWith(".ClassMethods") || extendedWith.contains(module)
+        }
+
+    private lazy val classMethodBlocks: List[String] =
+        cpg.call.nameExact("class_methods").argument.collectAll[MethodRef].methodFullName.l
+
+    private lazy val extendedWith: Set[String] =
+        extensions.values.flatten.flatMap(n => typesAt(n.split("::").toList)).map(_.fullName).toSet
+
+    private def isWritten(method: String): Boolean =
+        methods.get(method).exists(_.code.startsWith("def "))
 
     private def declaredBy(t: TypeDecl, name: String, isStatic: Boolean): List[String] =
       val own = declared(t.fullName, name, isStatic) ++
@@ -471,7 +563,69 @@ object RubyCallLinker:
             byScopeAndName.getOrElse((t.fullName, old), Nil)
         ) ++ definedByPattern.collect {
             case (scope, pattern, method) if scope == t.fullName && pattern.matches(name) => method
-        }
+        } ++ delegatedTo(t, name)
+
+    /** `delegate :run, to: :engine` and `def_delegator :@engine, :run, :start`, by the class it is
+      * written in and the name of the new method: the methods of what `@engine` or `engine` is.
+      */
+    private lazy val delegated: Map[(String, String), List[(Call, String, String)]] =
+      def names(call: Call) =
+          call.argument.filter(a => a.argumentIndex > 0 && a.argumentName.isEmpty)
+              .l.sortBy(_.argumentIndex).flatMap(a => nameIn(Some(a)))
+      val declared = cpg.call.nameExact(Delegators.toSeq*).l.flatMap { call =>
+          (call.name, names(call)) match
+            case ("delegate", methods) =>
+                call.argument.find(_.argumentName.contains("to")).flatMap(a => nameIn(Some(a)))
+                    .toList.flatMap(to => methods.map(m => (call, to, m, m)))
+            case (name, to :: method :: rest) if name.endsWith("delegator") =>
+                (call, to, method, rest.headOption.getOrElse(method)) :: Nil
+            case (_, to :: methods) => methods.map(m => (call, to, m, m))
+            case _                  => Nil
+      }
+      declared.flatMap { (call, to, method, name) =>
+          typeAround(call).map(cls => (cls, name) -> (call, to, method))
+      }.groupMap(_._1)(_._2)
+
+    /** The method itself, or the one that the object delegates to in turn hands on to. */
+    private def delegatedTo(t: TypeDecl, name: String, depth: Int = 0): List[String] =
+        if depth > MaxDelegations then Nil
+        else
+          delegated.getOrElse((t.fullName, name), Nil).flatMap { (call, to, method) =>
+              madeBy(fileOf(call), to).flatMap(typesAt).flatMap(ancestorsOf).iterator.map(target =>
+                  declared(target.fullName, method, isStatic = false) match
+                    case Nil => delegatedTo(target, method, depth + 1)
+                    case own => own
+              ).find(_.nonEmpty).getOrElse(Nil)
+          }
+
+    /** `Report.call(x)` runs the constructor of `Report` and its `call` when it inherits `def
+      * self.call(...) = new(...).call`. There, `new` is of the class it is called on.
+      */
+    def calledThrough(call: Call, inherited: String): List[Method] =
+        for
+          method <- methods.get(inherited).toList
+          path   <- call.argumentOption(0).map(valueOf).flatMap(constantOf).toList
+          cls    <- typesAt(path)
+          if !inherited.startsWith(s"${cls.fullName}.") && !inherited.startsWith(
+            s"${cls.fullName}<"
+          )
+          made <- method.ast.collectAll[Call].filter(c =>
+              c.name == "initialize" && OwnNew.findPrefixOf(c.code).isDefined
+          ).take(1).l
+          if namesPassed(made) == method.parameter.filter(_.index > 0).name.l
+          onObject = method.ast.collectAll[Call].filter(c =>
+              c.argument.exists(a => a.argumentIndex <= 1 && isMadeBy(a, made))
+          ).flatMap(c => nameRead(c).orElse(Some(c.name))).l.distinct
+          name   <- "initialize" :: onObject
+          target <- ofTypes(cls :: Nil, name, isStatic = false).flatMap(methods.get)
+        yield target
+
+    private def isMadeBy(receiver: Expression, made: Call): Boolean =
+        valueOf(receiver).ast.exists(_ == made)
+
+    private def namesPassed(call: Call): List[String] =
+        call.argument.filter(_.argumentIndex > 0).l.sortBy(_.argumentIndex)
+            .map(a => a.argumentName.filter(_ == a.code).getOrElse(a.code.dropWhile("*&".contains)))
 
     /** The type and what it inherits from or includes, as far as the project declares it. */
     private def ancestorsOf(start: TypeDecl): List[TypeDecl] =
@@ -485,7 +639,9 @@ object RubyCallLinker:
               case Nil   => typesAt(n.split("\\.|::").filter(_.nonEmpty).toList)
               case exact => exact
         ) ++ typesByFullName.get(s"${next.fullName}.ClassMethods")).foreach { t =>
-            if !found.contains(t.fullName) then
+            if !found.contains(t.fullName) &&
+              !applications.areSeparate(fileIn(t.fullName), fileIn(start.fullName))
+            then
               found.put(t.fullName, t)
               work.enqueue(t)
         }
@@ -509,11 +665,44 @@ object RubyCallLinker:
 
     /** The classes that the variables of each file hold an object of. */
     private lazy val madeIn: Map[(String, String), Set[List[String]]] =
-        cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2).flatMap { a =>
-            variableName(a.argument(1)).filterNot(_.startsWith("<tmp-")).map(name =>
-                (fileOf(a), name) -> newOf(a.argument(2)).getOrElse(Nil)
-            )
+        cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2)
+            .filterNot(a => isNil(a.argument(2))).flatMap { a =>
+                variableName(a.argument(1)).filterNot(_.startsWith("<tmp-")).map(name =>
+                    (fileOf(a), name) -> newOf(a.argument(2)).getOrElse(Nil)
+                )
+            }.toList.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+
+    /** The classes that the methods of each file return an object of: `@client ||= Client.new` */
+    private lazy val returnedIn: Map[(String, String), Set[List[String]]] =
+        cpg.ret.flatMap { r =>
+            for
+              method <- methodsAround(r).headOption.flatMap(methods.get)
+              value  <- r.astChildren.collectAll[Expression].l.headOption.filterNot(isNil)
+            yield
+              val made = value match
+                case a: Call if a.name == Operators.assignment =>
+                    a.argumentOption(2).flatMap(newOf)
+                case v => newOf(v).orElse(variableName(v).toList.flatMap(name =>
+                        madeIn.getOrElse((fileOf(r), name), Set.empty)
+                    ).headOption)
+              (fileOf(r), method.name) -> made.getOrElse(Nil)
         }.toList.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+
+    private def isNil(e: Expression): Boolean = e match
+      case l: Literal => l.code == "nil"
+      case _          => false
+
+    /** The class of `name`, a variable or a method without arguments, when it only has one. */
+    private def madeBy(file: String, name: String): List[List[String]] =
+        List(
+          madeIn.get((file, name)),
+          returnedIn.get((file, name)),
+          Option.when(attributes.contains(name))(name).flatMap(n => madeIn.get((file, s"@$n")))
+        ).flatten.headOption.toList.flatMap(_.toList match
+          // another value is assigned too, and it may be of any class
+          case single :: Nil if single.nonEmpty => single :: Nil
+          case _                                => Nil
+        )
 
     private def madeTypes(receiver: Expression): List[List[String]] =
         receiver match
@@ -524,12 +713,7 @@ object RubyCallLinker:
           case e =>
               newOf(e).toList match
                 case Nil =>
-                    variableName(e).toList.flatMap(name =>
-                        madeIn.getOrElse((fileOf(e), name), Set.empty).toList match
-                          // another value is assigned too, and it may be of any class
-                          case single :: Nil if single.nonEmpty => single :: Nil
-                          case _                                => Nil
-                    )
+                    variableName(e).orElse(ownMethod(e)).toList.flatMap(madeBy(fileOf(e), _))
                 case made => made
 
     /** `Report.new(x)`, which the frontend writes as a block of an allocation and a call. */
@@ -571,9 +755,17 @@ object RubyCallLinker:
             .toList
   end MethodIndex
 
-  private val OwnClass      = "(?:self\\.)?class".r
-  private val MaxAncestors  = 64
-  private val MethodMissing = "method_missing"
+  private val Delegators = Set(
+    "delegate",
+    "def_delegator",
+    "def_delegators",
+    "def_instance_delegator",
+    "def_instance_delegators"
+  )
+  private val OwnClass       = "(?:self\\.)?class".r
+  private val MaxAncestors   = 64
+  private val MaxDelegations = 4
+  private val MethodMissing  = "method_missing"
 
   /** What ActiveJob, Sidekiq and Resque run a job's `perform` with, now or later. */
   private val JobStarters = Set(
@@ -601,6 +793,17 @@ object RubyCallLinker:
     case c: Call if c.name == Operators.fieldAccess && c.argumentOption(1).exists(isSelf) =>
         c.argumentOption(2).collect { case f: FieldIdentifier if f.code.startsWith("@") => f.code }
     case _ => None
+
+  /** `client`, the method, in `client.get(url)` */
+  private def ownMethod(e: Expression): Option[String] = e match
+    case c: Call if c.argumentOption(1).exists(isSelf)                         => nameRead(c)
+    case c: Call if c.argument.size == 1 && c.argumentOption(0).exists(isSelf) => Some(c.name)
+    case _                                                                     => None
+
+  /** `b` in `a.b` */
+  private def nameRead(access: Call): Option[String] =
+      if access.name != Operators.fieldAccess then None
+      else access.argumentOption(2).collect { case f: FieldIdentifier => f.code }
 
   // `Benefits`, `Admin::User` and, as the value of a temporary, `(<tmp-0> = Benefits)`
   private val Constant = """^(?:\(<tmp-\d+> = )?(?:self\.)?(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\)?$""".r

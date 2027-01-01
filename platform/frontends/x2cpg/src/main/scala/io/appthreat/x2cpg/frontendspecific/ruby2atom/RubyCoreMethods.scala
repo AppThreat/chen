@@ -60,9 +60,17 @@ object RubyCoreMethods:
         |query scheme user password email title description content type kind data item items result
         |results key value label state""".stripMargin
 
+  private def namesIn(lists: String*): Set[String] = lists.flatMap(_.split("\\s+")).toSet
+
   private val names: Set[String] =
-      List(ofObject, ofCollections, ofText, ofFilesAndTime, ofRecords)
-          .flatMap(_.split("\\s+")).toSet
+      namesIn(ofObject, ofCollections, ofText, ofFilesAndTime, ofRecords)
+
+  private val ofValues = namesIn(ofObject, ofCollections, ofText)
+
+  /** Whether the methods of this name make a new object of a text, list or any other object, rather
+    * than being the name of an attribute as well, like `host`.
+    */
+  def givesNewValue(name: String): Boolean = ofValues.contains(name.stripSuffix("?"))
 
   def contains(name: String): Boolean =
       names.contains(name.stripSuffix("?").stripSuffix("!").stripSuffix("="))

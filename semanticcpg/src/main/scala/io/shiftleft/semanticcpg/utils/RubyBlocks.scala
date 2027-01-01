@@ -132,6 +132,12 @@ object RubyBlocks:
   def returnsBlockValue(call: Call): Boolean =
       !KeepsReceiver.contains(call.name) && !KeepsNothing.contains(call.name)
 
+  /** `break v` in a block ends the call that was given the block, with `v` as its result. */
+  def endsCall(returned: Return): Boolean = returned.code.startsWith("break")
+
+  def endsCall(block: MethodRef): Boolean =
+      block._refOut.collect { case m: Method => m }.exists(_.methodReturn.toReturn.exists(endsCall))
+
   /** Whether the receiver is part of the result of a call that is given a block. */
   def returnsReceiver(call: Call): Boolean =
       !MapsReceiver.contains(call.name) && !KeepsNothing.contains(call.name) &&
@@ -178,7 +184,7 @@ object RubyBlocks:
     else if WithObject.contains(call.name) then
       if param.index == 1 then receiver else memoOf(call).toList
     else if Folds.contains(call.name) then
-      if param.index == 1 then receiver ++ arguments else receiver
+      if param.index == 1 && arguments.nonEmpty then arguments else receiver
     // `File.open(path) { |file| }` and `open(path) { |file| }` have nothing else to hand on
     else if receiver.forall(isSelf) then arguments
     else if receiver.forall(isConstant) && !goesThrough(call) then arguments

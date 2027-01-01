@@ -71,9 +71,10 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
     case ref: MethodRef => ref._refOut.collect { case m: Method => Held(m, false) }.toSet
     case block: Block =>
         val children = block.astChildren.collectAll[Expression].l
-        // `Proc.new { ... }` allocates an object and hands the block to its constructor
+        // `Proc.new { ... }` allocates an object and hands the block to its constructor, as does
+        // `Fiber.new { ... }`, which `resume` runs
         children.collectFirst {
-            case c: Call if c.name == "initialize" && c.code.startsWith("Proc.new") =>
+            case c: Call if c.name == "initialize" && MadeOfBlock.findPrefixOf(c.code).isDefined =>
                 c.argument.collectAll[MethodRef].flatMap(heldBy).toSet
         }.getOrElse(children.lastOption.toSet.flatMap(heldBy))
     case call: Call if call.name == Operators.assignment =>
@@ -142,7 +143,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
           )
       }
       calls.foreach { call =>
-          if call.name == ProcCall then
+          if ProcCalls.contains(call.name) then
             call.argumentOption(0).toList.flatMap(functionsIn).distinct.foreach(f =>
                 builder.addEdge(call, f, EdgeTypes.CALL)
             )
@@ -178,7 +179,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
 end RubyBlockLinker
 
 object RubyBlockLinker:
-  private val ProcCall = "call"
+  private val ProcCalls = Set("call", "yield", "resume")
 
   private def MakesProc(name: String): Boolean = name == "proc" || name == "lambda"
 
@@ -192,7 +193,10 @@ object RubyBlockLinker:
   private case class Field(name: String)         extends Holder
   private case class Returned(method: Long)      extends Holder
 
+  private val MadeOfBlock = """(?:::)?(?:Proc|Fiber)\.new\b""".r
+
   private val MaxRounds = 10
 
   /** Which of more functions than this a variable holds says little. */
   private val MaxFunctions = 25
+end RubyBlockLinker
