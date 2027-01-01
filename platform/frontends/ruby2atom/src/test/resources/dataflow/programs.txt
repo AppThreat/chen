@@ -794,8 +794,6 @@
   <%= order params[:q], by: :name %>
 - @views/index.erb
   <%= text_field_tag :name, params[:name] %>
-- @views/index.erb
-  <%= link_to "a", params[:name] %>
 + @views/index.erb
   <%= link_to params[:name], "/a" %>
 - @views/index.erb
@@ -1167,3 +1165,431 @@
 - class C1; def go; Regexp.new(Regexp.escape(params[:q])).match("a"); end; end
 - class T1 < Thor; desc "a", "b"; def go; a("ls"); end; private; def a(x); system(x); end; end
 - class T1 < Thor; desc "a", "b"; def go; self.class.a("ls"); end; def self.a(x); system(x); end; end
+
+## hostile review: every new rule attacked from both sides
+- class C1; def go; while zz; x = gets; x = "ls"; end; system(x); end; end
+- class C1; def go; begin; x = gets; x = "a"; end while zz; system(x); end; end
+- class C1; def go; begin; x = "a"; system(x); y = gets; end while zz; end; end
+- class C1; attr_accessor :e; def go; self.e = params[:q]; self.e = "ls"; system(self.e); end; end
+- class C1; attr_accessor :e, :f; def go; self.e = params[:q]; system(self.f); end; end
+- class C1; def go; a(params[:q], "ls"); end; def a(a, b = "x", c); system(b); system(c); end; end
+- class C1; def go; a(1, params[:q], "ls"); end; def a(a, *b, c); system(c); end; end
+- class C1; def go; a([params[:q], "ls"]); end; def a((a, b)); system("ls"); end; end
++ class C1; def go; zz; rescue => @e; system(@e.message + params[:q]); end; end
+- class C1; def go; raise "a"; rescue => @e; system(@e.message); end; end
++ class C1; def go; raise params[:q]; rescue => @e; system(@e.message); end; end
++ class C1; def go; raise params[:q]; rescue; system($!.message); end; end
+- class C1; def go; raise "ls"; rescue; system($!.message); end; end
+- class C1; def each; @a.each { |x| yield "ls" }; end; def go; @a = [params[:q]]; each { |y| system(y) }; end; end
+- class C1; def m(&b); n(&b); end; def n; yield "ls"; end; def go; m { |y| system(y) }; end; end
+- class C1; def go; x = [params[:q]].map { |a| next "z" }; system(x.first); end; end
++ class C1; def go; /a#{params[:q]}b#{1}/i =~ "x"; end; end
+- class C1; def go; /a#{1}b/i =~ params[:q]; end; end
+- class C1; def go; /a#{Regexp.escape(params[:q])}b/i =~ "x"; end; end
+- class V1; def +(o); "ls"; end; end; class C1; def go; system(V1.new + params[:q]); end; end
+- class V1; def []=(k, v); system(k); end; end; class C1; def go; x = V1.new; x["ls"] = params[:q]; end; end
+- class S1; def self.call(x); "a"; end; def call(x); system(x); end; end; class C1; def go; S1.call(params[:q]); end; end
+- class S1; def self.call(x); system(x); end; def call(x); "a"; end; end; class C1; def go; S1.new.call(params[:q]); end; end
+- class F1; include ActiveModel::Model; attr_accessor :a, :b; def save; system(b); end; end; class C1; def go; F1.new(a: params[:q], b: "ls").save; end; end
+- class F1; include ActiveModel::Model; attr_accessor :a; def save; system("ls"); end; end; class C1; def go; F1.new(params[:f]).save; end; end
+- class C1; def go; system("ls") if defined?(params); x = defined?(params[:q]); system(x); end; end
++ class C1; def go; File.open("a", "w") { |f| zz { f.write(params[:q]) } }; end; end
++ class C1; def go; File.open("a", "w") do |f|
+      params[:l].each { |x| f.puts x }
+    end
+  end; end
+- class C1; def go; File.open("a", "w") { |f| f.close(params[:q]) }; end; end
+- class C1; def go; zz { |f| f.label(params[:q]) }; end; end
+- class C1; def go; redirect_to url_for(action: :a, id: params[:q]); end; end
+- class C1; def go; h = {}; h[params[:q]] = 1; h.each { |k, v| system("ls") }; end; end
+- class C1; def go; x = begin; "a"; ensure; params[:q]; end; system(x); end; end
+- class C1; def go; run = ->(a, b: "x") { system(b) }; run.(params[:q]); end; end
+
+## hostile review: delegation, objects and shared state
+- class C1; def go; options = {a: "ls"}; system(options[:a]); end; end
+- class P1; def run(x); system(x); end; end; class C1 < P1; def run(x); super("ls"); end; def go; run(params[:q]); end; end
+- class C1; def go; $g1 = params[:q]; $g1 = "ls"; system($g1); end; end
+- class C1; def go; x = params[:q].each_char.with_index.map { |c, i| i }.join; system(x); end; end
+- class C1; def go; x = params[:l].inject("") { |a, b| a + "b" }; system(x); end; end
+- class C1; def go; system("ls #{params[:l].size}"); end; end
+- class C1; def go; system("ls #{params[:q].to_i}"); end; end
+- class C1; def go; system("ls #{params[:q].present? ? 1 : 2}"); end; end
+- class C1; def go; x = "abc".gsub(/c/) { |m| m }; params[:q]; system(x); end; end
+
+## hostile review: shapes of web code
+- class AController < ApplicationController; def go; User.find_by_sql(["a = ?", params[:q]]); end; end
+- class AController < ApplicationController; def s; %w[a b].include?(params[:s]) ? "a" : "b"; end; def go; User.order(s); end; end
+- class AController < ApplicationController; def go; User.order(name: :asc).limit(params[:l]); end; end
+- class AController < ApplicationController; def go; User.where(User.arel_table[:a].eq(params[:q])); end; end
+- class User < ApplicationRecord; scope :s, ->(q) { where("a = ?", q) }; end; class AController < ApplicationController; def go; User.s(params[:q]); end; end
+- class AController < ApplicationController; def go; send_file Rails.root.join("a", File.basename(params[:q])); end; end
+- class AController < ApplicationController; def go; send_data "a", filename: "b"; params[:q]; end; end
+- class AController < ApplicationController; def go; redirect_to root_path(q: params[:q]); end; end
+- class AController < ApplicationController; def go; redirect_to users_path, notice: params[:q]; end; end
+- class App; def call(env); system(env["rack.url_scheme"]); end; end
+- class Base; def self.call(...); new(...).call; end; end; class S < Base; def initialize(a); @a = a; end; def call; system(@a); end; end; class T < Base; def initialize(a); @a = a; end; def call; zz; end; end; class AController < ApplicationController; def go; T.call(params[:q]); S.call("ls"); end; end
+- class A; def set(v); eval(v); end; def self.set(v); v; end; def go; self.class.set(ARGV[0]); end; end
+
+## hostile review: operators of assignment, hashes, strings and scripts
+- class C1; def go; h = {a: params[:q]}; h.clear; h = {a: "ls"}; system(h[:a]); end; end
+- class C1; def go; h = {a: params[:q]}; system("ls") if h.key?(:a); system(h.size.to_s); end; end
+- class C1; def go; a = params[:l].map { |x| 1 }; system(*a); end; end
+- class C1; def go; s = "a" * params[:q].to_i; system(s); end; end
+- class C1; def go; s = params[:q].hash; system("ls #{s}"); end; end
+- class C1; def go; s = params[:q] == "a"; system("ls #{s}"); end; end
+- class C1; def go; s = params[:q].start_with?("a"); system("ls #{s}"); end; end
+- class C1; def go; s = params[:q] =~ /a/; system("ls #{s}"); end; end
+- class C1; def go; s = params[:q].length + 1; system("ls #{s}"); end; end
+- class C1; def go; s = Date.parse(params[:q]); system("ls"); end; end
+- class C1; def go; s = Shellwords.escape(params[:q]); system("ls #{s}"); end; end
+- class C1; def go; s = params[:q].shellescape; `ls #{s}`; end; end
++ file, *rest = ARGV; File.read(file)
+- x = ENV["HOME"]; system("ls #{x}")
+- system("ls", *%w[a b])
+- x = __FILE__; system("ls #{x}"); load __dir__ + "/a.rb"
++ require "webrick"; class S < WEBrick::HTTPServlet::AbstractServlet; def do_GET(req, res); res.body = req.query["a"]; end; end
+- x = ENV.fetch("HOME", "a"); system(x)
+- x = ENV.fetch("PAGER") { "less" }; system(x)
+- def go; h = {a: params[:q]}; x = (h[:a]; "ls"); system(x); end
+
+## several applications in one repository
+- @e1/app/models/article.rb class Article; def self.find(x); system(x); end; end
+  === e2/app/models/article.rb
+  class Article < ApplicationRecord; end
+  === e2/app/controllers/articles_controller.rb
+  class ArticlesController < ApplicationController; def go; Article.find(params[:q]); end; end
+- @e3/app/controllers/a_controller.rb class ArticlesController < ApplicationController; def go; @a = params[:q]; end; end
+  === e4/app/controllers/a_controller.rb
+  class ArticlesController < ApplicationController; def run1; system(@a); end; end
+- @e3/app/controllers/a_controller.rb class ArticlesController < ApplicationController; def go; session[:s] = params[:q]; end; end
+  === e4/app/controllers/a_controller.rb
+  class BController < ApplicationController; def run1; system(g); end; end
+  === e3/lib/g.rb
+  module G; def g; params[:q]; end; end
+
+## narrow
+- def go; x = begin; "a"; ensure; params[:q]; end; system(x); end
+- def go; "a"; ensure; params[:q]; end; def run; system(go); end
+- def go; r = ->(a, b: "x") { system(b) }; r.(params[:q]); end
+- def go; r = ->(a, b: "x") { system(b) }; r.(params[:q], b: "ls"); end
+- def go; r = ->(a, b = "x") { system(b) }; r.(params[:q]); end
+- def go; r = proc { |a, b: "x"| system(b) }; r.call(params[:q]); end
+- def go; a(params[:q]); end; def a(a, b: "x"); system(b); end
+- def go; x = [1].each { |a| break if a; params[:q] }; system(x); end
+- def go; x = [1].each { |a| break "ls" if a; params[:q] }; system(x); end
+- def go; x = m { next params[:q] }; system(x); end; def m; yield; "a"; end
+- class V1; def ==(k); system(k); end; end; class C1; def go; zz == params[:q]; "a" == params[:q]; end; end
+- class V1; def ==(k); system(k); end; end; class C1; def go; V1.new === params[:q]; end; end
+
+## receivers by their class
+- class F1; def run(x); "a"; end; end; class C1; def e; F1.new; end; def go; e.run(params[:q]); end; end
+- class P1; def initialize(x); @y = x; @x = "ls"; end; end; class K1 < P1; def run; system(@x); end; end; class C1; def go; K1.new(params[:q]).run; end; end
+- class C1; def go; x = (@q ||= "ls"); system(x); end; def a; @r = params[:q]; end; end
+- class E1; def run(x); "a"; end; end; class C1; delegate :run, to: :e; def e; @e ||= E1.new; end; def go; run(params[:q]); end; end
+- class C1; delegate :run, to: :b; delegate :b, to: :run; def b; C1.new; end; def go; run(params[:q]); end; end
+
+## and
+- def go; x = params[:q] && "ls"; system(x); end
+- def go; x = params[:q] && User.find(1); system(x); end
+- def go; system(params[:q] && "ls"); end
+- def go; x = (params[:q] and "ls"); system(x); end
+- def go; x = zz(1) if params[:q] && zz; system(x); end
+
+## writer in a module, read in a view
++ @app/controllers/a_controller.rb class AController < ApplicationController; include M; def go; self.cu = params[:q]; end; end
+  === lib/m.rb
+  module M; def cu; @cu; end; def cu=(n); @cu = n; end; end
+  === app/views/a/go.html.erb
+  <%= raw cu %>
++ @app/controllers/a_controller.rb class BController < ApplicationController; include M; end; class AController < BController; def go; self.cu = params[:q]; end; end
+  === lib/m.rb
+  module M; def cu; @cu; end; def cu=(n); @cu = n; end; end
+  === app/views/a/go.html.erb
+  <%= raw cu %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; include M; def go; @user = User.new(params[:q]); self.cu = @user; end; end
+  === lib/m.rb
+  module M; protected; def cu; @cu ||= zz unless @cu == false; end; def cu=(n); session[:u] = n ? n.id : nil; @cu = n || false; end; end
+  === app/views/a/go.html.erb
+  <%= raw cu.login %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; include M; def go; @user = User.new(params[:q]); s = @user && @user.save; if s && @user.errors.empty?; self.cu = @user; end; end; end
+  === lib/m.rb
+  module M; protected; def cu; @cu; end; def cu=(n); @cu = n; end; end
+  === app/views/a/go.html.erb
+  <%= raw cu.login %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; include M; def go; @user = User.new(params[:q]); if @user.errors.empty?; self.cu = @user; end; end; end
+  === lib/m.rb
+  module M; protected; def cu; @cu; end; def cu=(n); @cu = n; end; end
+  === app/views/a/go.html.erb
+  <%= raw cu.login %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; include M; def go; self.cu = params[:q]; end; end
+  === lib/m.rb
+  module M; def cu; @cu; end; def cu=(n); session[:u] = n ? n.id : nil; @cu = n || false; end; end
+  === app/views/a/go.html.erb
+  <%= raw cu %>
+
+## hostile review: odd syntax
++ def go; Kernel::system(params[:q]); end
++ def go; ::Kernel.system(params[:q]); end
++ def go; self.system(params[:q]); end
++ def go; send(:system, params[:q]); end
++ def go; __send__("system", params[:q]); end
++ def go; Kernel.send(:system, params[:q]); end
++ def go; begin; begin; raise params[:q]; rescue ArgumentError => e; zz; end; rescue => f; system(f.message); end; end
++ def go; begin; raise ArgumentError, params[:q]; rescue TypeError, ArgumentError => e; system(e.message); end; end
++ def go; begin; raise ArgumentError.new(params[:q]); rescue => e; raise; end; rescue => f; system(f.message); end
++ def go; begin; raise params[:q]; rescue => e; raise RuntimeError, e.message; end; rescue => f; system(f.message); end
++ def go; x = params[:q]; ensure; system(x); end
+- def go; a, b = params[:q], "ls"; system(b); end
+- def go; case params[:q]; in String; x = "ls"; system(x); end; end
+- def go; x = '#{params[:q]}'; system(x); end
+- def go; x = %q(#{params[:q]}); system(x); end
+- def go; system(<<~'A'); end
+    #{params[:q]}
+  A
+- def go; # system(params[:q])
+  end
++ alias run9 system; def go; run9(params[:q]); end
+
+## hostile review: where data goes out
++ class C1; def go; h = Net::HTTP.new("a"); h.get(params[:q]); end; end
++ class C1; def go; URI.open(params[:q]) { |f| f.read }; end; end
++ class C1; def go; Curl::Easy.perform(params[:q]); end; end
++ class C1; def go; Curl.get(params[:q]); end; end
+- class C1; def go; HTTParty.post("http://a", body: {a: params[:q]}); end; end
+- class C1; def go; Net::HTTP.post(URI("http://a"), params[:q]); end; end
++ class C1; def go; Dir["a/#{params[:q]}/*"]; end; end
++ class C1; def go; IO.copy_stream(params[:f], "a/#{params[:q]}"); end; end
++ class C1; def go; File.new(params[:q]); end; end
++ class C1; def go; Pathname(params[:q]).read; end; end
++ class C1; def go; (Pathname.new("/a") + params[:q]).write("x"); end; end
++ class C1; def go; Pathname.new("/a").join(params[:q]).delete; end; end
+- class C1; def go; File.basename(params[:q]); end; end
+- class C1; def go; File.join("a", params[:q]); end; end
+- class C1; def go; File.read("a/#{File.basename(params[:q])}"); end; end
+- class C1; def go; File.read("a/#{params[:id].to_i}"); end; end
+- class C1; def go; File.extname(params[:q]); end; end
++ class C1; def go; DB.run(params[:q]); end; end
++ class C1; def go; DB.fetch("a #{params[:q]}"); end; end
+- class C1; def go; DB.fetch("a ?", params[:q]); end; end
+- class C1; def go; DB[:a].where(a: params[:q]); end; end
+- class C1; def go; SQLite3::Database.new("a").execute("a ?", [params[:q]]); end; end
++ class C1; def go; c = PG.connect; c.exec("a #{params[:q]}"); end; end
+- class C1; def go; c = PG.connect; c.exec_params("a $1", [params[:q]]); end; end
++ class C1; def go; c = Mysql2::Client.new; c.query("a #{params[:q]}"); end; end
+- class C1; def go; c = Mysql2::Client.new; c.query("a #{c.escape(params[:q])}"); end; end
++ class C1; def go; c = Mysql2::Client.new; c.query("a " + params[:q]).each { |r| r }; end; end
++ class C1; def go; Redis.new.eval(params[:q]); end; end
+- class C1; def go; Redis.new.set("a", params[:q]); end; end
+- def go; RestClient.get("http://a", {params: {q: params[:q]}}); end
+- def go; Faraday.post("http://a", params[:q]); end
+- def go; c = Faraday.new("http://a"); c.post("/b", {a: params[:q]}); end
++ def go; c = Faraday.new("http://a"); c.post("/#{params[:q]}", {}); end
+- def go; HTTParty.get("http://a", headers: {"X" => params[:q]}); end
+
+## hostile review: views, helpers, models
++ @app/views/a/show.html.erb <%= raw params[:q] %>
++ @app/views/a/show.html.erb <%= params[:q].html_safe %>
++ @app/views/a/show.html.erb <%== params[:q] %>
+- @app/views/a/show.html.erb <%= h params[:q] %>
+- @app/views/a/show.html.erb <%= raw h(params[:q]) %>
+- @app/views/a/show.html.erb <%= raw(sanitize(params[:q])) %>
++ @app/views/a/show.html.erb <a href="<%= raw params[:q] %>">a</a>
++ @app/views/a/show.html.erb <% if zz %><%= raw params[:q] %><% else %>a<% end %>
++ @app/views/a/show.html.erb <% params[:l].each do |x| %><%= raw x %><% end %>
++ @app/views/a/show.html.erb <% x = params[:q] %><p></p><%= raw x %>
+- @app/views/a/show.html.erb <% x = params[:q] %><%# raw x %>
+- @app/views/a/show.html.erb <%% raw params[:q] %>
++ @app/views/a/show.html.erb <%- x = params[:q] -%><%= raw x -%>
++ @app/views/a/show.html.erb <%= content_tag :p do %><%= raw params[:q] %><% end %>
++ @app/views/a/show.html.erb <%= form_with(url: "/") do |f| %><%= raw params[:q] %><% end %>
++ @app/views/a/show.html.erb <%= link_to "a", params[:q] %>
+- @app/views/a/show.html.erb <%= link_to params[:q], "/a" %>
++ @app/views/a/show.html.erb <%= render params[:q] %>
++ @app/views/a/show.html.erb <script>var a = <%= raw params.to_json %>;</script>
++ @app/views/a/show.js.erb a("<%= raw params[:q] %>");
++ @app/views/a/show.text.erb <%= raw params[:q] %>
++ @app/helpers/a_helper.rb module AHelper; def bold(x); "<b>#{x}</b>".html_safe; end; end
+  === app/views/a/show.html.erb
+  <%= bold(params[:q]) %>
+- @app/helpers/a_helper.rb module AHelper; def bold(x); "<b>#{h x}</b>".html_safe; end; end
+  === app/views/a/show.html.erb
+  <%= bold(params[:q]) %>
+- @app/helpers/a_helper.rb module AHelper; def bold(x); content_tag(:b, x); end; end
+  === app/views/a/show.html.erb
+  <%= bold(params[:q]) %>
++ @app/helpers/a_helper.rb module AHelper; def bold(x); raw("<b>") + raw(x); end; end
+  === app/views/a/show.html.erb
+  <%= bold(params[:q]) %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; @x = params[:q]; end; end
+  === app/views/a/show.html.erb
+  <%= raw @x %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; render :other, locals: {x: params[:q]}; end; end
+  === app/views/a/other.html.erb
+  <%= raw x %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; render "shared/other", x: params[:q]; end; end
+  === app/views/shared/_other.html.erb
+  <%= raw x %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; @a = params[:q]; end; end
+  === app/views/a/show.html.erb
+  <%= render "row", y: @a %>
+  === app/views/a/_row.html.erb
+  <%= raw y %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; @l = [params[:q]]; end; end
+  === app/views/a/show.html.erb
+  <%= render partial: "cell", collection: @l, as: :c %>
+  === app/views/a/_cell.html.erb
+  <%= raw c %>
+- @app/controllers/a_controller.rb class AController < ApplicationController; def show; @x = params[:q]; end; end
+  === app/controllers/b_controller.rb
+  class BController < ApplicationController; def show; end; end
+  === app/views/b/show.html.erb
+  <%= raw @x %>
++ @app/models/u.rb class U < ApplicationRecord; scope :by, lambda { |q| order("#{q} asc") }; end
+  === app/controllers/u_controller.rb
+  class UsController < ApplicationController; def index; @u = U.by(params[:q]); end; end
++ @app/models/concerns/s.rb module S; extend ActiveSupport::Concern; class_methods do; def search(q); where("name = '#{q}'"); end; end; end
+  === app/models/u.rb
+  class U < ApplicationRecord; include S; end
+  === app/controllers/u_controller.rb
+  class UsController < ApplicationController; def index; @u = U.search(params[:q]); end; end
++ @app/models/concerns/s.rb module S; extend ActiveSupport::Concern; module ClassMethods; def search(q); where("name = '#{q}'"); end; end; end
+  === app/models/u.rb
+  class U < ApplicationRecord; include S; end
+  === app/controllers/u_controller.rb
+  class UsController < ApplicationController; def index; @u = U.search(params[:q]); end; end
++ @lib/tasks/a.rake task :a, [:x] => :environment do |t, args|; system(args[:x]); end
++ @lib/tasks/a.rake namespace :b do; task :a, [:x] do |t, args|; system(args.x); end; end
++ @Rakefile task :a do; sh "ls #{ENV['X']}", verbose: false; system(ARGV.last); end
++ @config.ru run ->(env) { [200, {}, [`ls #{env["QUERY_STRING"]}`]] }
++ @config.ru run Proc.new { |env| system(Rack::Request.new(env).params["q"]); [200, {}, []] }
++ @app/graphql/types/query_type.rb class Types::QueryType < Types::BaseObject; field :a, String do; argument :q, String; end; def a(q:); system(q); end; end
++ @app/graphql/mutations/a.rb class Mutations::A < Mutations::BaseMutation; argument :q, String; def resolve(q:); system(q); end; end
++ @app/channels/a_channel.rb class AChannel < ApplicationCable::Channel; def speak(data); system(data["q"]); end; end
++ @app/views/a/show.html.erb <%= link_to params[:q] do %>a<% end %>
++ @app/views/a/show.html.erb <%= link_to "a", "#{params[:q]}", class: "b" %>
+- @app/views/a/show.html.erb <%= link_to "a", "/b?q=#{params[:q]}" %>
+- @app/views/a/show.html.erb <%= link_to "a", post_path(params[:q]) %>
+- @app/views/a/show.html.erb <%= link_to "a", {action: :show, id: params[:q]} %>
+- @app/views/a/show.html.erb <%= link_to "a", action: :show, id: params[:q] %>
+- @app/views/a/show.html.erb <%= link_to "a", url_for(action: :show, id: params[:q]) %>
+- @app/views/a/show.html.erb <%= link_to "a", "/b", title: params[:q] %>
+- @app/views/a/show.html.erb <%= link_to post_path(params[:q]) do %>a<% end %>
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; @back = params[:back]; end; end
+  === app/views/a/show.html.erb
+  <%= link_to "a", @back %>
+
+## hostile review: methods and arguments
+- def run1(a, *r); system(*r); end; def go; run1(params[:q], "ls"); end
+- def run1(a:, b:); system(b); end; def go; a = params[:q]; b = "ls"; run1(a:, b:); end
+- def run1(c:, **o); system(c); end; def go; run1(c: "ls", d: params[:q]); end
+- class C1; attr_accessor :a, :b; end; class C2; def go; x = C1.new; x.a = params[:q]; x.b = "ls"; system(x.b); end; end
+- def go; x = params[:q].length; system("ls #{x}"); end
+- def go; x = params[:q] == "a"; system("ls #{x}"); end
+- def go; x = Integer(params[:q]); system("ls #{x}"); end
+- def go; x = Shellwords.escape(params[:q]); system("ls #{x}"); end
+- def go; x = params[:q].shellescape; system("ls #{x}"); end
+- def go; x = params[:q].to_i; system("kill #{x}"); end
+- def go; x = params[:q].empty? ? "a" : "b"; system(x); end
+- def go; x = params[:q]; x = "ls"; system(x); end
+- def go; x = params[:q].nil?; system(x.to_s); end
+- def go; x = params[:q].hash; system(x.to_s); end
+
+## classes as values
++ @app/controllers/a_controller.rb class AController < ApplicationController; def show; x = class << self; self; end; @back = params[:back]; end; end
+  === app/views/a/show.html.erb
+  <%= link_to "a", @back %>
++ class C1; class E9 < StandardError; attr_reader :cmd; def initialize(c); @cmd = c; super("a"); end; end; def go; begin; raise E9.new(params[:q]); rescue E9 => e; system(e.cmd); end; end; end
++ class C1; private def run9(x) = system(x); public; def go = run9(params[:q]); end
+- class C1; def errs; []; end; def go; errs << params[:q]; eval(errs.join); end; end
+- class C1; cattr_reader :kd9; @@kd9 = "ls"; def go; x = params[:q]; system(kd9); end; end
+
+## one
++ class C1; class << self; attr_accessor :co1; end; def go; self.class.co1 = params[:q]; end; def run1; system(C1.co1); end; end
++ class C1; class << self; attr_accessor :co2; end; def go; C1.co2 = params[:q]; end; def run1; system(C1.co2); end; end
++ class C1; class << self; attr_accessor :co3; end; def go; C1.co3 = params[:q]; end; def run1; system(self.class.co3); end; end
++ class C1; class << self; attr_accessor :co4; end; def go; self.class.co4 = params[:q]; end; def run1; system(self.class.co4); end; end
++ class C1; def self.co5; @co5; end; def self.co5=(x); @co5 = x; end;  def go; self.class.co5 = params[:q]; end; def run1; system(C1.co5); end; end
++ class C1; class << self; attr_accessor :co6; end; def go; C1.co6 = params[:q]; system(C1.co6); end; end
++ class C1; class << self; attr_accessor :co7; end; def go; self.class.co7 = params[:q]; system(C1.co7); end; end
++ class C1; def self.co8; @co8; end; def self.co8=(x); @co8 = x; end;  def go; self.class.co8 = params[:q]; system(C1.co8); end; end
++ class C1; class << self; attr_accessor :co9; end; def self.go; self.co9 = params[:q]; system(C1.co9); end; end
++ class C1; class << self; attr_accessor :co10; end; def self.go; self.co10 = params[:q]; end; def self.run1; system(co10); end; end
++ class C1; class << self; def co11; @co11; end; def co11=(x); @co11 = x; end; end; def go; C1.co11 = params[:q]; end; def run1; system(C1.co11); end; end
++ class C1; class << self; attr_accessor :cp1; end; def go; C1.cp1 = params[:q]; end; def run1; system(C1.cp1.strip); end; end
++ class C1; class << self; attr_accessor :cp2; end; def go; C1.cp2 = params[:q]; end; def run1; x = C1.cp2; system("ls #{x}"); end; end
++ class C1; def self.cp3; params[:q]; end; def go; system(C1.cp3); end; end
++ class C1; def self.cp4; params[:q]; end; def go; system(C1.cp4.strip); end; end
++ class C1; def self.cp5; params[:q]; end; def go; system("a #{C1.cp5}"); end; end
++ class C1; def self.cp6; self; end; def self.cp7(x); system(x); end; def go; C1.cp6.cp7(params[:q]); end; end
++ module M1; class C1; def self.cp8; params[:q]; end; def go; system(M1::C1.cp8); end; end; end
++ module M1; def self.cp9; params[:q]; end; class C1; def go; system(M1.cp9); end; end; end
++ class C1; I = new; def self.cq1; I; end; def cq2(x); system(x); end; def go; C1.cq1.cq2(params[:q]); end; end
+
+## overwrite
+- class C1; attr_accessor :ee; def go; self.ee = params[:q]; self.ee = "ls"; system(ee); end; end
+- class C1; attr_accessor :ef; def go; self.ef = params[:q]; self.ef = "ls"; system(self.ef); end; end
+- class C1; attr_accessor :eg; end; class C2; def go; x = C1.new; x.eg = params[:q]; x.eg = "ls"; system(x.eg); end; end
+- class C1; def go; @x = params[:q]; @x = "ls"; run1; end; def run1; system(@x); end; end
+- class C1; def go; run1; @x = params[:q]; @x = nil; end; def run1; system(@x); end; end
+- class C1; attr_accessor :em; def go; self.em = params[:q]; run1; self.em = "ls"; run2; end; def run1; 1; end; def run2; system("a"); end; end
+
+## chains
++ class C1; def self.cr1; params[:q]; end; def go; system(self.class.cr1); end; end
++ class C1; def self.cr2; params[:q]; end; def go; system(self.class.cr2.strip); end; end
++ class C1; def cr3; params[:q]; end; def go; system(cr3.strip); end; end
++ class C1; def cr4; params[:q]; end; def go; system(self.cr4.strip); end; end
++ class C1; def cr5; params[:q]; end; end; class C2; def go; x = C1.new; system(x.cr5.strip); end; end
++ class C1; def self.cr6; params[:q]; end; end; class C2; def go; system(C1.cr6.strip); end; end
++ class C1; def self.cr7; params[:q]; end; def go; system(C1.cr7.strip); end; end
++ class C1; def self.cr8; params[:q]; end; def go; x = C1.cr8.strip.downcase; system(x); end; end
++ class C1; class << self; attr_accessor :cr9; end; def go; C1.cr9 = params[:q]; end; def run1; x = self.class.cr9; system(x); end; end
++ class C1; class << self; def cs1; @cs1; end; def cs1=(v); @cs1 = v; end; end; def go; C1.cs1 = params[:q]; end; def run1; x = self.class.cs1; system(x); end; end
++ class P1; attr_reader :cs2; def initialize(a); @cs2 = a; end; end; class C2; def go; x = P1.new(params[:q]); system(x.cs2.strip.downcase); end; end
+- class P1; attr_reader :cs3, :cs4; def initialize(a); @cs3 = a; @cs4 = "ls"; end; end; class C2; def go; x = P1.new(params[:q]); system(x.cs4.strip); end; end
+- class C1; def self.cs5; "ls"; end; def go; system(C1.cs5.strip); end; end
++ class E1; attr_accessor :cs6; end; class D1; attr_accessor :cs7; end; class C2; def go; d = D1.new; d.cs7 = E1.new; d.cs7.cs6 = params[:q]; system(d.cs7.cs6); end; end
++ class E1; attr_reader :cs8; def initialize(v); @cs8 = v; end; end; class D1; attr_reader :cs9; def initialize(e); @cs9 = e; end; end; class C2; def go; d = D1.new(E1.new(params[:q])); system(d.cs9.cs8); end; end
++ class C1; def ct1; self; end; def ct2(x); system(x); end; def go; self.ct1.ct2(params[:q]); end; end
++ class C1; def ct3; yield params[:q]; end; def go; self.ct3 { |x| system(x) }; end; end
++ class C1; def ct4; [params[:q]]; end; def go; self.ct4.first.strip.then { |x| system(x) }; end; end
++ class C1; def ct5; [params[:q]]; end; def go; self.ct5.each { |x| system(x) }; end; end
++ class C1; def ct6; {a: params[:q]}; end; def go; system(self.ct6[:a].strip); end; end
++ class C1 < ApplicationRecord; def ct7; params[:q]; end; def go; system("a #{self.ct7.strip}"); end; end
+
+## nested writers
++ class E1; attr_accessor :da1; end; class D1; attr_accessor :da2; end; class C2; def go; d = D1.new; d.da2.da1 = params[:q]; system(d.da2.da1); end; end
++ class E1; attr_accessor :da3; end; class C2; def dd; @dd; end; def go; dd.da3 = params[:q]; system(dd.da3); end; end
++ class E1; attr_accessor :da5; end; class C2; def d6; @dd; end; def go; self.d6.da5 = params[:q]; system(self.d6.da5); end; end
++ class E1; attr_accessor :da7; end; class C2; def go(d); d.da7 = params[:q]; system(d.da7); end; end
++ class E1; attr_accessor :da8; end; class C2; def go(d); d[0].da8 = params[:q]; system(d[0].da8); end; end
+
+## nested fields without classes
+- def go(d); d.mail.host = params[:q]; d.mail.host = "ls"; system(d.mail.host); end
+- def go(d); d.mail.host = params[:q]; system(d.mail.port); end
+- def go(d); d.mail.host = params[:q]; system(d.news.host); end
+- class E1; attr_reader :l6, :l7; def initialize; @l6 = []; @l7 = []; end; end; class C1; def go; e = E1.new; e.l6 << params[:q]; system(e.l7.first); end; end
+- def go(d); d.mail.hosts << params[:q]; system(d.mail.ports.join); end
+- def go(d); d.dup << params[:q]; system(d); end
+- def go; x = "ls"; x.dup << params[:q]; system(x); end
+- def go(d); d.mail.opts[:k] = params[:q]; system(d.mail.opts[:z]); end
+- def go(d); d.mail.host = params[:q]; run9(d.mail); end; def run9(e); system(e.port); end
+- def go(d); d.mail.host = params[:q]; run9(d); end; def run9(e); system(e.news.host); end
+
+## stores changed in place
+- def go(h); h[:op].merge!(params[:q]); system(h[:zz]); end
+
+## acronyms in names
++ @app/controllers/faq_controller.rb class FAQController < ApplicationController; def show; @fa = params[:q]; end; end
+  === app/views/faq/show.html.erb
+  <%= raw @fa %>
++ @app/controllers/api_keys_controller.rb class APIKeysController < ApplicationController; def show; @fb = params[:q]; end; end
+  === app/views/api_keys/show.html.erb
+  <%= raw @fb %>
+- @app/controllers/sms_controller.rb class SMSController < ApplicationController; def show; @fc = params[:q]; end; end
+  === app/controllers/mms_controller.rb
+  class MMSController < ApplicationController; def show; end; end
+  === app/views/mms/show.html.erb
+  <%= raw @fc %>
++ @app/helpers/url_helper.rb module URLHelper; def boldlink(x); raw(@fd); end; end
+  === app/controllers/url_controller.rb
+  class URLController < ApplicationController; def show; @fd = params[:q]; end; end

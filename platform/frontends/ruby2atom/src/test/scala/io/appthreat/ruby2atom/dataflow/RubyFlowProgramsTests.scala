@@ -109,6 +109,8 @@ object RubyFlowProgramsTests:
           case Nil       => call :: Nil
           case arguments => arguments
     } ++ cpg.ret.where(_.tag.name(SinkTags)).l ++ cpg.tag.name(SinkTags).parameter.l
+    // `eval(gets)`
+    sinks.exists(sources.contains) ||
     sinks.iterator.reachableByFlows(sources.iterator).exists(path => !isSanitized(path.elements))
 
   /** What a block or a method of the program returns to a call is no value the call acts on. */
