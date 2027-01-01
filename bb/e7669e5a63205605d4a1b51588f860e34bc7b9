@@ -1,0 +1,45 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/Engine.scala
+  s_0cb376f166bfad::t_4b401ec0c659c6 46-50,72-74,126-130,141-150,232-240,312,315,322
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_68db5e3175b353 21-23,25-31,34,80-83,87-89,96,103,106-107,109,115,117,120,122,125,128,130,132,134-143,145,147
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletion.scala
+  s_0cb376f166bfad::t_8aec70e46e1fab 62,125,130,135-136,228,234
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/SharedPath.scala
+  s_0cb376f166bfad::t_74736070639755 1-79
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_864c43dfc5b830 47,130,171,251,272,318-319
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_c2b9633b3f030f 41-52,59-69,72,80-81,83-85,87-88,90,92-93,98-108,126-129,135,138-139,142,145,157,160,167,172,175,192,196-264,286-291,303-325
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskStack.scala
+  s_0cb376f166bfad::t_8329f467016e43 1-80
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/package.scala
+  s_0cb376f166bfad::t_b151e63f5221ad 27,37-38,91-92,97
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionEqualityTests.scala
+  s_0cb376f166bfad::t_b21290cf5bb41b 131
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionTests.scala
+  s_0cb376f166bfad::t_2ea93cf3e1e898 43,92-93,95-99,121-124
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskRoundsTests.scala
+  s_0cb376f166bfad::t_55aa73893d719a 75-77,79,138,140-141,198-203,206-207
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/ReferenceHeldTaskCompletion.scala
+  s_0cb376f166bfad::t_a6d4c1256c7662 119-120,136
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/SharedPathTests.scala
+  s_0cb376f166bfad::t_422672690bdd6e 1-98
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/TaskStackTests.scala
+  s_0cb376f166bfad::t_af4a7468e54d95 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bbe7669e5a63205605d4a1b51588f860e34bc7b9",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
