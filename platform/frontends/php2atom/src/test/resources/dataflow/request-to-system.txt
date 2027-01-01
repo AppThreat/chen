@@ -444,3 +444,30 @@
 - function ok($t) { return strlen($t); } function s($t) { ok($t); $t = "ls"; ok($t); return $t; } system(call_user_func("s", $_GET["q"]));
 - function strip($t) { return "x"; } function s($t) { return strip($t); } system(call_user_func("s", $_GET["q"]));
 + function s($t) { foreach ([1, 2] as $i) { s($t); } return $t; } system(call_user_func("s", $_GET["q"]));
+
+## request data read through a function
++ $a = filter_input(INPUT_GET, "q"); system($a);
++ system(filter_input(INPUT_POST, 'q'));
++ system(filter_input(INPUT_COOKIE, "q", FILTER_VALIDATE_EMAIL));
++ system(filter_input(INPUT_POST, "q", FILTER_DEFAULT, FILTER_REQUIRE_ARRAY)[0]);
++ system(\filter_input(\INPUT_GET, "q"));
++ system(filter_input(INPUT_SERVER, "HTTP_REFERER"));
++ system(filter_input($type, "q"));
++ $a = filter_input_array(INPUT_POST); system($a["q"]);
++ $a = filter_input_array(INPUT_POST, ["q" => FILTER_DEFAULT]); system($a["q"]);
++ $b = file_get_contents("php://input"); system($b);
++ $b = json_decode(file_get_contents('php://input'), true); system($b["q"]);
++ $h = fopen("php://input", "r"); system(stream_get_contents($h));
++ $h = fopen("PHP://INPUT", "r"); $l = fgets($h); system($l);
++ class R { function body() { return file_get_contents("php://input"); } } $r = new R; system($r->body());
++ $h = getallheaders(); system($h["X-Name"]);
++ $h = apache_request_headers(); system($h["X-Name"]);
+- system(filter_input(INPUT_GET, "q", FILTER_VALIDATE_INT));
+- system(filter_input(INPUT_GET, "q", FILTER_VALIDATE_FLOAT));
+- system(filter_input(INPUT_GET, "q", FILTER_VALIDATE_BOOLEAN));
+- system(filter_input(INPUT_GET, "q", FILTER_SANITIZE_NUMBER_INT));
+- system(filter_input(INPUT_SERVER, "DOCUMENT_ROOT"));
+- system(filter_input(INPUT_ENV, "PATH"));
+- $b = file_get_contents("config.txt"); system($b);
+- $h = fopen("php://output", "w"); system($h);
+- class C { function filter_input($a, $b) { return "ls"; } } $c = new C; system($c->filter_input(INPUT_GET, "q"));

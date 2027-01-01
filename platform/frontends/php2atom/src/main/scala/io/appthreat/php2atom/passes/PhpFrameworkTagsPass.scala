@@ -1,7 +1,7 @@
 package io.appthreat.php2atom.passes
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
-import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{Sinks, Sources, WordPress}
+import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{Php, Sinks, Sources, WordPress}
 import io.appthreat.php2atom.astcreation.AstCreator
 import io.appthreat.php2atom.parser.Domain.PhpOperators
 import io.appthreat.x2cpg.passes.taggers.ForwardedHeaders
@@ -110,7 +110,36 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
   private def isSource(call: Call): Boolean =
       matchesFullName(call, Sources.fullNames) ||
           (Sources.receiverGatedCallNames.contains(call.name) &&
-              matchesReceiver(call, RequestReceiverPattern))
+              matchesReceiver(call, RequestReceiverPattern)) ||
+          isReadByFunction(call)
+
+  /** Whether a function of PHP reads request data here: `filter_input(INPUT_GET, 'q')`, the body of
+    * the request in `php://input`, or its headers.
+    */
+  private def isReadByFunction(call: Call): Boolean =
+      call.methodFullName == call.name && {
+          if Php.inputFilterNames.contains(call.name) then readsClientInput(call)
+          else if Php.streamReaderNames.contains(call.name) then
+            call.argumentOption(1).exists {
+                case l: Literal => unquote(l.code).equalsIgnoreCase(Php.requestBodyStream)
+                case _          => false
+            }
+          else Php.requestHeaderNames.contains(call.name)
+      }
+
+  private def readsClientInput(call: Call): Boolean =
+    def constant(index: Int): Option[String] = call.argumentOption(index).map(constantName)
+    val isClientInput = constant(1).forall {
+        case "INPUT_SERVER" => isTaintedServerKey(call)
+        case "INPUT_ENV"    => false
+        // a type that is computed can be any
+        case kind => Php.clientInputTypes.contains(kind) || !kind.startsWith("INPUT_")
+    }
+    isClientInput &&
+    !(call.name == "filter_input" && constant(3).exists(Php.numberFilters.contains))
+
+  /** The name of a global constant as written, without the namespace. */
+  private def constantName(e: Expression): String = e.code.substring(e.code.lastIndexOf('\\') + 1)
 
   // Reading a request superglobal. One rule covers them all: find each place the source names one,
   // as `$_X` or `$GLOBALS['_X']`, take the element it reads there or else the whole array, and keep

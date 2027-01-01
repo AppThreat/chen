@@ -158,9 +158,38 @@ object PhpFrameworkSemantics:
     val entrypointRegistrars: Set[String] = Set("add_action", "add_filter")
   end WordPress
 
-  /** PHP language-level escapers (not framework specific). */
+  /** What PHP itself offers, whatever the framework. */
   object Php:
+    /** Escapers of the language. */
     val sanitizerNames: Set[String] = Set("htmlspecialchars", "htmlentities")
+
+    /** Functions that read a request variable, of the kind their first argument names. */
+    val inputFilterNames: Set[String] = Set("filter_input", "filter_input_array")
+
+    /** The kinds of request variables that `filter_input` reads and that come from the client;
+      * `INPUT_SERVER` does for some keys only, and `INPUT_ENV` never does.
+      */
+    val clientInputTypes: Set[String] = Set("INPUT_GET", "INPUT_POST", "INPUT_COOKIE")
+
+    /** The filters that leave a number or a truth value. */
+    val numberFilters: Set[String] = Set(
+      "FILTER_VALIDATE_INT",
+      "FILTER_VALIDATE_FLOAT",
+      "FILTER_VALIDATE_BOOL",
+      "FILTER_VALIDATE_BOOLEAN",
+      "FILTER_SANITIZE_NUMBER_INT",
+      "FILTER_SANITIZE_NUMBER_FLOAT"
+    )
+
+    /** Functions that open or read the stream their first argument names. */
+    val streamReaderNames: Set[String] = Set("file_get_contents", "fopen", "file", "readfile")
+
+    /** The stream with the body of the request. */
+    val requestBodyStream = "php://input"
+
+    /** Functions that return the headers of the request. */
+    val requestHeaderNames: Set[String] = Set("getallheaders", "apache_request_headers")
+  end Php
 
   /** Every sanitizer name across the frameworks and the language itself. Drives
     * `DefaultSemantics.phpFlows`.
