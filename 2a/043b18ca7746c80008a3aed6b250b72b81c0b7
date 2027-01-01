@@ -1,0 +1,43 @@
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstCreatorHelper.scala
+  s_0cb376f166bfad::t_781e4d87a17d39 219-221
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForControlStructuresCreator.scala
+  s_0cb376f166bfad::t_ba45e31bf2d5e5 79,84,90,165,168,214-215,224,226,231,235,482-485
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForExpressionsCreator.scala
+  s_0cb376f166bfad::t_40b1bfec49870b 66-72,367-368,373-379,445,450-457,468-469,474,476,537-538,677-682,897,899-905,1069-1074,1106,1184-1194,1214-1215
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForFunctionsCreator.scala
+  s_0cb376f166bfad::t_d8b6ad463a0905 36-47,62-74,139-142,145,147,152,154,156-160,236,247-248,262-267,273-274,286-288,323,332,553
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForStatementsCreator.scala
+  s_0cb376f166bfad::t_316728971d6c92 33-37,141,164-185,187-189,251-253,270-273,276,283,336-338,365-370,417-418,420,422,425,427,429,431,453-457,467-501
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForTypesCreator.scala
+  s_0cb376f166bfad::t_ca741cc8a08684 182-184,246-251
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/RubyIntermediateAst.scala
+  s_0cb376f166bfad::t_13da86668fcfdb 426-427,430-431,611-617
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/datastructures/RubyScope.scala
+  s_0cb376f166bfad::t_3ddbd3a6f02c80 130-133
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonAst.scala
+  s_0cb376f166bfad::t_0e3a960e716fff 208-210,238,241
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonHelpers.scala
+  s_0cb376f166bfad::t_6914797da5541d 8-9,291-297,299-302,305-371,374-382
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonToNodeCreator.scala
+  s_0cb376f166bfad::t_232df909744c74 20,26-27,250-253,255-266,276-279,507-508,588-610,616-620,623-628,630-631,780-797,800,866-868,987-998,1014-1022,1028-1035,1060,1062-1063,1070-1074,1077-1078,1192-1201,1205,1244,1246,1249,1417-1420,1424-1427,1429-1432,1434-1435,1444-1445,1450-1455,1465-1529,1545,1661-1688,1721-1723,1737-1738,1748-1775
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/Ast.scala
+  s_0cb376f166bfad::t_7b806a18d68523 123,136
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/controlflow/cfgcreation/CfgCreator.scala
+  s_0cb376f166bfad::t_f54857cb7f09f2 185-186,189-190,524-528,574-575,613-628
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a043b18ca7746c80008a3aed6b250b72b81c0b7",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
