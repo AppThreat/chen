@@ -92,17 +92,77 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
         call.argumentOption(1).toSet.flatMap(heldBy).filter(_.isElement).map(_.copy(isElement =
             false
         ))
-    case call: Call if ReadsElement(call.name) && calleesOf(call).isEmpty =>
-        call.argumentOption(0).toSet.flatMap(heldBy).filter(_.isElement).map(_.copy(isElement =
-            false
-        ))
-    case call: Call if called(call) == "to_proc" =>
+    case call: Call if ReadsElement(called(call)) && calleesOf(call).isEmpty =>
+        receiverOf(call).toSet.flatMap(elementsIn)
+    case call: Call if GivesSame(called(call)) =>
         call.argument.find(_.argumentIndex <= 1).toSet.flatMap(heldBy)
+    // `handlers ||= []`
+    case branches: ControlStructure =>
+        branches.astChildren.collectAll[Block].flatMap(
+          _.astChildren.collectAll[Expression].lastOption
+        )
+            .flatMap(heldBy).toSet
     case e =>
         val returned = e match
           case call: Call => calleesOf(call).flatMap(m => held.getOrElse(Returned(m.id()), Nil))
           case _          => Nil
         holderOf(e).toList.flatMap(held.getOrElse(_, Nil)).toSet ++ returned
+
+  private def receiverOf(call: Call): Option[Expression] =
+      call.argumentOption(if call.name == Operators.fieldAccess then 1 else 0)
+
+  /** The functions in a list or hash, also in the one that `handlers[:name]` is. */
+  private def elementsIn(e: Expression): Set[Held] = e match
+    case call: Call if call.name == Operators.indexAccess =>
+        call.argumentOption(1).toSet.flatMap(elementsIn)
+    case i: Identifier if i.name.startsWith("<tmp-") =>
+        ownElements(i) ++ temporaries.getOrElse(variable(i), Nil).collect { case c: Call => c }
+            .flatMap(elementsIn)
+    case _ => ownElements(e)
+
+  private def ownElements(e: Expression): Set[Held] =
+      heldBy(e).filter(_.isElement).map(_.copy(isElement = false))
+
+  /** The variable that `e` is, also where a temporary stands for it. */
+  private def holdersOf(e: Expression): List[Holder] = e match
+    case i: Identifier if i.name.startsWith("<tmp-") =>
+        temporaries.getOrElse(variable(i), Nil).flatMap(holdersOf)
+    case block: Block =>
+        block.astChildren.collectAll[Expression].lastOption.toList.flatMap(holdersOf)
+    case branches: ControlStructure =>
+        branches.astChildren.collectAll[Block].flatMap(holdersOf).toList.distinct
+    case call: Call if call.name == Operators.assignment =>
+        call.argumentOption(1).toList.flatMap(holdersOf)
+    case call: Call if call.name == Operators.indexAccess =>
+        call.argumentOption(1).toList.flatMap(holdersOf)
+    case _ => holderOf(e).toList
+
+  private def variable(i: Identifier): Option[Holder] =
+      i._refOut.collectFirst { case d: Declaration => variable(d) }
+
+  private lazy val temporaries: Map[Option[Holder], List[Expression]] =
+      cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2).flatMap(a =>
+          a.argument(1) match
+            case i: Identifier if i.name.startsWith("<tmp-") => Some(variable(i) -> a.argument(2))
+            case _                                           => None
+      ).toList.groupMap(_._1)(_._2)
+
+  /** `handlers << handler` */
+  private def addElement(call: Call): Boolean =
+      call.argument.filter(_.argumentIndex > 0).l.lastOption.exists { added =>
+        val functions = functionsIn(added).map(Held(_, true))
+        functions.nonEmpty &&
+        receiverOf(call).toList.flatMap(holdersOf).count(add(_, functions)) > 0
+      }
+
+  /** `handlers.each { |handler| ... }`: the block is given what the list holds. */
+  private def handElements(call: Call): Boolean =
+      receiverOf(call).toSet.flatMap(elementsIn) match
+        case none if none.isEmpty => false
+        case functions =>
+            call.argument.collectAll[MethodRef].flatMap(_._refOut).collect {
+                case block: Method => block
+            }.flatMap(_.parameter.filter(_.index > 0)).count(p => add(variable(p), functions)) > 0
 
   /** What the assignment makes its target hold. */
   private def assign(assignment: Call): Boolean =
@@ -124,6 +184,9 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
       val assignments = cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2).l
       val calls       = cpg.call.filterNot(_.name.startsWith("<operator>")).l
       val linked      = calls.map(c => c -> calleesOf(c)).filter(_._2.nonEmpty)
+      val unlinked    = calls.filter(c => calleesOf(c).isEmpty)
+      val added       = unlinked.filter(c => AddsElement(c.name))
+      val blocks      = unlinked.filter(_.argument.exists(_.isInstanceOf[MethodRef]))
       val returns = cpg.ret.flatMap(r =>
           r.astChildren.collectAll[Expression].map(r.method -> _)
       ).l
@@ -134,6 +197,8 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
         rounds += 1
         changed = assignments.count(assign) > 0
         changed |= returns.count((m, e) => add(Returned(m.id()), heldBy(e))) > 0
+        changed |= added.count(addElement) > 0
+        changed |= blocks.count(handElements) > 0
         changed |= linked.count((call, callees) => handOver(call, callees)) > 0
 
       // `f[x]` is a call when `f` is a function
@@ -183,7 +248,12 @@ object RubyBlockLinker:
 
   private def MakesProc(name: String): Boolean = name == "proc" || name == "lambda"
 
-  private def ReadsElement(name: String): Boolean = name == "fetch" || name == "dig"
+  private val GivesSame = Set("to_proc", "freeze", "dup", "clone", "itself")
+
+  private val ReadsElement =
+      Set("fetch", "dig", "first", "last", "pop", "shift", "sample", "detect", "find")
+
+  private val AddsElement = Set("<<", "push", "append", "unshift", "prepend", "add", "store")
 
   /** A function that a variable holds, itself or as an element of the hash or array it holds. */
   private case class Held(function: Method, isElement: Boolean)
