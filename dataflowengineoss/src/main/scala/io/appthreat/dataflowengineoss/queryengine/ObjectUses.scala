@@ -105,6 +105,8 @@ private[queryengine] object ObjectUses:
     "spl_object_hash"
   )
 
+  private val TakesReference = "=\\s*&\\s*\\$".r
+
   private val Temporary    = "_tmp_\\d+".r
   private val PhpTemporary = "tmp\\d+".r
 
@@ -425,7 +427,7 @@ private[queryengine] object ObjectUses:
       val shared = sharedBy(access)
       if seenByWalk then Use(written = only(), shared = shared)
       else Use(open = only(), written = only(), shared = shared)
-    else if elementWritten(access).exists(!givesOutCaptured(_)) then
+    else if elementWritten(access).exists(e => !givesOutCaptured(e) && !takesReference(e)) then
       val seenByWalk = field.isDefined && enclosingMethod(access).contains(scope.home)
       Use(open = only(!seenByWalk), written = only(), through = field.toSet)
     else
@@ -437,8 +439,8 @@ private[queryengine] object ObjectUses:
     end if
   end memberUse
 
-  /** `$o->list["a"][]` where it is written and `value` is `$o->list`. An array is a value in PHP,
-    * so that this is a write to the property like `$o->list = ...`.
+  /** `$o->list["a"]` where it or an element of it is written and `value` is `$o->list`. An array is
+    * a value in PHP, so that this is a write to the property like `$o->list = ...`.
     */
   @tailrec
   private def elementWritten(value: Call): Option[Call] =
@@ -447,7 +449,15 @@ private[queryengine] object ObjectUses:
             if element.name == Operators.indexAccess && isBase(value) &&
                 ArgumentBinding.isPhp(element) =>
             if isWritten(element) then Some(element) else elementWritten(element)
+        // what the frontend makes of `$o->list[] = ...`
+        case Some(push: Call)
+            if push.name == "array_push" && isBase(value) && ArgumentBinding.isPhp(push) =>
+            Some(value)
         case _ => None
+
+  /** `$o->list[] = &$x`, after which a write to `$x` changes the element. */
+  private def takesReference(element: Call): Boolean =
+      element.inCall.exists(c => TakesReference.findFirstIn(c.code).isDefined)
 
   /** Whether the write stores a function that captured something, or stores, in such a function,
     * something that it captured.

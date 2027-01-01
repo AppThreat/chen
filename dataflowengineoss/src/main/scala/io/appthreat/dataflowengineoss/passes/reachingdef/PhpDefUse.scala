@@ -393,7 +393,8 @@ private[dataflowengineoss] object PhpDefUse:
     Option.when(keyed.size == calls.size && !unpacks)(keyed.toMap)
 
   /** What a read of an element sees of `$a = ["x" => 1, "y" => ["z" => 2]]`: only the element, and
-    * nothing when the array has none of that key. Any other definition is seen as it is.
+    * nothing when the array has none of that key. The same goes for a property of `$a = (object)
+    * ["x" => 1]`. Any other definition is seen as it is.
     */
   def elementSeen(definition: StoredNode, read: StoredNode): Option[StoredNode] =
     def find(
@@ -403,17 +404,37 @@ private[dataflowengineoss] object PhpDefUse:
     ): Option[StoredNode] =
         (value, keys) match
           case (Some(array: Block), Some(key) :: rest) if !key.startsWith("->") =>
-              literalElements(array) match
-                case Some(elements) =>
-                    elements.get(key).flatMap(e => find(e, assignedTo(e), rest))
-                case None => Some(at)
+              findIn(array, key, at, rest)
+          case (Some(ObjectOf(array)), Some(s"->$property") :: rest) =>
+              findIn(array, property, at, rest)
           case _ => Some(at)
+    def findIn(
+      array: Block,
+      key: String,
+      at: StoredNode,
+      rest: List[Option[String]]
+    ): Option[StoredNode] =
+        literalElements(array) match
+          case Some(elements) => elements.get(key).flatMap(e => find(e, assignedTo(e), rest))
+          case None           => Some(at)
     (definition, read) match
-      case (i: Identifier, access: Call) if access.name == Operators.indexAccess =>
+      case (i: Identifier, access: Call)
+          if access.name == Operators.indexAccess || access.name == Operators.fieldAccess =>
           pathOf(outermost(access)).filter(_.variable == i.name).fold(Some(i)) { path =>
               find(i, assignedTo(i), path.keys)
           }
       case _ => Some(definition)
+  end elementSeen
+
+  /** The array in `(object) [...]`. */
+  private object ObjectOf:
+    def unapply(value: Expression): Option[Block] =
+        value match
+          case cast: Call
+              if cast.name == Operators.cast &&
+                  cast.argumentOption(1).exists(_.code.equalsIgnoreCase("object")) =>
+              cast.argumentOption(2).collect { case array: Block => array }
+          case _ => None
 
   /** The value that `target = value` assigns. */
   private def assignedTo(target: StoredNode): Option[Expression] =
@@ -422,9 +443,9 @@ private[dataflowengineoss] object PhpDefUse:
             e.inCall.find(_.name == Operators.assignment).flatMap(_.argumentOption(2))
         case _ => None
 
-  /** `$o->p = v`, also of a part of the property. */
+  /** `$o->p = v`, also of a part of the property, and of an object in an array: `$a[0]->p = v`. */
   def isPropertyWrite(target: StoredNode): Boolean =
-      pathOf(target).flatMap(_.keys.headOption).flatten.exists(_.startsWith("->"))
+      pathOf(target).exists(_.keys.flatten.exists(_.startsWith("->")))
 
   /** Whether `node` is the variable, or a part of it, in a place where nothing is assigned to it.
     */
@@ -452,7 +473,49 @@ private[dataflowengineoss] object PhpDefUse:
                   access.name == Operators.indexAccess && !isPropertyWrite(access) &&
                   param.exists(p => ArrayTypes.contains(p.typeFullName.toLowerCase))
               case _ => false
+        // `sort($p)` sorts the array of the callee
+        case i: Identifier =>
+            i.inCall.exists(c =>
+                c.methodFullName == c.name &&
+                    WritesVariable.get(c.name).exists(_ == i.argumentIndex)
+            )
         case _ => false
+
+  /** The functions of PHP that give one of their arguments, a variable, another value, and that do
+    * not change an object.
+    */
+  private val WritesVariable = scala.Predef.Map(
+    "preg_match"     -> 3,
+    "preg_match_all" -> 3,
+    "parse_str"      -> 2,
+    "similar_text"   -> 3,
+    "str_ireplace"   -> 4,
+    "str_replace"    -> 4
+  ) ++ List(
+    "array_multisort",
+    "array_pop",
+    "array_push",
+    "array_shift",
+    "array_splice",
+    "array_unshift",
+    "arsort",
+    "asort",
+    "end",
+    "krsort",
+    "ksort",
+    "natcasesort",
+    "natsort",
+    "next",
+    "prev",
+    "reset",
+    "rsort",
+    "settype",
+    "shuffle",
+    "sort",
+    "uasort",
+    "uksort",
+    "usort"
+  ).map(_ -> 1)
 
   private val ArrayTypes = scala.Predef.Set("any", "array", "?array", "mixed", "iterable")
 
