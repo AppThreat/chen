@@ -231,7 +231,7 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
 
           expr match
             case x @ OperatorAssignment(lhs, op, rhs) =>
-                val loweredAssignment = lowerAssignmentOperator(lhs, rhs, op, x.span)
+                val loweredAssignment = lowerValueOfAssignmentOperator(lhs, rhs, op, x.span)
                 astsForStatement(transform(loweredAssignment))
             case x =>
                 astsForStatement(transform(expr))
@@ -430,7 +430,7 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
         case UntilExpression(condition, body) =>
             UntilExpression(condition, withValuesOfBreaks(body, transform))(node.span)
         case OperatorAssignment(lhs, op, rhs) =>
-            val loweredNode = lowerAssignmentOperator(lhs, rhs, op, node.span)
+            val loweredNode = lowerValueOfAssignmentOperator(lhs, rhs, op, node.span)
             transformLastRubyNodeInControlFlowExpressionBody(
               loweredNode,
               transform,

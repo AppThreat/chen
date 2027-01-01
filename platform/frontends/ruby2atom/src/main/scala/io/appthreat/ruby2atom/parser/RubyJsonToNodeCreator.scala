@@ -1479,9 +1479,9 @@ class RubyJsonToNodeCreator(
       case "raise"          => visitRaise(obj)
       case "include" if !hasReceiver && obj.visitArray(ParserKeys.Arguments).size == 1 =>
           visitInclude(obj)
-      case "attr_reader" | "attr_writer" | "attr_accessor" => visitFieldDeclaration(obj)
-      case "private" | "public" | "protected"              => visitAccessModifier(obj)
-      case "private_class_method" | "public_class_method"  => visitMethodAccessModifier(obj)
+      case name if FieldsDeclaration.isDeclaredBy(name)   => visitFieldDeclaration(obj)
+      case "private" | "public" | "protected"             => visitAccessModifier(obj)
+      case "private_class_method" | "public_class_method" => visitMethodAccessModifier(obj)
       case requireLike if ImportCallNames.contains(requireLike) && !hasReceiver =>
           visitRequireLike(obj)
       // with one argument it is another method, such as `ActiveSupport::Autoload#autoload`

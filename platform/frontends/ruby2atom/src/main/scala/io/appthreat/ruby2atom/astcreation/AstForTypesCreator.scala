@@ -302,7 +302,7 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
   ): Seq[Ast] =
       nameNode match
         case nameAsSymbol: StaticLiteral if nameAsSymbol.isSymbol =>
-            val fieldName   = nameAsSymbol.innerText.prepended('@')
+            val fieldName   = nameAsSymbol.innerText.prependedAll(node.sigil)
             val memberNode_ = memberNode(nameAsSymbol, fieldName, code(node), Defines.Any)
             val memberAst   = Ast(memberNode_)
             val getterAst =
@@ -311,7 +311,7 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
                 Option.when(node.hasSetter)(astForSetterMethod(node, fieldName)).getOrElse(Nil)
             Seq(memberAst) ++ getterAst ++ setterAst
         case nameAsIdent: SimpleIdentifier =>
-            val fieldName   = nameAsIdent.span.text.prepended('@')
+            val fieldName   = nameAsIdent.span.text.prependedAll(node.sigil)
             val memberNode_ = memberNode(nameAsIdent, fieldName, code(node), Defines.Any)
             val memberAst   = Ast(memberNode_)
             val getterAst =
@@ -324,12 +324,12 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
 
   // creates a `def <name>() { return <fieldName> }` METHOD, for <fieldName> = @<name>.
   private def astForGetterMethod(node: FieldsDeclaration, fieldName: String): Seq[Ast] =
-    val name = fieldName.drop(1)
+    val name = fieldName.dropWhile(_ == '@')
     val code = s"def $name (...)"
     val methodDecl = MethodDeclaration(
       name,
       Nil,
-      StatementList(InstanceFieldIdentifier()(node.span.spanStart(fieldName)) :: Nil)(
+      StatementList(node.variable(fieldName) :: Nil)(
         node.span.spanStart(s"return $fieldName")
       )
     )(node.span.spanStart(code))
@@ -337,10 +337,10 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
 
   // creates a `def <name>=(x) { <fieldName> = x }` METHOD, for <fieldName> = @<name>
   private def astForSetterMethod(node: FieldsDeclaration, fieldName: String): Seq[Ast] =
-    val name = fieldName.drop(1) + "="
+    val name = fieldName.dropWhile(_ == '@') + "="
     val code = s"def $name (...)"
     val assignment = SingleAssignment(
-      InstanceFieldIdentifier()(node.span.spanStart(fieldName)),
+      node.variable(fieldName),
       "=",
       SimpleIdentifier()(node.span.spanStart("x"))
     )(node.span.spanStart(s"$fieldName = x"))

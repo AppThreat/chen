@@ -330,7 +330,8 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
   end astsForCaseExpression
 
   private def astForOperatorAssignmentExpression(node: OperatorAssignment): Ast =
-    val loweredAssignment = lowerAssignmentOperator(node.lhs, node.rhs, node.op, node.span)
+    val loweredAssignment =
+        lowerValueOfAssignmentOperator(node.lhs, node.rhs, node.op, node.span)
     astForControlStructureExpression(loweredAssignment)
 
   private def nilPatternLiteral(span: TextSpan): RubyExpression =

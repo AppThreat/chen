@@ -1,5 +1,6 @@
 package io.appthreat.ruby2atom.astcreation
 import io.appthreat.ruby2atom.astcreation.RubyIntermediateAst.{
+    ElseClause,
     ClassFieldIdentifier,
     ControlFlowStatement,
     DummyNode,
@@ -165,6 +166,19 @@ trait AstCreatorHelper(implicit withSchemaValidation: ValidationMode):
     val condition  = nilCheckCondition(lhs, op, "nil?", span)
     val thenClause = nilCheckThenClause(lhs, rhs, span)
     nilCheckIfStatement(condition, thenClause, span)
+
+  /** The same where the value is used: `@a ||= b` is `@a` when nothing is assigned. */
+  protected def lowerValueOfAssignmentOperator(
+    lhs: RubyExpression,
+    rhs: RubyExpression,
+    op: String,
+    span: TextSpan
+  ): RubyExpression & ControlFlowStatement =
+      lowerAssignmentOperator(lhs, rhs, op, span) match
+        case branch: IfExpression =>
+            val unchanged = ElseClause(StatementList(lhs :: Nil)(lhs.span))(lhs.span)
+            branch.copy(elseClause = Option(unchanged))(branch.span)
+        case other => other
 
   /** Generates the required `.nil?` check condition used in the lowering of `||=` and `&&=`
     */

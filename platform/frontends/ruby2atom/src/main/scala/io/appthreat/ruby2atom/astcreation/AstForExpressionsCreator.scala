@@ -26,6 +26,14 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
     */
   protected val baseAstCache = mutable.Map.empty[Any, String]
 
+  /** `(@a ||= b)` */
+  private def withValueOfLast(node: StatementList): StatementList =
+      node.statements.lastOption match
+        case Some(a: OperatorAssignment) =>
+            val value = lowerValueOfAssignmentOperator(a.lhs, a.rhs, a.op, a.span)
+            StatementList(node.statements.init :+ value)(node.span)
+        case _ => node
+
   protected def astForExpression(node: RubyExpression): Ast = node match
     case ExternalConstantRef(constant)          => astForExternalConstant(node, constant)
     case node: ControlFlowStatement             => astForControlStructureExpression(node)
@@ -59,7 +67,7 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
     case node: RubyCallWithBlock[?]             => astForCallWithBlock(node)
     case node: RightwardMatch                   => astForRightwardMatch(node)
     case node: SelfIdentifier                   => astForSelfIdentifier(node)
-    case node: StatementList                    => astForStatementList(node)
+    case node: StatementList                    => astForStatementList(withValueOfLast(node))
     case node: MultipleAssignment => blockAst(blockNode(node), astsForStatement(node).toList)
     case node: ReturnExpression   => astForReturnExpression(node)
     case node: AccessModifier     => astForSimpleIdentifier(node.toSimpleIdentifier)
@@ -598,7 +606,8 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
 
                         cfNode match
                           case x @ OperatorAssignment(lhs, op, rhs) =>
-                              val loweredNode = lowerAssignmentOperator(lhs, rhs, op, x.span)
+                              val loweredNode =
+                                  lowerValueOfAssignmentOperator(lhs, rhs, op, x.span)
                               astForExpression(transform(loweredNode))
                           case x =>
                               astForExpression(transform(cfNode))

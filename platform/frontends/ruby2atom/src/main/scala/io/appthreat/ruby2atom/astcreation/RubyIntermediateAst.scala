@@ -130,11 +130,26 @@ object RubyIntermediateAst:
     span: TextSpan
   ) extends RubyExpression(span)
       with AllowedTypeDeclarationChild:
-    def hasGetter: Boolean = text.startsWith("attr_reader") || text.startsWith("attr_accessor")
-    def hasSetter: Boolean = text.startsWith("attr_writer") || text.startsWith("attr_accessor")
+    def hasGetter: Boolean = !accessType.endsWith("writer")
+    def hasSetter: Boolean = !accessType.endsWith("reader")
+
+    /** `cattr_accessor :level` is about `@@level`. */
+    private val isOfClass = accessType.contains("attr_") && !accessType.startsWith("attr_")
+    def sigil: String     = if isOfClass then "@@" else "@"
+
+    def variable(name: String): RubyExpression =
+      val at = span.spanStart(name)
+      if isOfClass then ClassFieldIdentifier()(at) else InstanceFieldIdentifier()(at)
 
     def isSplattingFieldDecl: Boolean =
         fieldNames.length == 1 && fieldNames.head.isInstanceOf[SplattingRubyNode]
+
+  object FieldsDeclaration:
+    /** `attr_reader` of Ruby and the attributes of a class itself in ActiveSupport */
+    private val Declares =
+        """(?:attr|[cm]attr|thread_[cm]attr)_(?:reader|writer|accessor)|class_attribute""".r
+
+    def isDeclaredBy(method: String): Boolean = Declares.matches(method)
 
   sealed trait ProcedureDeclaration extends RubyStatement:
     def methodName: String
