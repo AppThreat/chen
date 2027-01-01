@@ -1,0 +1,29 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCallLinker.scala
+  s_0cb376f166bfad::t_dafdb52a7155b9 5-12,16-18,26-39,45,48-195,197,199,202,204-208,210-300,303-326,328-426,428-432,434-546
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCoreMethods.scala
+  s_0cb376f166bfad::t_34b70512f30122 1-69
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/layers/CallGraph.scala
+  s_0cb376f166bfad::t_35db22da0a4c89 12,30-31
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/RubyBlockLinker.scala
+  s_0cb376f166bfad::t_435486a193d4e6 1-190
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/ArgumentBinding.scala
+  s_0cb376f166bfad::t_3361a4c40a4721 268
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/RubyBlocks.scala
+  s_0cb376f166bfad::t_3848d6544d8d96 1-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "85778d04b17da5b206487b5ba3899af321bcae3d",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
