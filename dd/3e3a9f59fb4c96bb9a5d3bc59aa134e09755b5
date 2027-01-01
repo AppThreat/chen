@@ -1,0 +1,23 @@
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_0cb376f166bfad::t_59073f60f1fa00 134,644-939
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_0cb376f166bfad::t_6fb0d257669225 1168-1595
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/dataflow/RubyFlowProgramsTests.scala
+  s_0cb376f166bfad::t_dc3423af30f5ca 112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dd3e3a9f59fb4c96bb9a5d3bc59aa134e09755b5",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
