@@ -1,0 +1,27 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "components": [
+    {
+      "type": "library",
+      "group": "guzzlehttp",
+      "name": "guzzle",
+      "version": "7.8.1",
+      "purl": "pkg:composer/guzzlehttp/guzzle@7.8.1",
+      "properties": [
+        { "name": "internal:Namespaces", "value": "GuzzleHttp\\Client" }
+      ]
+    },
+    {
+      "type": "framework",
+      "group": "guzzlehttp",
+      "name": "psr7",
+      "version": "2.6.2",
+      "description": "PSR-7 message implementation",
+      "purl": "pkg:composer/guzzlehttp/psr7@2.6.2",
+      "properties": [
+        { "name": "internal:Namespaces", "value": "GuzzleHttp\\Psr7" }
+      ]
+    }
+  ]
+}
