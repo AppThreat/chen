@@ -238,7 +238,7 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
       case node: MemberCallWithBlock => returnAstForRubyCall(node)
       case node: SimpleCallWithBlock => returnAstForRubyCall(node)
       case _: (LiteralExpr | BinaryExpression | UnaryExpression | SimpleIdentifier | SelfIdentifier | IndexAccess |
-              Association | YieldExpr | RubyCall | RubyFieldIdentifier | HereDocNode | Unknown) =>
+              Association | YieldExpr | RubyCall | RubyFieldIdentifier | HereDocNode | ProcOrLambdaExpr | Unknown) =>
           astForReturnExpression(ReturnExpression(List(node))(node.span)) :: Nil
       case node: SingleAssignment =>
           astForSingleAssignment(node) :: List(
