@@ -1,0 +1,53 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFrameworkSemantics.scala
+  s_0cb376f166bfad::t_2f5c75e834cd7b 77-86
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 6,45,101-106,168-170,172-184,202,204
+  s_0cb376f166bfad::t_98a7fd50cf57df 171
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_2f5c75e834cd7b 7,115-117,143-144,166-167,169-174,180,226-232
+  s_0cb376f166bfad::t_6d62d3692a82dd 1-6,8-114,118-142,145-165,168,175-179,181-199,201-225,233-255
+  s_0cb376f166bfad::t_5647b03da2f6b5 200
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/CallSemantics.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 48-51,58-59
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 120-127,179,181-182,230-244,250-252,259-265
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAccessors.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 25-32,41-44,47-76,104,111
+  s_0cb376f166bfad::t_2f5c75e834cd7b 45-46
+  s_0cb376f166bfad::t_a4f55d2e5d7b41 107-110
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0cb376f166bfad::t_6d62d3692a82dd 78-79,131,134-138,379,561-564
+  s_0cb376f166bfad::t_85a92670ca9237 172-174
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpReceivers.scala
+  s_0cb376f166bfad::t_4a8377e969dd0b 1-113
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_1d6eee76cfdf8c 104-106,152-153,264-268
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_e2efdd49f2b559::t_bbf02d6fd2eadf 576-641
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0cb376f166bfad::t_e8195b2470f079 1669,1804-1805,1821-1822
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e03798d51d00c4bc9e235471c11990e498fff2d3",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_e2efdd49f2b559": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37b9288b-9568-4149-9642-87554adec5cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
