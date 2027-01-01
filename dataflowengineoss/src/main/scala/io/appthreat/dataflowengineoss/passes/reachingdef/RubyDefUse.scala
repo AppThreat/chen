@@ -17,13 +17,16 @@ private[dataflowengineoss] object RubyDefUse:
     */
   def textOf(expression: Expression): String =
     val code = expression.code
-    if code.contains("<tmp-") then Temporary.replaceAllIn(code, "") else code
+    if code.contains("<tmp-") && ArgumentBinding.isRuby(expression) then
+      Temporary.replaceAllIn(code, "")
+    else code
 
   private val Temporary = """<tmp-\d+> = """.r
 
   /** `<tmp-0> = a.b`, the first part of a chain. */
   def isTemporary(call: Call): Boolean =
-      call.name == Operators.assignment && OfChain.findPrefixOf(call.code).isDefined
+      call.name == Operators.assignment && OfChain.findPrefixOf(call.code).isDefined &&
+          ArgumentBinding.isRuby(call)
 
   // `<tmp-p0>` holds a value of `a, b = b, a`
   private val OfChain = """<tmp-\d""".r

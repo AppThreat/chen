@@ -183,10 +183,10 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
         case ControlStructureTypes.MATCH =>
             cfgForMatchExpression(node)
         case ControlStructureTypes.THROW
-            if ArgumentBinding.isPhp(entryNode) || ArgumentBinding.isRuby(entryNode) =>
+            if isRuby || ArgumentBinding.isPhp(entryNode) =>
             // the operand is evaluated first, and a `catch` around the statement can run after it
             cfgForChildren(node) ++ cfgForSingleNode(node)
-        case CatchClause | FinallyClause =>
+        case CatchClause | FinallyClause if isRuby =>
             cfgForChildren(node)
         case ControlStructureTypes.YIELD =>
             // the operands are evaluated, the value is handed out, and the method goes on
@@ -522,8 +522,9 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
           entryNode = conditionCfg.entryNode,
           edges = diffGraphs ++ conditionCfg.edges ++ trueCfg.edges ++ falseCfg.edges,
           fringe = {
-              // `if c; else x = 1; end` goes on after an empty branch as well
-              if trueCfg.entryNode.isDefined || node.whenTrue.isEmpty then trueCfg.fringe
+              // Ruby's `if c; else x = 1; end` goes on after the empty branch as well
+              if !isRuby || trueCfg.entryNode.isDefined || node.whenTrue.isEmpty then
+                trueCfg.fringe
               else conditionCfg.fringe.withEdgeType(TrueEdge)
           } ++ {
               if falseCfg.entryNode.isDefined then
@@ -610,6 +611,8 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
     end if
   end cfgForTryStatement
 
+  private val isRuby = ArgumentBinding.isRuby(entryNode)
+
   // the clauses of a `begin`, which ruby2atom keeps as control structures
   private val CatchClause   = "CATCH"
   private val FinallyClause = "FINALLY"
@@ -618,7 +621,7 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
     * variable: the handler sees what was assigned up to there.
     */
   private def raisesWithin(body: Option[AstNode]): List[Cfg] =
-      if !ArgumentBinding.isRuby(entryNode) then Nil
+      if !isRuby then Nil
       else
         val statements =
             body.toList.flatMap(_.astChildren.l).map(cfgFor).filter(_.entryNode.isDefined)

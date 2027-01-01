@@ -323,9 +323,20 @@ object ArgumentBinding:
   private val languages =
       java.util.Collections.synchronizedMap(new java.util.WeakHashMap[overflowdb.Graph, String]())
 
+  // The language is asked for single nodes by all threads of a query, and nearly always of the
+  // same graph. The answer for the last one needs no lock.
+  @volatile private var last: (java.lang.ref.WeakReference[overflowdb.Graph], String) =
+      (new java.lang.ref.WeakReference(null), "")
+
   private def languageOf(node: StoredNode): String =
-      languages.computeIfAbsent(
-        node.graph,
+    val graph = node.graph
+    val known = last
+    if graph != null && (known._1.get() eq graph) then known._2
+    else
+      val language = languages.computeIfAbsent(
+        graph,
         graph => new Cpg(graph).metaData.language.headOption.getOrElse("")
       )
+      last = (new java.lang.ref.WeakReference(graph), language)
+      language
 end ArgumentBinding
