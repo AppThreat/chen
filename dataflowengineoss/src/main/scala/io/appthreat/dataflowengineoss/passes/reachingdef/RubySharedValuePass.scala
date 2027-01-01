@@ -134,8 +134,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               access
       } match
         case Some(access) =>
-            val key = access.argumentOption(2).collect { case l: Literal => l.code }
-            Occurrence(variable, access, key)
+            Occurrence(variable, access, RubyDefUse.fixedKey(access))
         case None => Occurrence(variable, variable, None)
 
   /** Where a read of the element, or of the variable that holds it, takes its value from. */

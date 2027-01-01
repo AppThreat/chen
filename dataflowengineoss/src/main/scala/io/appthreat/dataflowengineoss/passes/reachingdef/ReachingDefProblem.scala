@@ -309,6 +309,37 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
   private def textOf(call: Call): String =
       if isRuby then RubyDefUse.textOf(call) else call.code
 
+  /** The reads and writes of elements and attributes in a Ruby method, by the object around them.
+    */
+  private lazy val partsByObject: Map[String, List[Call]] =
+      if !isRuby then Map.empty
+      else
+        method.call.filter(c => isFieldAccess(c.name) || c.name == Operators.indexAccess).l
+            .flatMap(c => RubyDefUse.objectsAround(c).map(o => RubyDefUse.textOf(o) -> c))
+            .groupMap(_._1)(_._2)
+
+  /** What an assignment to a Ruby variable replaces along with it: `list[0]` in `list = []`. */
+  private def partsOf(assigned: Expression): Iterator[Call] =
+      if isRuby && RubyDefUse.isAssigned(assigned) then
+        partsByObject.getOrElse(RubyDefUse.textOf(assigned), Nil).iterator
+      else Iterator.empty
+
+  /** `list.clear`, which the frontend writes as an access, leaves nothing in the list. */
+  private def killsOfClear(
+    allIdentifiers: Map[String, List[CfgNode]]
+  ): List[(StoredNode, mutable.BitSet)] =
+      if !isRuby then Nil
+      else
+        method.call.filter(RubyDefUse.emptiesReceiver).l.flatMap { cleared =>
+            cleared.argumentOption(1).collect { case i: Identifier =>
+                val old =
+                    allIdentifiers.getOrElse(i.name, Nil) ++ partsByObject.getOrElse(i.name, Nil)
+                cleared -> mutable.BitSet(old.collect {
+                    case x if nodeToNumber.contains(x) => Definition.fromNode(x, nodeToNumber)
+                }*)
+            }
+        }
+
   private lazy val staticReceivers = StaticReceivers(method)
 
   /** PHP's `$$name`, which php2atom writes as the identifier `name` with the code `$$name`: it is
@@ -411,7 +442,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
     // We filter out field accesses to ensure that they propagate
     // taint unharmed.
 
-    method.call
+    val kills = method.call
         .filterNot { call =>
             try
               call == null || isGenericMemberAccessName(call.name)
@@ -426,7 +457,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                   // If we can't process this call, return empty kill set
                   call -> mutable.BitSet()
         }
-        .toMap
+    (kills ++ killsOfClear(allIdentifiers)).toMap
   end initKill
 
   /** The only way in which a call can kill another definition is by generating a new definition for
@@ -461,11 +492,15 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                 catch
                   case _: Exception => Iterator.empty
 
-            sameIdentifiers ++ sameObjects
+            sameIdentifiers ++ sameObjects ++ partsOf(identifier)
         case call: Call =>
             // `self.name` in Ruby can be the attribute that is assigned and a call that reads it
-            allCalls(textOf(call)).iterator
-                .filter(x => x.id != call.id && (!isRuby || x.name == call.name))
+            // and `list[i]` is another element once `i` has changed
+            (if isRuby && RubyDefUse.hasComputedKey(call) then Iterator.empty
+             else
+               allCalls(textOf(call)).iterator
+                   .filter(x => x.id != call.id && (!isRuby || x.name == call.name))
+            ) ++ partsOf(call)
         case _ => Iterator.empty
       definedNodes
           // It can happen that the CFG is broken and contains isolated nodes,

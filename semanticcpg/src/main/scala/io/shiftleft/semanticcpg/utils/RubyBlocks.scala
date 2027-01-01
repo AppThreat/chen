@@ -91,6 +91,7 @@ object RubyBlocks:
     "then",
     "yield_self",
     "map!",
+    "sum",
     "collect!",
     "each_with_object",
     "with_object",
@@ -102,7 +103,7 @@ object RubyBlocks:
   private val Folds           = Set("inject", "reduce")
   private val WithIndex       = Set("each_with_index", "with_index", "each_with_index_from")
   private val CountedReceiver = """\.(?:each_with_index|with_index(?:\(\d+\))?)\)\.""".r
-  private val MadeByBlock     = """(?:::)?(?:Hash|Thread|Fiber)\.new\b""".r
+  private val MadeByBlock     = """(?:::)?(?:Array|Hash|Thread|Fiber)\.new\b""".r
   private val WithObject      = Set("each_with_object", "with_object")
   private val HandsOnNumbers  = Set("times", "upto", "downto", "step", "each_index")
 

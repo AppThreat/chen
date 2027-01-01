@@ -66,7 +66,9 @@ class DdgGenerator(
         new UsageAnalyzer(problem, in, matchBaseChain = javaScript, php = php, isRuby)
 
     def addEdge(from: StoredNode, to: StoredNode, variable: String = ""): Unit =
-        if !(isRuby && (RubyDefUse.holdsNothing(to) || RubyDefUse.isReadOfField(from, to))) then
+        if !(isRuby && (RubyDefUse.holdsNothing(to) || RubyDefUse.isReadOfField(from, to) ||
+              RubyDefUse.isReplaced(to) && !RubyDefUse.isSameCall(from, to)))
+        then
           this.addEdge(from, to, variable)
 
     /** Add an edge from the entry node to each node that does not have other incoming definitions.
@@ -95,7 +97,9 @@ class DdgGenerator(
               edgesToAdd.foreach { inNode =>
                   addEdge(inNode, block, nodeToEdgeLabel(inNode))
               }
-              if edgesToAdd.nonEmpty then
+              // what a Ruby block takes from around it arrives at the variable itself
+              if isRuby then addEdge(node, block, nodeToEdgeLabel(node))
+              if isRuby || edgesToAdd.nonEmpty then
                 addEdge(block, towards)
           case Some(node: Call) =>
               // `x = (log; options[:name])`
@@ -614,6 +618,10 @@ private class UsageAnalyzer(
       case base: Expression => definition.part.exists(RubyDefUse.isOtherPart(base, _))
       case _                => false
     )
+    def mayBeSameElement(definition: DefinitionFacts): Boolean = isRuby && (use match
+      case element: Call => definition.part.exists(RubyDefUse.mayBeSameElement(element, _))
+      case _             => false
+    )
     lazy val isWhole: Boolean = use match
       case object_ : Expression => RubyDefUse.isWhole(object_)
       case _                    => true
@@ -641,7 +649,8 @@ private class UsageAnalyzer(
           case param: MethodParameterIn => List(param.name, param.code).distinct
           case call: Call if indirectionAccessSet.contains(call.name) =>
               call.argumentOption(1).map(_.code).toList
-          case call: Call => List(textOf(call))
+          case call: Call if isRuby && call.name == Operators.formattedValue => Nil
+          case call: Call                                                    => List(textOf(call))
           case identifier: Identifier =>
               List(identifier.name, identifier.code).distinct ++ changedPlace.map(textOf)
           case _ => Nil
@@ -724,6 +733,7 @@ private class UsageAnalyzer(
   private def isUsing(use: UseFacts, definition: DefinitionFacts): Boolean =
       use.isNamedAtRunTime == definition.isNamedAtRunTime &&
           (sameVariable(use, definition) || isContainer(use, definition) ||
+              use.mayBeSameElement(definition) ||
               isPart(use, definition) || isAlias(use, definition))
 
   /** Compares arguments of calls with incoming definitions to see if they refer to the same
@@ -814,9 +824,13 @@ private class UsageAnalyzer(
 
   private def nodeToString(node: StoredNode): Option[String] =
       node match
-        case ident: Identifier     => Some(ident.name)
-        case exp: Expression       => Some(textOf(exp))
-        case p: MethodParameterIn  => Some(p.name)
-        case p: MethodParameterOut => Some(p.name)
-        case _                     => None
+        // the text `a` in `"a #{b}"`, which Ruby's frontend writes without quotes, is no variable
+        case _: Literal if isRuby                                          => None
+        case part: Call if isRuby && part.name == Operators.formattedValue => None
+        case _: Block if isRuby                                            => None
+        case ident: Identifier                                             => Some(ident.name)
+        case exp: Expression                                               => Some(textOf(exp))
+        case p: MethodParameterIn                                          => Some(p.name)
+        case p: MethodParameterOut                                         => Some(p.name)
+        case _                                                             => None
 end UsageAnalyzer

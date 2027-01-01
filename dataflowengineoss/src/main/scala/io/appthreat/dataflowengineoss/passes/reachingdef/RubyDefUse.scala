@@ -62,6 +62,37 @@ private[dataflowengineoss] object RubyDefUse:
             objectOf(access).filterNot(isSelf).toList.flatMap(o => o :: around(o))
         case _ => Nil
 
+  /** The object that `access` reads a part of, and those around it. */
+  def objectsAround(access: Call): List[Expression] =
+      objectOf(access).filterNot(isSelf).toList ++ outerObjects(access)
+
+  /** Whether the expression is what a plain assignment gives a new value. */
+  def isAssigned(target: Expression): Boolean =
+      target.argumentIndex == 1 && target._argumentIn.exists {
+          case c: Call => c.name == Operators.assignment
+          case _       => false
+      }
+
+  def hasComputedKey(access: Call): Boolean =
+      access.name == Operators.indexAccess && fixedKey(access).isEmpty
+
+  /** `list.clear` */
+  def emptiesReceiver(access: Call): Boolean =
+      access.name == Operators.fieldAccess && nameOf(access) == "clear"
+
+  /** Whether `receiver` is given a new content, as `text` is by `text.replace(other)`. */
+  def isReplaced(receiver: StoredNode): Boolean = receiver match
+    case e: Expression if e.argumentIndex == 0 =>
+        e._argumentIn.exists {
+            case c: Call => c.name == "replace" && c.argument.size == 2 && !isResolved(c)
+            case _       => false
+        }
+    case _ => false
+
+  /** Whether the two are written in one call. */
+  def isSameCall(a: StoredNode, b: StoredNode): Boolean =
+      a._argumentIn.hasNext && a._argumentIn.toList == b._argumentIn.toList
+
   private def objectOf(access: Call): Option[Expression] =
       access.argumentOption(1).flatMap {
           case held: Call if isTemporary(held) => held.argumentOption(2)
@@ -88,12 +119,31 @@ private[dataflowengineoss] object RubyDefUse:
   private def nameOfPart(access: Call): Option[String] =
       access.argumentOption(2).filter(_ =>
           access.name == Operators.fieldAccess || access.name == Operators.indexAccess
-      ).collect {
-          case key: Literal => key.code
+      ).flatMap {
+          case key: Literal => fixedKey(access)
           case field: FieldIdentifier
               if !RubyCoreMethods.givesNewValue(field.code) && field.code != "attributes" =>
-              field.code
+              Some(field.code)
+          case _ => None
       }
+
+  /** The key of `list[0]` or `row[:name]`. Any element may be meant by `list[-1]`, `list[0, 2]` and
+    * a key that is computed.
+    */
+  def fixedKey(access: Call): Option[String] =
+      if access.argument.exists(_.argumentIndex > 2) then None
+      else
+        access.argumentOption(2).collect {
+            case key: Literal if !key.code.startsWith("-") && !key.code.contains("..") => key.code
+        }
+
+  /** Whether two accesses to elements of one object, which are written in different ways, can be
+    * about the same element.
+    */
+  def mayBeSameElement(a: Call, b: Call): Boolean =
+      a.name == Operators.indexAccess && b.name == Operators.indexAccess &&
+          (fixedKey(a).isEmpty || fixedKey(b).isEmpty) &&
+          objectOf(a).map(textOf).exists(objectOf(b).map(textOf).contains)
 
   /** Whether the object as a whole is used, rather than a part of it. */
   def isWhole(use: Expression): Boolean =
