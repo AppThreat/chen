@@ -1606,7 +1606,7 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
     cRoutePatterns.foreach { pattern =>
       atom.method.fullName(pattern).parameter.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
       atom.call
-          .where(_.methodFullName(pattern))
+          .methodFullName(pattern)
           .argument
           .isLiteral
           .newTagNode(FRAMEWORK_ROUTE)
@@ -1618,7 +1618,7 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
     // Tag route calls
     PYTHON_ROUTES_CALL_REGEXES.foreach { regex =>
         atom.call
-            .where(_.methodFullName(regex.toString()))
+            .methodFullName(regex.toString())
             .argument
             .isLiteral
             .newTagNode(FRAMEWORK_ROUTE)
@@ -1693,7 +1693,7 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
           .newTagNode(FRAMEWORK_INPUT)
           .store()(using dstGraph)
       atom.call
-          .where(_.methodFullName(pattern))
+          .methodFullName(pattern)
           .argument
           .isLiteral
           .newTagNode(FRAMEWORK_ROUTE)
