@@ -190,11 +190,17 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
       }
 
       "return nothing for graphs of other languages" in {
-          Seq(Languages.PYTHONSRC, Languages.RUBYSRC).foreach { language =>
-              withClue(s"$language must not receive PHP, Java or C flows: ") {
-                  DefaultSemantics.flowsForLanguage(language) shouldBe List.empty
-              }
-          }
+          DefaultSemantics.flowsForLanguage(Languages.PYTHONSRC) shouldBe List.empty
+      }
+
+      "give Ruby graphs the flows of Ruby's operators and no others" in {
+          val flows = DefaultSemantics.flowsForLanguage(Languages.RUBYSRC)
+          flows.map(_.methodFullName).filterNot(_.startsWith("<operator>")) shouldBe List.empty
+          // the element read at an index is not made of the index
+          flows.find(_.methodFullName == Operators.indexAccess).toList.flatMap(_.mappings)
+              .collect { case FlowMapping(ParameterNode(src, _), ParameterNode(dst, _)) =>
+                  src -> dst
+              } shouldBe List(1 -> -1, 2 -> 2)
       }
 
       "give JavaScript graphs the template-literal and fetch mappings and nothing of the other languages" in {
