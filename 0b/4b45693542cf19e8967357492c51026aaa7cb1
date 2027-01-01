@@ -1,0 +1,42 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_e644384cf18f9c 28-29,32,47,50,195-266,466-499,523,594-595
+  s_e2efdd49f2b559::t_42c74c46ddc951 7,30-31,269-270,272,277-281,292-306,320,341-342,345-347,364-382,388-395,465
+  s_0cb376f166bfad::t_cc296f8f734b92 406-409,413-415,419-422,424,428-441
+  s_0cb376f166bfad::t_00e19d508f16da 271,423,425-427,442,447-464
+  s_e2efdd49f2b559::t_fa6458a5d12788 396
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/ReachingDefProblem.scala
+  s_e2efdd49f2b559::t_2703292578c6ac 7,53-57,59-60,127,168-169,181,185,198-199,402-404
+  s_0cb376f166bfad::t_00e19d508f16da 58,115,122-126
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpDefUse.scala
+  s_0cb376f166bfad::t_73dd7397977390 255,367-377
+  s_e2efdd49f2b559::t_2a321a3230c064 378
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/package.scala
+  s_0cb376f166bfad::t_c5e03751ac7547 3-9,11-13,31,35-48
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/EdgeValidator.scala
+  s_0cb376f166bfad::t_126096b885cc24 22,42-43,64-77
+  s_e2efdd49f2b559::t_a1c10b9bdc7fe6 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0b4b45693542cf19e8967357492c51026aaa7cb1",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_e2efdd49f2b559": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37b9288b-9568-4149-9642-87554adec5cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
