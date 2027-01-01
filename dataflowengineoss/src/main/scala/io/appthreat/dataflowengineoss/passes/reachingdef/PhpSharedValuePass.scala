@@ -6,6 +6,7 @@ import io.shiftleft.codepropertygraph.generated.{
     EdgeTypes,
     EvaluationStrategies,
     Languages,
+    ModifierTypes,
     Operators,
     PropertyNames
 }
@@ -13,6 +14,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
 
+import scala.annotation.tailrec
 import scala.collection.mutable
 
 /** Links the places where a PHP value passes from one function to another without being an argument
@@ -27,6 +29,9 @@ import scala.collection.mutable
   *     declares `static`, from one call of the function to the next.
   *   - A property that a class reads in its destructor, or in a method the destructor calls: PHP
   *     runs `__destruct` by itself, so no call leads there.
+  *   - A property of an object that its class keeps in a static property, as a singleton is, since
+  *     every function that asks for the object is given the same one.
+  *   - A property that the class does not have, from and to its `__get` and `__set`.
   *   - A reference, `$b = &$a`, `foreach ($a as &$v)` or `use (&$a)`, between its two names, and a
   *     property of an object that has two names after `$b = $a`.
   *   - A constant, from its `define("X", $x)` to every `X`.
@@ -45,6 +50,8 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkStaticProperties(dstGraph)
         linkStaticVariables(dstGraph)
         linkDestructors(dstGraph)
+        linkSingletons(dstGraph)
+        linkMagicProperties(dstGraph)
         linkReferences(dstGraph)
         linkCapturedReferences(dstGraph)
         linkConstants(dstGraph)
@@ -70,9 +77,7 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
 
   private def occurrence(variable: Expression, name: String): Occurrence =
     val whole = outermost(variable)
-    val keys  = PhpDefUse.pathOf(whole).map(_.keys).getOrElse(Nil)
-    val own   = PhpDefUse.pathOf(variable).map(_.keys.size).getOrElse(0)
-    Occurrence(whole, Path(name, keys.drop(own)))
+    Occurrence(whole, Path(name, PhpDefUse.keysBetween(variable, whole)))
 
   private def link(name: String, all: List[Occurrence], dstGraph: DiffGraphBuilder)(
     share: (Occurrence, Occurrence) => Boolean
@@ -199,35 +204,163 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         m.typeDecl.nonEmpty
     ).l
     if destructors.nonEmpty then
-      val accesses = cpg.call.nameExact(Operators.fieldAccess).filter(_.method != null).flatMap {
-          access =>
-              for
-                field <- access.argumentOption(2).collect { case f: FieldIdentifier =>
-                    f.canonicalName
-                }
-                cls <- access.argumentOption(1).flatMap(classOfObject(_, access.method))
-              yield cls -> occurrence(access, field)
-      }.l.groupMap(_._1)(_._2)
       destructors.foreach { destructor =>
-        val cls    = destructor.typeDecl.fullName.head
-        val family = accesses.filter((other, _) => inherits(other, cls) || inherits(cls, other))
-        val run    = methodsRunBy(destructor)
-        family.values.flatten.toList.groupBy(_.path.variable).foreach((property, all) =>
+        val run = methodsRunBy(destructor)
+        propertiesOf(destructor.typeDecl.fullName.head).foreach((property, all) =>
             link(property, all, dstGraph)((write, read) =>
                 run.contains(read.method) && !run.contains(write.method)
             )
         )
       }
+
+  /** Where each property of the objects of a class is, by its name. */
+  private def propertiesOf(cls: String): Map[String, List[Occurrence]] =
+      accessesByClass.filter((other, _) => inherits(other, cls) || inherits(cls, other))
+          .values.flatten.toList.groupBy(_.path.variable)
+
+  private lazy val accessesByClass: Map[String, List[Occurrence]] =
+      cpg.call.nameExact(Operators.fieldAccess).filter(_.method != null).flatMap { access =>
+          for
+            field <- access.argumentOption(2).collect {
+                case f: FieldIdentifier if !f.code.startsWith("$") => f.canonicalName
+            }
+            cls <- access.argumentOption(1).flatMap(classOfObject(_, access.method))
+          yield cls -> occurrence(access, field)
+      }.l.groupMap(_._1)(_._2)
+
+  // ---- singletons ----
+
+  private def linkSingletons(dstGraph: DiffGraphBuilder): Unit =
+      singletons.foreach { cls =>
+          propertiesOf(cls).foreach((property, all) =>
+              link(property, all, dstGraph)((write, read) =>
+                  write.method != read.method && !isLeftToConstructor(read)
+              )
+          )
+      }
+
+  // the constructor runs before anything else is written to the object
+  private def isLeftToConstructor(read: Occurrence): Boolean = read.method.name == Constructor
+
+  /** The classes that keep an object of their own in a static property. */
+  private lazy val singletons: Set[String] =
+      cpg.call.nameExact(Constructor).filter(_.method != null).flatMap { call =>
+          for
+            made <- Option(call.astParent).collect { case b: Block => b }
+            kept <- made.inCall.filter(c =>
+                c.name.startsWith(Operators.assignment)
+            ).argument(1).collect { case c: Call if isStaticProperty(c) => c }.headOption
+            cls <- classMeant(call.methodFullName.stripSuffix(s"->$Constructor"), call.method)
+            own <- kept.argumentOption(1).flatMap(classNamed(_, call.method))
+            if inherits(cls, own) || inherits(own, cls)
+          yield cls
+      }.toSet
+
+  private def isStaticProperty(access: Call): Boolean =
+      access.name == Operators.fieldAccess && access.argumentOption(2).exists {
+          case f: FieldIdentifier => f.code.startsWith("$")
+          case _                  => false
+      }
+
+  private def classMeant(written: String, method: Method): Option[String] =
+      (written.stripPrefix("\\") match
+        case "self" | "static" => method.typeDecl.fullName.headOption
+        case name              => Some(name)
+      ).filter(typesByName.contains)
+
+  /** The functions that return the object which the class of a singleton keeps. */
+  private lazy val singletonGetters: Map[String, String] =
+      if singletons.isEmpty then Map.empty
+      else
+        cpg.method.isExternal(false).filter(_.typeDecl.nonEmpty).flatMap { method =>
+            method.ast.isReturn.astChildren.collect { case c: Call => c }.flatMap(c =>
+                if isStaticProperty(c) then Some(c)
+                else if c.name == CoalesceAssignment then
+                  c.argumentOption(1).collect { case t: Call if isStaticProperty(t) => t }
+                else None
+            ).flatMap(_ => method.typeDecl.fullName).find(singletons.contains)
+                .map(method.fullName -> _)
+        }.toMap
+
+  // ---- properties that __get and __set stand for ----
+
+  private def linkMagicProperties(dstGraph: DiffGraphBuilder): Unit =
+    val getters = magicMethods(MagicGet)
+    val setters = magicMethods(MagicSet)
+    if getters.nonEmpty || setters.nonEmpty then
+      accessesByClass.foreach { (cls, all) =>
+        val getter = inherited(cls, getters)
+        val setter = inherited(cls, setters)
+        all.filter(o => isMissing(cls, o)).foreach { o =>
+            if o.isTarget && o.path.keys.isEmpty then
+              for
+                method <- setter
+                value  <- o.at.inCall.flatMap(_.argumentOption(2)) if !value.isInstanceOf[Literal]
+                param  <- method.parameter.index(2)
+                use    <- method.ast.isIdentifier.nameExact(param.name)
+              do addEdge(value, use, o.path.variable, dstGraph)
+            else
+              for
+                method <- getter
+                value <- method.ast.isReturn.filter(_.method == method).astChildren
+                    .collect { case e: Expression if !e.isInstanceOf[Literal] => e }
+              do addEdge(value, accessIn(o.at), o.path.variable, dstGraph)
+        }
+      }
     end if
-  end linkDestructors
+  end linkMagicProperties
+
+  private def addEdge(
+    from: Expression,
+    to: Expression,
+    name: String,
+    dstGraph: DiffGraphBuilder
+  ): Unit = dstGraph.addEdge(from, to, EdgeTypes.REACHING_DEF, PropertyNames.VARIABLE, name)
+
+  /** The property itself in `$o->list["a"]`. */
+  @tailrec
+  private def accessIn(at: Expression): Expression =
+      at match
+        case c: Call if c.name == Operators.indexAccess =>
+            c.argumentOption(1) match
+              case Some(base) => accessIn(base)
+              case None       => at
+        case _ => at
+
+  private def magicMethods(name: String): Map[String, Method] =
+      cpg.method.nameExact(name).isExternal(false).flatMap(m => m.typeDecl.fullName.map(_ -> m))
+          .toMap
+
+  private def inherited(cls: String, methods: Map[String, Method]): Option[Method] =
+      if methods.isEmpty then None
+      else methods.collectFirst { case (owner, m) if inherits(cls, owner) => m }
+
+  /** Whether the class has no such property, or has it only for its own code. */
+  private def isMissing(cls: String, o: Occurrence): Boolean =
+    val property = o.path.variable
+    val declared = declaring(cls, property)
+    typesByName.get(declared).flatMap(_.member.find(_.name == property)) match
+      case None => true
+      case Some(member) =>
+          !member.modifier.modifierType.exists(_ == ModifierTypes.PUBLIC) &&
+          !o.method.typeDecl.fullName.exists(in => inherits(in, cls) || inherits(cls, in)) &&
+          member.modifier.modifierType.exists(m =>
+              m == ModifierTypes.PRIVATE || m == ModifierTypes.PROTECTED
+          )
+
+  // ---- classes of objects ----
 
   /** The class of `$this`, or of a variable that is known to hold one of the project's. */
   private def classOfObject(base: Expression, method: Method): Option[String] =
       base match
         case i: Identifier if i.name == "this" => method.typeDecl.fullName.headOption
         case i: Identifier =>
-            (i.typeFullName +: i.dynamicTypeHintFullName).find(typesByName.contains)
+            (i.typeFullName +: (i.dynamicTypeHintFullName ++ i._refOut.collect {
+                case p: MethodParameterIn => p.typeFullName
+            })).find(typesByName.contains)
                 .orElse(classesOfNew.get((method.id(), i.name)))
+        case c: Call => c._callOut.collectAll[Method].map(_.fullName)
+                .flatMap(singletonGetters.get).nextOption()
         case _ => None
 
   /** The class of each variable that a function assigns a `new C`, which is a block. */
@@ -239,7 +372,18 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               made.inCall.nameExact(Operators.assignment).argument(1).isIdentifier
                   .map(i => (call.method.id(), i.name) -> cls)
           case _ => Iterator.empty
-      }.toMap
+      }.toMap ++
+          (if singletonGetters.isEmpty then Nil
+           else
+             cpg.call.nameExact(Operators.assignment).filter(_.method != null).flatMap { c =>
+                 for
+                   target <- c.argumentOption(1).collect { case i: Identifier => i }
+                   value  <- c.argumentOption(2).collect { case v: Call => v }
+                   cls <- value._callOut.collectAll[Method].map(_.fullName)
+                       .flatMap(singletonGetters.get).nextOption()
+                 yield (c.method.id(), target.name) -> cls
+             }.l
+          )
 
   private def inherits(cls: String, from: String): Boolean =
     def search(name: String, depth: Int): Boolean =
@@ -591,15 +735,18 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
 end PhpSharedValuePass
 
 object PhpSharedValuePass:
-  private val Destructor      = "__destruct"
-  private val Constructor     = "__construct"
-  private val GlobalStatement = "global"
-  private val GlobalsArray    = "GLOBALS"
-  private val FileScope       = "<global>"
-  private val Send            = "send"
-  private val CaughtVariable  = "\\$(\\w+)\\)$".r
-  private val TakesReference  = "=\\s*&\\s*\\$".r
-  private val MaxInheritance  = 32
+  private val Destructor         = "__destruct"
+  private val Constructor        = "__construct"
+  private val CoalesceAssignment = "<operator>.assignmentCoalesce"
+  private val MagicGet           = "__get"
+  private val MagicSet           = "__set"
+  private val GlobalStatement    = "global"
+  private val GlobalsArray       = "GLOBALS"
+  private val FileScope          = "<global>"
+  private val Send               = "send"
+  private val CaughtVariable     = "\\$(\\w+)\\)$".r
+  private val TakesReference     = "=\\s*&\\s*\\$".r
+  private val MaxInheritance     = 32
 
   /** How many calls deep, and in how many functions, the throws behind a `try` are looked for. */
   private val MaxThrowDepth = 3

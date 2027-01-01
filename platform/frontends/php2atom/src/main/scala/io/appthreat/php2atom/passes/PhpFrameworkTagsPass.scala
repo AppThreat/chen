@@ -19,6 +19,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Call,
     Expression,
     Identifier,
+    JumpTarget,
     Literal,
     Method,
     MethodParameterIn,
@@ -278,10 +279,6 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
   private def isSynthetic(call: Call): Boolean =
       call.tag.nameExact(AstCreator.SyntheticCallTag).hasNext
 
-  private def enclosingMethod(node: AstNode): Option[Method] =
-      Iterator.iterate(Option(node))(_.flatMap(n => Option(n.astParent)))
-          .takeWhile(_.isDefined).flatten.collectFirst { case m: Method => m }
-
   /** The request input read from `$_SERVER` where [[superglobalReads]] does not see it: an
     * attacker-controlled key of a copy of the array, any value where the keys are gone (`foreach`,
     * `implode`), and the variables that `extract` makes of the keys.
@@ -323,50 +320,62 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
         names.filterNot(i => assigned.contains(i.name))
       }.l
 
-  /** Reads of a superglobal that the script has replaced with constants before them: `$_POST =
-    * array("q" => "ls"); system($_POST["q"]);`. Only an assignment that is a statement of the
-    * method's own body counts, so no path goes around it.
+  /** Reads of a superglobal, or of an element of it, that the script has written before them on
+    * every path: `$_POST["id"] = (int) $_POST["id"]; f($_POST["id"]);`. Such a read holds what was
+    * written and not what the request sent. Where the written value comes from the request, its
+    * flow begins at the read in the assignment.
+    *
+    * There is no control flow graph yet. A write counts when it is a statement of a block that the
+    * read is in, and comes before it, with no label between the two that a `switch` or a `goto`
+    * could enter at.
     */
   private class SuperglobalWrites:
 
-    private val replaced: Map[(Long, String), (Int, Int)] =
-        atom.call.nameExact(Operators.assignment).l.flatMap { assignment =>
-            for
-              target <- assignment.argumentOption(1).collect { case i: Identifier => i }
-              if Sources.superglobals.contains(target.name)
-              value <- assignment.argumentOption(2)
-              if isConstant(value)
-              body   <- Option(assignment.astParent).collect { case b: Block => b }
-              method <- Option(body.astParent).collect { case m: Method => m }
-              at     <- position(assignment)
-            yield (method.id(), target.name) -> at
-        }.groupMapReduce(_._1)(_._2)(Ordering[(Int, Int)].min)
+    private type Path = (String, List[Option[String]])
 
-    private def position(e: Expression): Option[(Int, Int)] =
-        e.lineNumber.map(line => (line.intValue, e.columnNumber.fold(0)(_.intValue)))
+    /** The writes that are statements of a block, by block. */
+    private val writes: Map[Long, List[(Path, Call)]] =
+      val assigned = atom.call.nameExact(Operators.assignment).flatMap(c =>
+          c.argumentOption(1).flatMap(pathOf).map(_ -> c)
+      )
+      val removed = atom.call.nameExact("unset").flatMap(c =>
+          c.argument.flatMap(pathOf).map(_ -> c)
+      )
+      (assigned ++ removed).filter { case ((_, keys), _) => keys.forall(_.isDefined) }
+          .filter((_, call) => call.astParent.isInstanceOf[Block])
+          .toList.groupBy((_, call) => call.astParent.id())
 
-    /** A literal, or an array of literals. */
-    private def isConstant(value: Expression): Boolean =
-        value match
-          case _: Literal => true
-          case block: Block =>
-              block.ast.isCall.forall(c =>
-                  c.name == Operators.assignment || c.name == Operators.indexAccess
-              ) && block.ast.isIdentifier.name.toSetImmutable.size <= 1
-          case _ => false
+    /** The superglobal and the keys that lead to an element of it, `None` for a computed key. */
+    private def pathOf(e: Expression): Option[Path] =
+        superglobalName(e).map(_ -> Nil).orElse(e match
+          case c: Call if c.name == Operators.indexAccess =>
+              c.argumentOption(1).flatMap(pathOf).map((name, keys) =>
+                  (name, keys :+ literalKey(c))
+              )
+          case _ => None
+        )
 
     def overwritten(e: Expression): Boolean =
-      val name = superglobalName(e).orElse(e match
-        case c: Call => c.argumentOption(1).flatMap(superglobalName)
-        case _       => None
-      )
-      replaced.nonEmpty && name.exists(n =>
-          enclosingMethod(e).exists(m =>
-              replaced.get((m.id(), n)).exists(at =>
-                  position(e).exists(Ordering[(Int, Int)].gt(_, at))
-              )
-          )
-      )
+        writes.nonEmpty && pathOf(e).exists { (name, keys) =>
+            statementsAround(e).exists { (block, statement) =>
+                writes.getOrElse(block.id(), Nil).exists { case ((variable, written), call) =>
+                    variable == name && keys.startsWith(written) && call.order < statement.order &&
+                    !block.astChildren.exists(c =>
+                        c.isInstanceOf[JumpTarget] && c.order > call.order &&
+                            c.order <= statement.order
+                    )
+                }
+            }
+        }
+
+    /** The blocks of its function that `e` is in, each with the statement of it that holds `e`. */
+    private def statementsAround(e: Expression): Iterator[(Block, AstNode)] =
+        Iterator.iterate(Option[(AstNode, AstNode)]((e.astParent, e)))(_.flatMap { (parent, _) =>
+            Option.unless(parent.isInstanceOf[Method])(parent)
+                .flatMap(p => Option(p.astParent).map(_ -> p))
+        }).takeWhile(_.isDefined).flatten.collect { case (block: Block, statement) =>
+            (block, statement)
+        }
   end SuperglobalWrites
 
   private def isTaintedServerKey(call: Call): Boolean =

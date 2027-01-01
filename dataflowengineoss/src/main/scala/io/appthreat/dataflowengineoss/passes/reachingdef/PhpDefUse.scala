@@ -6,6 +6,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
+import scala.annotation.tailrec
 import scala.collection.Set
 
 /** The definitions of a PHP method that reach a use without naming the same variable or element.
@@ -66,6 +67,18 @@ private[reachingdef] class PhpDefUse(
   }
 
   private val writesOf: Map[String, List[ToPath]] = pathWrites.groupBy(_.path.variable)
+
+  /** What leaves nothing of the old value: `$a["x"] = v` and `unset($a["x"])`, by variable. */
+  private val replacements: Map[String, List[ToPath]] =
+    val unsets = calls.filter(_.name == Unset).flatMap(call =>
+        call.argument.flatMap(a => pathOf(a).map(ToPath(a, call, _, overwrites = true)))
+    )
+    (pathWrites.filter(_.overwrites) ++ unsets).groupBy(_.path.variable)
+
+  /** The replacements of a single element of an array. */
+  private val elementReplacements: Map[String, List[ToPath]] =
+      replacements.map((variable, writes) => variable -> writes.filter(w => isElement(w.path)))
+          .filter(_._2.nonEmpty)
 
   private val variableWrites: List[ToVariables] = calls.flatMap { call =>
       if call.name.startsWith(Operators.assignment) then
@@ -165,8 +178,8 @@ private[reachingdef] class PhpDefUse(
     def isLive(w: Write): Boolean =
         w.definition != use && numbers.get(w.definition).exists(live.contains)
     def replacedAfter(call: Call): Boolean =
-        named.exists(w =>
-            w.overwrites && w.call != call && w.path.isCertainPrefixOf(path) && isLive(w) &&
+        replacements.getOrElse(path.variable, Nil).exists(w =>
+            w.call != call && w.path.isCertainPrefixOf(path) && isLive(w) &&
                 dominates(w.call, node) && !order.after(w.call).contains(call)
         )
 
@@ -193,6 +206,32 @@ private[reachingdef] class PhpDefUse(
 
     fromElements ++ fromVariables
   end reachingPath
+
+  /** Whether `use` at `node` reads an element that has been written by name, or removed, on every
+    * path since `definition`: nothing of `$a = $_GET` is in `$a["x"]` after `$a["x"] = 1`.
+    */
+  def isReplaced(definition: StoredNode, use: StoredNode, node: StoredNode): Boolean =
+      use match
+        case read: Expression if elementReplacements.nonEmpty =>
+            pathOf(outermost(read)).exists { path =>
+                elementReplacements.getOrElse(path.variable, Nil).exists(w =>
+                    w.path.isCertainPrefixOf(path) && (
+                      if w.definition == definition then w.call.name == Unset
+                      else
+                        w.call != node && dominates(w.call, node) && isOver(definition, w.call)
+                    )
+                )
+            }
+        case _ => false
+
+  /** Whether `definition` is made before `call` runs, and not again after it. */
+  private def isOver(definition: StoredNode, call: Call): Boolean =
+    val at = definition match
+      case e: Expression if pathOf(e).isDefined => e.inCall.nextOption()
+      case c: Call                              => Some(c)
+      case _                                    => None
+    definition.isInstanceOf[MethodParameterIn] ||
+    at.exists(c => c != call && !order.after(call).contains(c))
 
   private def hasPrefixWrites(named: List[ToPath], path: Path): Boolean =
       named.exists(w => w.path.keys.nonEmpty && w.path.keys.size < path.keys.size)
@@ -247,7 +286,7 @@ private[reachingdef] class PhpDefUse(
         case _                                       => false
 
   val isTrivial: Boolean =
-      !hasUncertainWrites && !hasUncertainReads && !calls.exists(c =>
+      !hasUncertainWrites && !hasUncertainReads && elementReplacements.isEmpty && !calls.exists(c =>
           c.name == "compact" || c.name == "get_defined_vars"
       ) && !method.ast.isIdentifier.exists(isNamedAtRunTime)
 end PhpDefUse
@@ -256,6 +295,7 @@ private[dataflowengineoss] object PhpDefUse:
 
   private val ParseStr           = scala.Predef.Set("parse_str", "mb_parse_str")
   private val NeverWrittenByName = scala.Predef.Set("this", "GLOBALS")
+  private val Unset              = "unset"
 
   /** `$a["b"][$k]->c`: a variable and the elements and properties read from it, `None` for a key
     * that is not a constant.
@@ -272,19 +312,41 @@ private[dataflowengineoss] object PhpDefUse:
     def isCertainPrefixOf(other: Path): Boolean =
         variable == other.variable && keys.forall(_.isDefined) && other.keys.startsWith(keys)
 
+  /** Whether the path leads to an element of an array by constant keys, and not to a property,
+    * which an object may have under a second name.
+    */
+  private def isElement(path: Path): Boolean =
+      path.keys.nonEmpty && path.keys.forall(_.exists(!_.startsWith("->")))
+
   def pathOf(expr: StoredNode): Option[Path] =
       expr match
         case i: Identifier if !isNamedAtRunTime(i) => Some(Path(i.name, Nil))
         case c: Call if c.name == Operators.indexAccess =>
-            c.argumentOption(1).flatMap(pathOf).map(p =>
-                p.copy(keys = p.keys :+ c.argumentOption(2).flatMap(literalValue))
-            )
+            c.argumentOption(1).flatMap(pathOf).map(p => p.copy(keys = p.keys :+ keyOf(c)))
         case c: Call if c.name == Operators.fieldAccess =>
-            val field = c.argumentOption(2).collect { case f: FieldIdentifier =>
-                s"->${f.canonicalName}"
-            }
-            c.argumentOption(1).flatMap(pathOf).map(p => p.copy(keys = p.keys :+ field))
+            c.argumentOption(1).flatMap(pathOf).map(p => p.copy(keys = p.keys :+ keyOf(c)))
         case _ => None
+
+  /** The element or property that the access reads, if it is known. */
+  private def keyOf(access: Call): Option[String] =
+      access.argumentOption(2).flatMap {
+          case f: FieldIdentifier if access.name == Operators.fieldAccess =>
+              Some(s"->${f.canonicalName}")
+          case key if access.name == Operators.indexAccess => literalValue(key)
+          case _                                           => None
+      }
+
+  /** The elements that lead from `base`, any expression, to `part`, an access into it. */
+  def keysBetween(base: Expression, part: Expression): List[Option[String]] =
+    @tailrec
+    def from(at: Expression, keys: List[Option[String]]): List[Option[String]] =
+        at match
+          case access: Call if access != base =>
+              access.argumentOption(1) match
+                case Some(inner) => from(inner, keyOf(access) :: keys)
+                case None        => keys
+          case _ => keys
+    from(part, Nil)
 
   def literalValue(expr: StoredNode): Option[String] =
       expr match

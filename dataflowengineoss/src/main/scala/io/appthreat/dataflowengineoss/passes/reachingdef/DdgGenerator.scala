@@ -93,8 +93,11 @@ class DdgGenerator(
               addEdge(node, block, nodeToEdgeLabel(node))
               addEdge(block, towards)
           case _ => // Do nothing
-    def addDefinition(definition: StoredNode, use: StoredNode): Unit =
-      val seen = if isPhp then PhpDefUse.elementSeen(definition, use) else Some(definition)
+    def addDefinition(definition: StoredNode, use: StoredNode, at: StoredNode): Unit =
+      val seen =
+          if !isPhp then Some(definition)
+          else if php.exists(_.isReplaced(definition, use, at)) then None
+          else PhpDefUse.elementSeen(definition, use)
       seen.filter(_ != use).foreach(d => addEdge(d, use, nodeToEdgeLabel(d)))
 
     def addEdgesFromUncertainWrites(names: PhpDefUse, node: StoredNode): Unit =
@@ -114,7 +117,7 @@ class DdgGenerator(
           ins.foreach { in =>
             val inNode = numberToNode(in)
             if inNode != use then
-              addDefinition(inNode, use)
+              addDefinition(inNode, use, call)
           }
       }
       php.foreach { names =>
@@ -173,7 +176,7 @@ class DdgGenerator(
                   .filterNot(x => numberToNode.get(x).contains(use))
                   .flatMap(numberToNode.get)
                   .foreach { inElemNode =>
-                      addDefinition(inElemNode, use)
+                      addDefinition(inElemNode, use, ret)
                   }
               if inElements.isEmpty then
                 addEdge(method, ret)
@@ -190,7 +193,7 @@ class DdgGenerator(
       usageAnalyzer.usedIncomingDefs(yielded).foreach { (use, inElements) =>
         addEdge(use, yielded, nodeToEdgeLabel(use))
         inElements.flatMap(numberToNode.get).filter(_ != use).foreach { inNode =>
-            addDefinition(inNode, use)
+            addDefinition(inNode, use, yielded)
         }
       }
       php.foreach(addEdgesFromUncertainWrites(_, yielded))
@@ -241,16 +244,24 @@ class DdgGenerator(
               value match
                 case block: Block =>
                     block.astChildren.lastOption.collect { case i: Identifier => i }.foreach { i =>
-                        addDefinitionsOf(i, block)
+                        addDefinitionsOf(i, block, at = i)
                     }
-                case i: Identifier => addDefinitionsOf(i, i)
+                case i: Identifier => addDefinitionsOf(i, i, at = i)
                 case _             =>
               PhpDefUse.takerOf(statement).foreach(addEdge(value, _, nodeToEdgeLabel(value)))
             }
         }
 
-    def addDefinitionsOf(use: Identifier, target: StoredNode): Unit =
-        in(use).toList.flatMap(numberToNode.get)
+    /** `$name` in `$o->$name` is the name of a property or method, and read like any variable. */
+    def addEdgesToNamesOfMembers(): Unit =
+        method._callViaContainsOut.filter(_.name == Operators.fieldAccess).foreach { access =>
+            access.argumentOption(2).collect { case name: Identifier => name }.foreach { name =>
+                addDefinitionsOf(name, name, at = access)
+            }
+        }
+
+    def addDefinitionsOf(use: Identifier, target: StoredNode, at: StoredNode): Unit =
+        in(at).toList.flatMap(numberToNode.get)
             .filter(d => d != use && usageAnalyzer.isUsing(use, d))
             .foreach(d => addEdge(d, target, nodeToEdgeLabel(d)))
 
@@ -479,7 +490,9 @@ class DdgGenerator(
         case _                                     =>
     }
 
-    if isPhp then addEdgesToStatementValues()
+    if isPhp then
+      addEdgesToStatementValues()
+      addEdgesToNamesOfMembers()
     addEdgesToCapturedIdentifiersAndParameters()
     addEdgesToExitNode(method.methodReturn)
     addEdgesFromLoneIdentifiersToExit(method)
