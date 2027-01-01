@@ -265,7 +265,7 @@ object ArgumentBinding:
   private def isRubyKeyword(param: MethodParameterIn): Boolean =
       !param.isVariadic && param.code.startsWith(s"${param.name}:")
 
-  private def isRuby(node: StoredNode): Boolean = languageOf(node) == Languages.RUBYSRC
+  def isRuby(node: StoredNode): Boolean = languageOf(node) == Languages.RUBYSRC
 
   def isPhp(node: StoredNode): Boolean = languageOf(node) == Languages.PHP
 

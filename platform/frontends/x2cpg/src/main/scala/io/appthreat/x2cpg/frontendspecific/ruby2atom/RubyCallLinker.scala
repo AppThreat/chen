@@ -2,10 +2,19 @@ package io.appthreat.x2cpg.frontendspecific.ruby2atom
 
 import io.appthreat.x2cpg.Defines as XDefines
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.PropertyNames
-import io.shiftleft.codepropertygraph.generated.nodes.{AstNode, Call, Method, TypeDecl}
+import io.shiftleft.codepropertygraph.generated.{
+    DispatchTypes,
+    EdgeTypes,
+    ModifierTypes,
+    Operators,
+    PropertyNames
+}
+import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
+
+import scala.collection.mutable
+import scala.util.matching.Regex
 
 /** Names the callee of a Ruby call to a method of the project, which ruby2atom leaves
   * `<unknownFullName>`: without it no call reaches a body, and data flow stops at every call
@@ -14,78 +23,525 @@ import io.shiftleft.semanticcpg.language.*
   *   - the method the frontend found in scope (`POSSIBLE_TYPES`);
   *   - for a constant receiver (`Benefits.save(file)`, `Admin::User.find_by_token(t)`), the method
   *     of that name declared by the class or module of that name;
-  *   - for an implicit `self` (`helper(x)`), the method of that name declared by the class, module
-  *     or file the call is in, innermost first.
+  *   - for a receiver made by `new` (`Report.new(x).run(y)`, or a variable that only holds such an
+  *     object), the method of that name of the class or of what it inherits from and includes;
+  *   - for an implicit or explicit `self` (`helper(x)`), the method of that name declared by the
+  *     class, module or file the call is in, innermost first, each with what it inherits from and
+  *     includes;
+  *   - for `super`, the method of the same name further up;
+  *   - otherwise the only method of the project with that name, when Ruby's own classes have none
+  *     of it and the number of arguments fits.
+  *
+  * A method made by `define_method(:name) { ... }` counts as one declared by the class.
+  *
+  * The frontend cannot tell a call without arguments and parentheses (`load_report`,
+  * `user.command`) from the read of an attribute, and writes both as a field access. Where a method
+  * is found for it, it becomes the call it is. `method(:name)` becomes a reference to the method.
   *
   * The call keeps its dynamic dispatch: the call graph links it, and its overrides, by this name.
   */
 class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
-  // `(<tmp-0> = Benefits).save(...)` and `Benefits.save(...)`
-  private val ConstantReceiver =
-      """^(?:\(<tmp-\d+> = )?(?:::)?([A-Z][\w]*(?:::[A-Z][\w]*)*)\)?\.""".r
+  import RubyCallLinker.*
 
   override def run(builder: DiffGraphBuilder): Unit =
-    val internal = cpg.method.isExternal(false).l
-    val byScopeAndName: Map[(String, String), List[Method]] =
-        internal.groupBy(m => (m.astParentFullName, m.name))
-    val fullNames = internal.map(_.fullName).toSet
-    // a method's or type's enclosing scope, until AstLinkerPass links them
-    val parentOf: Map[String, String] =
-        (internal.map(m => m.fullName -> m.astParentFullName) ++
-            cpg.typeDecl.isExternal(false).l.map(t => t.fullName -> t.astParentFullName))
-            .filter((child, parent) => parent.nonEmpty && parent != "<empty>" && parent != child)
-            .toMap
-    lazy val typesByName: Map[String, List[TypeDecl]] =
-        cpg.typeDecl.isExternal(false).l.groupBy(_.name)
+    val index = new MethodIndex(cpg)
 
-    def declaredBy(scope: String, name: String): List[Method] =
-        byScopeAndName.getOrElse((scope, name), Nil)
-
-    def onConstant(call: Call): List[Method] =
-        ConstantReceiver.findPrefixMatchOf(call.code).toList.flatMap { m =>
-          val path = m.group(1).split("::").toList
-          val types = typesByName.getOrElse(path.last, Nil).filter(t =>
-              path.sizeIs == 1 || t.fullName.endsWith(path.mkString(".", ".", ""))
-          )
-          types.flatMap(t =>
-              declaredBy(t.fullName, call.name) ++ declaredBy(s"${t.fullName}<class>", call.name)
-          )
-        }
-
-    def onSelf(call: Call): List[Method] =
-        if !call.code.startsWith(call.name) then Nil
-        else
-          scopesOf(call, parentOf).iterator.map(declaredBy(_, call.name)).find(_.nonEmpty)
-              .getOrElse(Nil)
-
-    cpg.call.methodFullNameExact(XDefines.DynamicCallUnknownFullName).foreach { call =>
-      val hinted = call.possibleTypes.filter(fullNames.contains).distinct.toList
-      val candidates =
-          if hinted.nonEmpty then hinted
-          else (onConstant(call) ++ onSelf(call)).map(_.fullName).distinct
-      candidates match
+    // `Resque.enqueue` is named after the constant it is called on
+    val unresolved = cpg.call.methodFullNameExact(XDefines.DynamicCallUnknownFullName) ++
+        cpg.call.nameExact(QueueCalls.toSeq*).methodFullNameNot(XDefines.DynamicCallUnknownFullName)
+    unresolved.foreach { call =>
+      val hinted = call.possibleTypes.filter(index.isMethod).distinct.toList
+      def found  = index.calleesOf(Called(call, call.name, call.argument.l))
+      (if hinted.nonEmpty then hinted else found) match
         case single :: Nil =>
             builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, single)
         case _ =>
     }
-  end run
 
-  /** The full names of the scopes around `call`, innermost first: each enclosing method, class,
-    * module and the file's `<main>`. This runs before AstLinkerPass hangs methods and types under
-    * their parents, so past the call's own method the chain follows their AST_PARENT_FULL_NAME.
-    */
-  private def scopesOf(call: Call, parentOf: Map[String, String]): List[String] =
-      Iterator
-          .iterate(Option(call: AstNode))(_.flatMap(_._astIn.collectFirst { case p: AstNode => p }))
-          .takeWhile(_.isDefined)
-          .flatten
-          .collectFirst { case m: Method => m.fullName }
-          .toList
-          .flatMap(own =>
-              // bounded: a malformed parent chain could loop
-              Iterator.iterate(Option(own))(_.flatMap(parentOf.get)).takeWhile(_.isDefined).take(64)
-                  .flatten
+    // `User[id]` looks a record up, whereas `Set[id]` and `Point[x, y]` hold what they are given
+    cpg.call.nameExact("[]").methodFullNameExact(XDefines.DynamicCallUnknownFullName)
+        .filter(index.isOnModel).foreach(
+          builder.setNodeProperty(_, PropertyNames.METHOD_FULL_NAME, RecordLookup)
+        )
+
+    cpg.call.nameExact(Operators.fieldAccess).filter(isCallWithoutArguments).foreach { access =>
+        for
+          field    <- access.argumentOption(2).collect { case f: FieldIdentifier => f }
+          receiver <- access.argumentOption(1)
+        do
+          val name    = field.code
+          val callees = index.calleesOf(Called(access, name, receiver :: Nil))
+          if callees.sizeIs == 1 || name == ProcCall then
+            builder.setNodeProperty(access, PropertyNames.NAME, name)
+            builder.setNodeProperty(
+              access,
+              PropertyNames.METHOD_FULL_NAME,
+              callees.headOption.getOrElse(XDefines.DynamicCallUnknownFullName)
+            )
+            builder.setNodeProperty(
+              access,
+              PropertyNames.DISPATCH_TYPE,
+              DispatchTypes.DYNAMIC_DISPATCH
+            )
+            builder.setNodeProperty(receiver, PropertyNames.ARGUMENT_INDEX, 0: Integer)
+            builder.removeNode(field)
+    }
+
+    cpg.call.nameExact("method", "instance_method").foreach { call =>
+      val name = call.argumentOption(1).collect { case l: Literal => l.code }
+          .map(_.stripPrefix(":").replaceAll("[\"']", ""))
+      name.map(n =>
+          index.calleesOf(Called(call, n, call.argumentOption(0).toList, anyArguments = true))
+      ) match
+        case Some(single :: Nil) =>
+            val ref = NewMethodRef().code(call.code).methodFullName(single).typeFullName(single)
+                .lineNumber(call.lineNumber).columnNumber(call.columnNumber)
+                .order(call.order).argumentIndex(call.argumentIndex)
+                .argumentName(call.argumentName)
+            builder.addNode(ref)
+            call.inE(EdgeTypes.AST, EdgeTypes.ARGUMENT, EdgeTypes.RECEIVER).forEachRemaining(e =>
+                builder.addEdge(e.outNode().asInstanceOf[StoredNode], ref, e.label())
+            )
+            call.ast.foreach(builder.removeNode)
+        case _ =>
+    }
+  end run
+end RubyCallLinker
+
+object RubyCallLinker:
+
+  /** `proc.call` */
+  val ProcCall = "call"
+
+  /** `User[id]` of a class that stands for a table. */
+  val RecordLookup = "Sequel.Model.[]"
+
+  /** What is called `name`, with the receiver at index 0 of `arguments`. */
+  private case class Called(
+    call: Call,
+    name: String,
+    arguments: List[Expression],
+    anyArguments: Boolean = false
+  )
+
+  private val MethodName = "[a-z_]\\w*[?!]?".r
+
+  /** `a.b` or `b` where it is a value of its own: not the callee of a call and not assigned to. */
+  private def isCallWithoutArguments(access: Call): Boolean =
+      access.argumentOption(2).exists {
+          case f: FieldIdentifier =>
+              f.canonicalName == s"@${f.code}" && MethodName.matches(f.code)
+          case _ => false
+      } && !access._receiverIn.hasNext && !access._argumentIn.exists {
+          case c: Call => c.name.startsWith(Operators.assignment) && access.argumentIndex == 1
+          case _       => false
+      }
+
+  private class MethodIndex(cpg: Cpg):
+    private val internal = cpg.method.isExternal(false).l
+
+    /** `define_method(:name) { ... }` and `scope :name, -> { ... }`, by the class it is written in
+      */
+    private val defined: List[((String, String), String)] =
+        definitions.flatMap { (call, ref, scope) =>
+            nameIn(call.argumentOption(1)).map(name => (scope, name) -> ref.methodFullName)
+        }
+
+    /** `define_method("run_#{step}") { ... }`: the pattern of its names */
+    private lazy val definedByPattern: List[(String, Regex, String)] =
+        definitions.flatMap { (call, ref, scope) =>
+            call.argumentOption(1).collect {
+                case name: Call if name.name == Operators.formatString =>
+                    val parts = name.code.replaceAll("^:?\"|\"$", "").split("#\\{[^}]*\\}", -1)
+                    (scope, parts.map(Regex.quote).mkString("\\w+").r, ref.methodFullName, parts)
+            }.filter(_._4.exists(_.nonEmpty)).map((s, pattern, m, _) => (s, pattern, m))
+        }
+
+    /** `alias_method :new, :old`, by the class it is written in */
+    private val aliases: Map[(String, String), String] =
+        cpg.call.nameExact("alias_method", "alias_attribute").flatMap { call =>
+            for
+              name <- nameIn(call.argumentOption(1))
+              old  <- nameIn(call.argumentOption(2))
+              cls  <- typeAround(call)
+            yield (cls, name) -> old
+        }.toMap
+
+    private def definitions: List[(Call, MethodRef, String)] =
+        cpg.call.nameExact("define_method", "define_singleton_method", "scope").flatMap { call =>
+            for
+              ref <- call.argument.collectAll[MethodRef].l.lastOption
+              cls <- typeAround(call).orElse(scopesOf(call).lastOption)
+            yield (call, ref, cls)
+        }.l
+
+    /** The class or module around `node`. Each method has a type of its own, which is not meant. */
+    private def typeAround(node: AstNode): Option[String] =
+        scopesOf(node).map(_.stripSuffix(".<body>").stripSuffix("<class>"))
+            .find(t => typesByFullName.contains(t) && !isMethod(t))
+
+    private def nameIn(argument: Option[Expression]): Option[String] =
+        argument.collect { case l: Literal => l.code.stripPrefix(":").replaceAll("[\"']", "") }
+
+    private lazy val byScopeAndName: Map[(String, String), List[String]] =
+        (internal.map(m => (declaringScope(m), m.name) -> m.fullName) ++ defined)
+            .groupMap(_._1)(_._2)
+    private lazy val byName: Map[String, List[String]] =
+        byScopeAndName.toList.groupMap(_._1._2)(_._2).view.mapValues(_.flatten.distinct).toMap
+    private lazy val methods         = internal.map(m => m.fullName -> m).toMap
+    private lazy val types           = cpg.typeDecl.isExternal(false).l
+    private lazy val typesByFullName = types.map(t => t.fullName -> t).toMap
+
+    // a method's or type's enclosing scope, until AstLinkerPass links them
+    private lazy val parentOf: Map[String, String] =
+        (internal.map(m => m.fullName -> m.astParentFullName) ++
+            types.map(t => t.fullName -> t.astParentFullName))
+            .filter((child, parent) => parent.nonEmpty && parent != "<empty>" && parent != child)
+            .toMap
+    private lazy val typesByName: Map[String, List[TypeDecl]] = types.groupBy(_.name)
+
+    /** The names of attributes, which are read where a method is called. */
+    private lazy val attributes: Set[String] =
+        cpg.call.name("attr_reader|attr_accessor|attribute").argument.collectAll[Literal]
+            .code.map(_.stripPrefix(":")).toSet ++
+            cpg.member.name.filter(n => n.startsWith("@")).map(_.stripPrefix("@"))
+
+    /** The scope a method belongs to: for `included do def run ... end end` the module. */
+    private def declaringScope(method: Method): String =
+      val parent = method.astParentFullName
+      if !parent.contains("<lambda>") then parent
+      else parent.split("\\.<lambda>", 2).head.stripSuffix(".<body>")
+
+    def isMethod(fullName: String): Boolean = methods.contains(fullName)
+
+    def calleesOf(called: Called): List[String] =
+      val receiver = called.arguments.find(_.argumentIndex == 0).orElse(
+        called.arguments.headOption.filter(_ => called.call.name == Operators.fieldAccess)
+      ).map(valueOf)
+      val onSelf = receiver.forall(isSelf)
+      val exact =
+          if called.name == "initialize" then
+            newIn(called.call).toList.flatMap(path =>
+                ofTypes(typesAt(path), "initialize", isStatic = false)
+            )
+          else if JobStarters.contains(called.name) then
+            receiver.flatMap(constantInChain).toList.flatMap(path =>
+                ofTypes(typesAt(path), "perform", isStatic = false)
+            )
+          else if QueueCalls.contains(called.name) &&
+            receiver.flatMap(constantOf).exists(path => Queues.contains(path.last))
+          then performOfQueued(called.arguments)
+          else if called.name == "super" then superOf(called.call)
+          else if onSelf then ofScopesAround(called.call, called.name)
+          else
+            receiver.toList.flatMap(r =>
+                constantOf(r) match
+                  case Some(path) => ofTypes(typesAt(path), called.name, isStatic = true)
+                  case None =>
+                      ofTypes(madeTypes(r).flatMap(typesAt), called.name, isStatic = false)
+            )
+      val found = exact.distinct match
+        case Nil if !onSelf && !RubyCoreMethods.contains(called.name) =>
+            receiver.toList.flatMap(onRelation(_, called.name)).distinct
+        case own => own
+      if found.nonEmpty || called.name == "super" || called.name == "initialize" ||
+        receiver.flatMap(constantOf).isDefined
+      then found
+      else
+        theOnly(called, onSelf) match
+          case Nil if !RubyCoreMethods.contains(called.name) => missing(receiver, called.call)
+          case only                                          => only
+    end calleesOf
+
+    /** A query is made of calls, each on the result of the one before: in `User.active.named(x)`
+      * and `account.users.named(x)` the last one is a method, or a scope, of the class `User`.
+      */
+    private def onRelation(receiver: Expression, name: String): List[String] =
+        constantInChain(receiver).toList.flatMap(path =>
+            ofTypes(typesAt(path), name, isStatic = true)
+        ) match
+          case Nil =>
+              val table = receiver.code.stripSuffix("()").split("\\.").last
+              if !TableName.matches(table) then Nil
+              else
+                val one =
+                    if table.endsWith("ies") then s"${table.dropRight(3)}y" else table.dropRight(1)
+                ofTypes(
+                  typesAt(one.split("_").map(_.capitalize).mkString :: Nil),
+                  name,
+                  isStatic = true
+                )
+          case own => own
+
+    def isOnModel(call: Call): Boolean =
+        call.argumentOption(0).map(valueOf).flatMap(constantOf).exists(path =>
+            typesAt(path).flatMap(ancestorsOf).exists(
+              _.inheritsFromTypeFullName.exists(n => Model.matches(n))
+            )
+        )
+
+    /** `Resque.enqueue(ReportJob, id)` runs `ReportJob.perform(id)`, and
+      * `Delayed::Job.enqueue(ReportJob.new(id))` the `perform` of the object.
+      */
+    private def performOfQueued(arguments: List[Expression]): List[String] =
+        arguments.filter(_.argumentIndex > 0).map(valueOf).flatMap(a =>
+            constantOf(a) match
+              case Some(path) => ofTypes(typesAt(path), "perform", isStatic = true)
+              case None       => ofTypes(madeTypes(a).flatMap(typesAt), "perform", isStatic = false)
+        )
+
+    /** What answers a call of a method the class does not have. */
+    private def missing(receiver: Option[Expression], call: Call): List[String] =
+        if !hasMethodMissing then Nil
+        else if receiver.forall(isSelf) then ofScopesAround(call, MethodMissing)
+        else
+          receiver.toList.flatMap(r =>
+              ofTypes(madeTypes(r).flatMap(typesAt), MethodMissing, isStatic = false)
           )
-          .distinct
+
+    private lazy val hasMethodMissing = internal.exists(_.name == MethodMissing)
+
+    /** What a temporary stands for: `User` in `(<tmp-0> = User).find(x)`. */
+    private def valueOf(receiver: Expression): Expression = receiver match
+      case tmp: Identifier if tmp.name.startsWith("<tmp-") =>
+          temporaries.getOrElse((fileOf(tmp), tmp.name), tmp)
+      case other => other
+
+    private lazy val temporaries: Map[(String, String), Expression] =
+        cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2).flatMap { a =>
+            a.argument(1) match
+              // the temporary of a new object is assigned the allocation, and is the object
+              case tmp: Identifier if tmp.name.startsWith("<tmp-") =>
+                  a.argument(2) match
+                    case alloc: Call if alloc.name == Operators.alloc => None
+                    case value => Some((fileOf(a), tmp.name) -> value)
+              case _ => None
+        }.toMap
+
+    /** The one method of the project with this name that takes as many arguments. */
+    private def theOnly(called: Called, onSelf: Boolean): List[String] =
+        if RubyCoreMethods.contains(called.name) || !MethodName.matches(called.name) ||
+          (!onSelf && attributes.contains(called.name))
+        then Nil
+        else
+          byName.getOrElse(called.name, Nil).filter(m =>
+              (called.anyArguments || methods.get(m).forall(takes(_, called.arguments))) &&
+                  // a method written outside of any class is private to every object
+                  (onSelf || !methods.get(m).exists(_.astParentFullName.endsWith("<main>")))
+          ) match
+            case single :: Nil => single :: Nil
+            case _             => Nil
+
+    private def takes(method: Method, arguments: List[Expression]): Boolean =
+      val parameters = method.parameter.filter(p => p.index > 0 && !p.code.startsWith("&")).l
+      val positional = arguments.count(a =>
+          a.argumentIndex > 0 && a.argumentName.isEmpty && !a.isInstanceOf[MethodRef] &&
+              !a.code.startsWith("&")
+      )
+      parameters.exists(_.isVariadic) ||
+      positional <= parameters.size + (if arguments.exists(_.argumentName.isDefined) then 0 else 1)
+
+    private def superOf(call: Call): List[String] =
+        methodsAround(call).headOption.toList.flatMap { method =>
+            methods.get(method).toList.flatMap(m =>
+                typesByFullName.get(m.astParentFullName.stripSuffix("<class>")).toList
+                    .flatMap(t => ancestorsOf(t).drop(1))
+                    .iterator.map(t => declaredBy(t, m.name, isStatic(m))).find(_.nonEmpty)
+                    .getOrElse(Nil)
+            )
+        }
+
+    private def ofScopesAround(call: Call, name: String): List[String] =
+      val scopes = scopesOf(call)
+      // `self` is the class in `def self.run` and in the class body
+      val onClass = scopes.flatMap(methods.get).lastOption.exists(m =>
+          m.name == "<body>" || isStatic(m)
+      )
+      scopes.iterator.map { scope =>
+          declared(scope, name, onClass) match
+            case Nil =>
+                typesByFullName.get(scope.stripSuffix("<class>")).toList
+                    .flatMap(t => ofTypes(t :: Nil, name, onClass))
+            case own => own
+      }.find(_.nonEmpty).getOrElse(Nil)
+
+    /** Whether it is a method of the class itself, as `def self.run` is. */
+    private def isStatic(method: Method): Boolean =
+        method._modifierViaAstOut.exists(_.modifierType == ModifierTypes.STATIC)
+
+    /** The methods `name` of a scope. A class can have two, one of its own and one of its objects.
+      */
+    private def declared(scope: String, name: String, isStatic: Boolean): List[String] =
+        byScopeAndName.getOrElse((scope, name), Nil) match
+          case several if several.sizeIs > 1 =>
+              val fitting = several.filter(m => methods.get(m).exists(this.isStatic(_) == isStatic))
+              if fitting.nonEmpty then fitting else several
+          case one => one
+
+    /** The methods `name` of each of these types, from the nearest ancestor that declares it. */
+    private def ofTypes(types: List[TypeDecl], name: String, isStatic: Boolean): List[String] =
+        types.flatMap(t =>
+            ancestorsOf(t).iterator.map(declaredBy(_, name, isStatic)).find(_.nonEmpty).getOrElse(
+              Nil
+            )
+        )
+
+    private def declaredBy(t: TypeDecl, name: String, isStatic: Boolean): List[String] =
+      val own = declared(t.fullName, name, isStatic) ++
+          declared(s"${t.fullName}<class>", name, isStatic)
+      if own.nonEmpty then own
+      else
+        aliases.get((t.fullName, name)).filter(_ != name).toList.flatMap(old =>
+            byScopeAndName.getOrElse((t.fullName, old), Nil)
+        ) ++ definedByPattern.collect {
+            case (scope, pattern, method) if scope == t.fullName && pattern.matches(name) => method
+        }
+
+    /** The type and what it inherits from or includes, as far as the project declares it. */
+    private def ancestorsOf(start: TypeDecl): List[TypeDecl] =
+      val found = mutable.LinkedHashMap(start.fullName -> start)
+      val work  = mutable.Queue(start)
+      while work.nonEmpty && found.size < MaxAncestors do
+        val next    = work.dequeue()
+        val parents = next.inheritsFromTypeFullName ++ extensions.getOrElse(next.fullName, Nil)
+        (parents.flatMap(n =>
+            typesByFullName.get(n).toList match
+              case Nil   => typesAt(n.split("\\.|::").filter(_.nonEmpty).toList)
+              case exact => exact
+        ) ++ typesByFullName.get(s"${next.fullName}.ClassMethods")).foreach { t =>
+            if !found.contains(t.fullName) then
+              found.put(t.fullName, t)
+              work.enqueue(t)
+        }
+      found.values.toList
+
+    /** The modules whose methods become methods of a class itself, by `extend`. */
+    private lazy val extensions: Map[String, List[String]] =
+        cpg.call.nameExact("extend").flatMap { call =>
+            for
+              cls    <- typeAround(call).toList
+              module <- call.argument.filter(_.argumentIndex > 0).map(valueOf).flatMap(constantOf)
+            yield cls -> module.mkString("::")
+        }.toList.groupMap(_._1)(_._2)
+
+    private def typesAt(path: List[String]): List[TypeDecl] =
+        if path.isEmpty then Nil
+        else
+          typesByName.getOrElse(path.last, Nil).filter(t =>
+              path.sizeIs == 1 || t.fullName.endsWith(path.mkString(".", ".", ""))
+          )
+
+    /** The classes that the variables of each file hold an object of. */
+    private lazy val madeIn: Map[(String, String), Set[List[String]]] =
+        cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2).flatMap { a =>
+            variableName(a.argument(1)).filterNot(_.startsWith("<tmp-")).map(name =>
+                (fileOf(a), name) -> newOf(a.argument(2)).getOrElse(Nil)
+            )
+        }.toList.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+
+    private def madeTypes(receiver: Expression): List[List[String]] =
+        receiver match
+          case c: Call if c.name == Operators.assignment =>
+              c.argumentOption(2).toList.flatMap(
+                madeTypes
+              )
+          case e =>
+              newOf(e).toList match
+                case Nil =>
+                    variableName(e).toList.flatMap(name =>
+                        madeIn.getOrElse((fileOf(e), name), Set.empty).toList match
+                          // another value is assigned too, and it may be of any class
+                          case single :: Nil if single.nonEmpty => single :: Nil
+                          case _                                => Nil
+                    )
+                case made => made
+
+    /** `Report.new(x)`, which the frontend writes as a block of an allocation and a call. */
+    private def newOf(e: Expression): Option[List[String]] = e match
+      case b: Block => b.astChildren.collectAll[Call].find(_.name == "initialize").flatMap(newIn)
+      case _        => None
+
+    /** The class a call of a constructor names. `new(x)`, in `def self.call(x)`, is of the class
+      * around it.
+      */
+    private def newIn(constructor: Call): Option[List[String]] =
+        New.findPrefixMatchOf(constructor.code).map(_.group(1).split("::").toList).orElse(
+          if OwnNew.findPrefixOf(constructor.code).isEmpty then None
+          else typeAround(constructor).map(t => typesByFullName(t).name :: Nil)
+        )
+
+    private def fileOf(node: AstNode): String =
+        methodsAround(node).headOption.map(m => m.takeWhile(_ != ':')).getOrElse("")
+
+    /** The full names of the scopes around `node`, innermost first: each enclosing method, class,
+      * module and the file's `<main>`. This runs before AstLinkerPass hangs methods and types under
+      * their parents, so past the node's own method the chain follows their AST_PARENT_FULL_NAME.
+      */
+    private def scopesOf(node: AstNode): List[String] =
+        methodsAround(node).flatMap(own =>
+            // bounded: a malformed parent chain could loop
+            Iterator.iterate(Option(own))(_.flatMap(parentOf.get)).takeWhile(_.isDefined).take(64)
+                .flatten
+        ).distinct
+
+    private def methodsAround(node: AstNode): List[String] =
+        Iterator
+            .iterate(Option(node))(_.flatMap(_._astIn.collectFirst { case p: AstNode => p }))
+            .takeWhile(_.isDefined)
+            .flatten
+            .collectFirst { case m: Method => m.fullName }
+            .toList
+  end MethodIndex
+
+  private val MaxAncestors  = 64
+  private val MethodMissing = "method_missing"
+
+  /** What ActiveJob, Sidekiq and Resque run a job's `perform` with, now or later. */
+  private val JobStarters = Set(
+    "perform_later",
+    "perform_now",
+    "perform_async",
+    "perform_in",
+    "perform_at",
+    "perform_inline",
+    "perform_sync"
+  )
+
+  private val QueueCalls = Set("enqueue", "enqueue_to", "enqueue_in", "enqueue_at")
+  private val Queues     = Set("Resque", "Job")
+
+  private val TableName = "[a-z]\\w*s".r
+  private val Model     = """(?:.*\W)?(?:Model|ApplicationRecord|ActiveRecord\W+Base)\b.*""".r
+
+  private def isSelf(e: Expression): Boolean = e match
+    case i: Identifier => i.name == "self"
+    case _             => false
+
+  private def variableName(e: Expression): Option[String] = e match
+    case i: Identifier => Some(i.name)
+    case c: Call if c.name == Operators.fieldAccess && c.argumentOption(1).exists(isSelf) =>
+        c.argumentOption(2).collect { case f: FieldIdentifier if f.code.startsWith("@") => f.code }
+    case _ => None
+
+  // `Benefits`, `Admin::User` and, as the value of a temporary, `(<tmp-0> = Benefits)`
+  private val Constant = """^(?:\(<tmp-\d+> = )?(?:self\.)?(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\)?$""".r
+  private val New      = """^(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\.new\b""".r
+  private val OwnNew   = """^(?:self\.)?new\b""".r
+
+  private def constantOf(e: Expression): Option[List[String]] = e match
+    case c: Call if c.name == Operators.assignment =>
+        c.argumentOption(2).flatMap(constantOf).orElse(constantIn(c.code))
+    case e => constantIn(e.code)
+
+  private def constantIn(code: String): Option[List[String]] =
+      Constant.findFirstMatchIn(code).map(_.group(1).split("::").toList)
+
+  /** `ReportJob` in `ReportJob.set(wait: 5)` */
+  private def constantInChain(e: Expression): Option[List[String]] =
+      constantOf(e).orElse(
+        Chain.findFirstMatchIn(e.code).map(_.group(1).split("::").toList)
+      )
+
+  private val Chain = """^(?:\(<tmp-\d+> = )*(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\)?\.""".r
 end RubyCallLinker

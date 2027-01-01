@@ -1,0 +1,190 @@
+package io.appthreat.x2cpg.passes.callgraph
+
+import io.appthreat.x2cpg.passes.callgraph.RubyBlockLinker.*
+import io.shiftleft.codepropertygraph.Cpg
+import io.shiftleft.codepropertygraph.generated.nodes.*
+import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
+import io.shiftleft.passes.CpgPass
+import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, RubyBlocks}
+
+import scala.collection.mutable
+
+/** Links the calls of blocks, procs and lambdas to their code. Ruby hands a block to a method
+  * beside its arguments, where `yield x`, which the frontend writes as `<proc-param-0>.call(x)`, or
+  * `block.call(x)` runs it. A lambda can also be kept in a variable, an instance variable, a
+  * constant or a hash, or be given as an argument or returned.
+  *
+  * The pass works out which functions each variable can hold, from assignments, from the calls that
+  * hand them on and from what methods return, until nothing changes. It then links
+  *   - each `f.call(x)` to the functions `f` can hold;
+  *   - a call outside the project that is given one in a variable, as `xs.each(&f)` is, to that
+  *     function. The call is tagged [[RubyBlocks.GivenBlockTag]]: what the function receives is not
+  *     at the same place among the arguments of the call.
+  *
+  * Runs after the other callee linkers, whose edges tell which methods a block is handed to.
+  */
+class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
+
+  /** What can hold a function: a variable by its declaration, a field by its name, a method by what
+    * it returns.
+    */
+  private val held = mutable.HashMap.empty[Holder, mutable.LinkedHashSet[Held]]
+
+  private lazy val localsByBinding: Map[String, List[Local]] =
+      cpg.local.filter(_.closureBindingId.isDefined).l.groupBy(_.closureBindingId.get)
+
+  /** A variable that a block uses is a copy there of the variable of the method around it. */
+  private lazy val outerOf: Map[Long, Declaration] =
+      cpg.all.collect { case binding: ClosureBinding => binding }.flatMap { binding =>
+          binding._refOut.collect { case d: Declaration => d }.flatMap(d =>
+              binding.closureBindingId.toList.flatMap(id => localsByBinding.getOrElse(id, Nil))
+                  .map(_.id() -> d)
+          )
+      }.toMap
+
+  private def variable(declaration: Declaration): Holder =
+    val outermost = Iterator.iterate(Option(declaration))(_.flatMap(d => outerOf.get(d.id())))
+        .takeWhile(_.isDefined).take(32).flatten.toList.last
+    Variable(outermost.id())
+
+  private def holderOf(e: Expression): Option[Holder] = e match
+    case i: Identifier => i._refOut.collectFirst { case d: Declaration => variable(d) }
+    case c: Call if c.name == Operators.fieldAccess =>
+        c.argumentOption(2).collect { case f: FieldIdentifier => Field(f.canonicalName) }
+    case _ => None
+
+  private def calleesOf(call: Call): List[Method] =
+      call._callOut.collect { case m: Method if !m.isExternal => m }.toList
+
+  /** The functions that `e` can be when it is called. */
+  private def functionsIn(e: Expression): Set[Method] =
+      heldBy(e).filterNot(_.isElement).map(_.function)
+
+  private def heldBy(e: Expression): Set[Held] = e match
+    case ref: MethodRef => ref._refOut.collect { case m: Method => Held(m, false) }.toSet
+    case block: Block =>
+        val children = block.astChildren.collectAll[Expression].l
+        // `Proc.new { ... }` allocates an object and hands the block to its constructor
+        children.collectFirst {
+            case c: Call if c.name == "initialize" && c.code.startsWith("Proc.new") =>
+                c.argument.collectAll[MethodRef].flatMap(heldBy).toSet
+        }.getOrElse(children.lastOption.toSet.flatMap(heldBy))
+    case call: Call if call.name == Operators.assignment =>
+        call.argumentOption(2).toSet.flatMap(heldBy)
+    case call: Call if call.name == Operators.conditional || call.name == Operators.logicalOr =>
+        call.argument.filter(_.argumentIndex > (if call.name == Operators.conditional then 1
+                                                else 0))
+            .flatMap(heldBy).toSet
+    case call: Call if call.name == Operators.arrayInitializer =>
+        call.argument.flatMap(heldBy).filterNot(_.isElement).map(_.copy(isElement = true)).toSet
+    case call: Call if MakesProc(call.name) && call.argument.exists(_.isInstanceOf[MethodRef]) =>
+        call.argument.collectAll[MethodRef].flatMap(heldBy).toSet
+    // the elements of a hash or an array are not told apart
+    case call: Call if call.name == Operators.indexAccess =>
+        call.argumentOption(1).toSet.flatMap(heldBy).filter(_.isElement).map(_.copy(isElement =
+            false
+        ))
+    case call: Call if ReadsElement(call.name) && calleesOf(call).isEmpty =>
+        call.argumentOption(0).toSet.flatMap(heldBy).filter(_.isElement).map(_.copy(isElement =
+            false
+        ))
+    case e =>
+        val returned = e match
+          case call: Call => calleesOf(call).flatMap(m => held.getOrElse(Returned(m.id()), Nil))
+          case _          => Nil
+        holderOf(e).toList.flatMap(held.getOrElse(_, Nil)).toSet ++ returned
+
+  /** What the assignment makes its target hold. */
+  private def assign(assignment: Call): Boolean =
+      assignment.argument(1) match
+        case element: Call if element.name == Operators.indexAccess =>
+            val functions = functionsIn(assignment.argument(2)).map(Held(_, true))
+            element.argumentOption(1).flatMap(holderOf).exists(add(_, functions))
+        case target => holderOf(target).exists(add(_, heldBy(assignment.argument(2))))
+
+  private def add(holder: Holder, functions: Iterable[Held]): Boolean =
+      functions.nonEmpty && {
+          val known = held.getOrElseUpdate(holder, mutable.LinkedHashSet.empty)
+          functions.count(f => known.sizeIs < MaxFunctions && known.add(f)) > 0
+      }
+
+  override def run(builder: DiffGraphBuilder): Unit =
+    val references = cpg.methodRef.l
+    if references.nonEmpty then
+      val assignments = cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2).l
+      val calls       = cpg.call.filterNot(_.name.startsWith("<operator>")).l
+      val linked      = calls.map(c => c -> calleesOf(c)).filter(_._2.nonEmpty)
+      val returns = cpg.ret.flatMap(r =>
+          r.astChildren.collectAll[Expression].map(r.method -> _)
+      ).l
+
+      var changed = true
+      var rounds  = 0
+      while changed && rounds < MaxRounds do
+        rounds += 1
+        changed = assignments.count(assign) > 0
+        changed |= returns.count((m, e) => add(Returned(m.id()), heldBy(e))) > 0
+        changed |= linked.count((call, callees) => handOver(call, callees)) > 0
+
+      // `f[x]` is a call when `f` is a function
+      cpg.call.nameExact(Operators.indexAccess).foreach { call =>
+          call.argumentOption(1).toList.flatMap(functionsIn).distinct.foreach(f =>
+              builder.addEdge(call, f, EdgeTypes.CALL)
+          )
+      }
+      calls.foreach { call =>
+          if call.name == ProcCall then
+            call.argumentOption(0).toList.flatMap(functionsIn).distinct.foreach(f =>
+                builder.addEdge(call, f, EdgeTypes.CALL)
+            )
+          else if calleesOf(call).isEmpty then
+            val passed = call.argument.filter(a => a.argumentIndex > 0).l.lastOption.filterNot(
+              _.isInstanceOf[MethodRef]
+            ).toList.flatMap(functionsIn).distinct
+            if passed.nonEmpty then
+              passed.foreach(f => builder.addEdge(call, f, EdgeTypes.CALL))
+              val tag = NewTag().name(RubyBlocks.GivenBlockTag).value("")
+              builder.addNode(tag)
+              builder.addEdge(call, tag, EdgeTypes.TAGGED_BY)
+      }
+    end if
+  end run
+
+  /** What the parameters of the callees can hold after this call. */
+  private def handOver(call: Call, callees: List[Method]): Boolean =
+    val arguments =
+        call.argument.filter(_.argumentIndex != 0).map(a => a -> heldBy(a)).filter(
+          _._2.nonEmpty
+        ).l
+    arguments.nonEmpty && callees.count { callee =>
+      val parameters = callee.parameter.l
+      val last       = call.argument.l.maxByOption(_.argumentIndex)
+      arguments.count { (argument, functions) =>
+        val positional = ArgumentBinding.parametersBound(argument, parameters)
+        val block =
+            parameters.filter(p => last.contains(argument) && RubyBlocks.isBlockParameter(p))
+        (positional ++ block).distinct.count(p => add(variable(p), functions)) > 0
+      } > 0
+    } > 0
+end RubyBlockLinker
+
+object RubyBlockLinker:
+  private val ProcCall = "call"
+
+  private def MakesProc(name: String): Boolean = name == "proc" || name == "lambda"
+
+  private def ReadsElement(name: String): Boolean = name == "fetch" || name == "dig"
+
+  /** A function that a variable holds, itself or as an element of the hash or array it holds. */
+  private case class Held(function: Method, isElement: Boolean)
+
+  private sealed trait Holder
+  private case class Variable(declaration: Long) extends Holder
+  private case class Field(name: String)         extends Holder
+  private case class Returned(method: Long)      extends Holder
+
+  private val MaxRounds = 10
+
+  /** Which of more functions than this a variable holds says little. */
+  private val MaxFunctions = 25
