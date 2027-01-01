@@ -153,11 +153,14 @@ private[reachingdef] object RubyTemplates:
         case path if path.contains('/') => path.take(path.lastIndexOf('/'))
         case _                          => ""
 
+  /** Where Rails puts an underscore: `api_keys` for `APIKeys`. */
+  private val WordStart = "(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"
+
   /** `blog_posts` for `BlogPostsController`, `BlogPostsHelper` and `blog_posts_controller`, and
     * `user_mailer` for `UserMailer`. What all templates share has an empty name.
     */
   private def rendererOf(className: String): Option[String] =
-    val name = className.split("[.:]").last.replaceAll("(?<=[a-z0-9])(?=[A-Z])", "_").toLowerCase
+    val name = className.split("[.:]").last.replaceAll(WordStart, "_").toLowerCase
     if name.startsWith("application_") then Some("")
     else if name.endsWith("_controller") || name.endsWith("_helper") then
       Some(name.take(name.lastIndexOf('_')))

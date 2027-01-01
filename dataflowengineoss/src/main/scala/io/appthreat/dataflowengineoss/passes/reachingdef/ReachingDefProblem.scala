@@ -306,6 +306,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
 
   private lazy val isRuby = ArgumentBinding.isRuby(method)
 
+  private def textOf(call: Call): String =
+      if isRuby then RubyDefUse.textOf(call) else call.code
+
   private lazy val staticReceivers = StaticReceivers(method)
 
   /** PHP's `$$name`, which php2atom writes as the identifier `name` with the code `$$name`: it is
@@ -370,7 +373,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
               .filter { call =>
                   call != null && call.code != null
               }
-              .groupBy(_.code)
+              .groupBy(textOf)
               .withDefaultValue(List.empty[Call])
         catch
           case _: Exception => Map.empty[String, List[Call]].withDefaultValue(List.empty[Call])
@@ -461,7 +464,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
             sameIdentifiers ++ sameObjects
         case call: Call =>
             // `self.name` in Ruby can be the attribute that is assigned and a call that reads it
-            allCalls(call.code).iterator
+            allCalls(textOf(call)).iterator
                 .filter(x => x.id != call.id && (!isRuby || x.name == call.name))
         case _ => Iterator.empty
       definedNodes

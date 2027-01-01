@@ -9,6 +9,7 @@ import io.shiftleft.codepropertygraph.generated.{
     Languages,
     Operators
 }
+import io.shiftleft.codepropertygraph.generated.nodes
 import io.shiftleft.codepropertygraph.generated.nodes.{
     AstNode,
     Call,
@@ -187,7 +188,16 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                   result.callSiteStack
                 )).map(handedOn(_)).getOrElse(
                   calleesWithinExpansionLimit(byCallee) ++
-                      resultOrigin.valueOfUnknownHandler.map(handedOn(_)).getOrElse(Vector.empty)
+                      resultOrigin.valueOfUnknownHandler.map(handedOn(_)).getOrElse(
+                        Vector.empty
+                      ) ++ valuesOfBreaks(call).map { value =>
+                        val end = PathElement(value.method.methodReturn, result.callSiteStack)
+                        ReachableByTask(
+                          result.taskStack :+
+                              TaskFingerprint(value, result.callSiteStack, callDepth + 1),
+                          end :: path
+                        )
+                      }
                 )
             case _ => Vector.empty
         }
@@ -254,7 +264,10 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                 val methodReturns = methodRef._refOut.collectAll[Method].methodReturn
                 methodReturns.flatMap { methodReturn =>
                   val returnStatements =
-                      GeneratorYield.valuesHandedOut(methodReturn)
+                      GeneratorYield.valuesHandedOut(methodReturn).filter(isResultOfBlock(
+                        methodRef,
+                        _
+                      ))
                   val newPath = PathElement(methodReturn, result.callSiteStack) :: path
                   returnStatements.map { returnStatement =>
                     val taskStack =
@@ -271,6 +284,22 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
     }
     forCalls ++ forArgs ++ forMethodRefs
   end tasksForUnresolvedOutArgs
+
+  /** Ruby: what `break v` in the block given to a method of the project makes the call return. */
+  private def valuesOfBreaks(call: Call): Vector[nodes.Return] =
+      if !ArgumentBinding.isRuby(call) then Vector.empty
+      else
+        call.argument.collectAll[MethodRef].flatMap(_._refOut).collectAll[Method]
+            .flatMap(_.methodReturn.toReturn).filter(RubyBlocks.endsCall).toVector
+
+  /** Ruby: the value of the block of `each` is dropped, except for that of a `break`. */
+  private def isResultOfBlock(block: MethodRef, returned: nodes.StoredNode): Boolean =
+      returned match
+        case r: nodes.Return if ArgumentBinding.isRuby(block) =>
+            block._argumentIn.collectFirst { case c: Call => c }.forall(c =>
+                RubyBlocks.returnsBlockValue(c) || RubyBlocks.endsCall(r)
+            )
+        case _ => true
 
   /** Whether the walk came to `arg`, the head of `path`, from a use of the variable after the call
     * and not from the call itself or an expression around it. The read of a property is left out:
@@ -516,9 +545,14 @@ class ParameterArguments(maxArgsToAllow: Int):
         else
           val positional = call.argument.filter(_.argumentIndex > (if isIndexed then 1 else 0)).l
           if isIndexed then positional.slice(param.index - 1, param.index).iterator
-          else if param.index > 1 && positional.sizeIs == 1 then positional.iterator
+          else if param.index > 1 && positional.sizeIs == 1 && takesApart(param) then
+            positional.iterator
           else binding
         end if
+
+  /** Whether `param` can get an element of the only argument: not as a keyword, nor in `->`. */
+  private def takesApart(param: MethodParameterIn): Boolean =
+      !ArgumentBinding.isKeywordOnly(param) && !param.method.code.startsWith("->")
 
   private def argumentsOfReferences(param: MethodParameterIn): Iterator[Expression] =
       if receivesNothingFromCallbacks(param) then Iterator.empty

@@ -12,6 +12,93 @@ import io.shiftleft.semanticcpg.utils.RubyBlocks
   */
 private[dataflowengineoss] object RubyDefUse:
 
+  /** The code of an expression without the temporaries of a chain, each of which has a number of
+    * its own: `a.b.c` is `(<tmp-0> = a.b).c` at one place and `(<tmp-1> = a.b).c` at the next.
+    */
+  def textOf(expression: Expression): String =
+    val code = expression.code
+    if code.contains("<tmp-") then Temporary.replaceAllIn(code, "") else code
+
+  private val Temporary = """<tmp-\d+> = """.r
+
+  /** `<tmp-0> = a.b`, the first part of a chain. */
+  def isTemporary(call: Call): Boolean =
+      call.name == Operators.assignment && call.code.startsWith("<tmp-")
+
+  /** The attribute or element that a call changes in place: `cart.items` in `cart.items << item`,
+    * where `variable` is the temporary that stands for it. What a method such as `dup` returns is a
+    * new object.
+    */
+  def changedPlace(variable: Identifier): Option[Call] =
+      if variable.argumentIndex != 0 || !variable.name.startsWith("<tmp-") then None
+      else
+        variable._argumentIn.collectFirst { case c: Call => c }.iterator
+            .flatMap(_._receiverOut).collect { case access: Call => access }
+            .flatMap(_.argumentOption(1)).collectFirst {
+                case a: Call if isTemporary(a) => a
+            }.filter(_.argumentOption(1).exists(_.code == variable.code))
+            .flatMap(_.argumentOption(2)).collect {
+                case place: Call if isPlace(place) => place
+            }
+
+  private def isPlace(place: Call): Boolean = place.name match
+    case Operators.indexAccess => true
+    case Operators.fieldAccess =>
+        place.argumentOption(2).exists(f =>
+            f.code == "first" || f.code == "last" || !RubyCoreMethods.givesNewValue(f.code)
+        )
+    case name => isResolved(place) && !place.argument.exists(_.argumentIndex > 0)
+
+  /** The objects around the one that `access` reads a part of, from the inside: `a.b` and `a` of
+    * `a.b.c.d`.
+    */
+  def outerObjects(access: Call): List[Expression] =
+      objectOf(access).toList.flatMap(around)
+
+  private def around(inner: Expression): List[Expression] =
+      inner match
+        case access: Call
+            if access.name == Operators.fieldAccess || access.name == Operators.indexAccess =>
+            objectOf(access).filterNot(isSelf).toList.flatMap(o => o :: around(o))
+        case _ => Nil
+
+  private def objectOf(access: Call): Option[Expression] =
+      access.argumentOption(1).flatMap {
+          case held: Call if isTemporary(held) => held.argumentOption(2)
+          case written                         => Some(written)
+      }
+
+  /** Whether `base` is only read for one of its attributes or elements that is named there, as
+    * `config.mail` is in `config.mail.host`, and `definition`, which writes a part of it, writes
+    * another or has the same text.
+    */
+  def isOtherPart(base: Expression, definition: Call): Boolean =
+      partRead(base).exists(part =>
+          definition.name == part.name && nameOfPart(definition).isDefined &&
+              nameOfPart(part).isDefined
+      )
+
+  private def partRead(base: Expression): Option[Call] =
+      base._argumentIn.collectFirst {
+          case held: Call if isTemporary(held) && base.argumentIndex == 2 =>
+              held._argumentIn.collectFirst { case c: Call => c }
+          case access: Call if base.argumentIndex == 1 => Some(access)
+      }.flatten.filterNot(_._receiverIn.hasNext)
+
+  private def nameOfPart(access: Call): Option[String] =
+      access.argumentOption(2).filter(_ =>
+          access.name == Operators.fieldAccess || access.name == Operators.indexAccess
+      ).collect {
+          case key: Literal => key.code
+          case field: FieldIdentifier
+              if !RubyCoreMethods.givesNewValue(field.code) && field.code != "attributes" =>
+              field.code
+      }
+
+  /** Whether the object as a whole is used, rather than a part of it. */
+  def isWhole(use: Expression): Boolean =
+      partRead(use).forall(c => !isOperator(c.name)) && !use._receiverIn.hasNext
+
   /** Names beside those that end in `!` whose calls change what they are called on. */
   private val ChangesReceiver = Set(
     "<<",
@@ -237,6 +324,18 @@ private[dataflowengineoss] object RubyDefUse:
     case i: Identifier => i.name == "self"
     case _             => false
 
+  /** Whether all that a method of the program does is to return an instance variable. */
+  private def isReader(call: Call): Boolean =
+    val called = call._callOut.collect { case m: Method => m }.toList
+    called.nonEmpty && called.forall(_.astChildren.collectAll[Block].astChildren.l match
+      case (only: Return) :: Nil =>
+          only.astChildren.collectFirst { case c: Call => c }.exists(c =>
+              c.name == Operators.fieldAccess &&
+                  c.argumentOption(2).exists(_.code.startsWith("@"))
+          )
+      case _ => false
+    )
+
   /** Whether `argument` is the same after the call it is an argument of. */
   def isUnchangedByCall(argument: Expression): Boolean =
       argument._argumentIn.collectFirst { case c: Call => c }.exists { call =>
@@ -245,6 +344,7 @@ private[dataflowengineoss] object RubyDefUse:
           else if argument.argumentIndex == 0 && !isOperator(call.name) &&
             OnClass.findPrefixOf(call.code).isDefined
           then !AddsToClass.contains(call.name)
+          else if argument.argumentIndex == 0 && isReader(call) then true
           else if isOperator(call.name) || isResolved(call) then false
           else if argument.argumentIndex == 0 && LeavesReceiver.contains(call.name) then true
           else if argument.argumentIndex == 0 then
@@ -264,13 +364,17 @@ private[dataflowengineoss] object RubyDefUse:
     from match
       case ref: MethodRef if RubyBlocks.isBlockOf(ref, call) =>
           !isResolved(call) && (to match
-            case result: Call if result == call => RubyBlocks.returnsBlockValue(call)
-            case receiver: Expression           =>
+            case result: Call if result == call =>
+                RubyBlocks.returnsBlockValue(call) || RubyBlocks.endsCall(ref)
+            case receiver: Expression =>
                 // `text.sub!(/x/) { v }` puts the value of the block into the text
                 receiver.argumentIndex == 0 && (RubyBlocks.fillsNewObject(call) ||
                     call.name.endsWith("!") && RubyBlocks.returnsBlockValue(call))
             case _ => false
           )
+      // `a && b` is `b`, or else nothing
+      case first: Expression
+          if to == call && call.name == Operators.logicalAnd && first.argumentIndex == 1 => false
       // a record comes from the database, whoever chose its key
       case key: Expression
           if to == call && key.argumentIndex != 0 &&

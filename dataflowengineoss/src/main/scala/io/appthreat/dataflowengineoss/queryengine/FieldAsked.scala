@@ -1,5 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
+import io.appthreat.dataflowengineoss.passes.reachingdef.RubyDefUse
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -52,6 +53,11 @@ object FieldAsked:
                       fieldOf(access).exists(f =>
                           f != wanted && !FieldAccessors.isWholeView(f)
                       ) && !inOneCall(access, node)
+                  // `config.mail.host`, of which Ruby has a temporary for `config.mail`
+                  case access: Call if isFieldAccess(access) && access.code.startsWith("(<tmp-") =>
+                      fieldsDown(access, node, Some(name)).exists(fields =>
+                          fields.zip(asked.get.split('.')).exists(_ != _)
+                      )
                   case _ => false
             }
         case _ => parents
@@ -104,17 +110,29 @@ object FieldAsked:
       if beyond.startsWith(inside) then found(beyond.drop(inside.size)) else read
     else
       val after = rest.tail
-      rest.head.node match
-        case next: Call if isFieldAccess(next) && name.contains(next.code) =>
+      val step = rest.head.node match
+        case held: Call if RubyDefUse.isTemporary(held) => held.argumentOption(2).getOrElse(held)
+        case other                                      => other
+      step match
+        case next: Call if isFieldAccess(next) && name.contains(textOf(next)) =>
             walk(next, after, end, name, inside, read, beyond, stands)
         case next: Call if isFieldAccess(next) && fieldsDown(next, here, name).isDefined =>
             val fields = fieldsDown(next, here, name).get
             if fields.startsWith(inside) then
               val added = found(fields.drop(inside.size))
               if added == read && fields.sizeIs > inside.size then read
-              else walk(next, after, end, Some(next.code), Nil, added, beyond, Nil)
+              else walk(next, after, end, Some(textOf(next)), Nil, added, beyond, Nil)
             else if inside.startsWith(fields) then
-              walk(next, after, end, Some(next.code), inside.drop(fields.size), read, beyond, Nil)
+              walk(
+                next,
+                after,
+                end,
+                Some(textOf(next)),
+                inside.drop(fields.size),
+                read,
+                beyond,
+                Nil
+              )
             else read
         case next: Expression if isAssignedFrom(next, here) && nameOf(next).isDefined =>
             walk(next, after, end, nameOf(next), inside, read, beyond, stands)
@@ -135,7 +153,7 @@ object FieldAsked:
               next,
               after,
               end,
-              nameOf(next).orElse(Some(next.code)),
+              nameOf(next).orElse(Some(textOf(next))),
               inside,
               read,
               beyond,
@@ -160,7 +178,7 @@ object FieldAsked:
         case identifier: Identifier                => Some(identifier.name)
         case parameter: MethodParameterIn          => Some(parameter.name)
         case parameter: MethodParameterOut         => Some(parameter.name)
-        case access: Call if isFieldAccess(access) => Some(access.code)
+        case access: Call if isFieldAccess(access) => Some(textOf(access))
         case block: Block =>
             block.astChildren.lastOption.collect { case last: Identifier => last.name }
         case _ => None
@@ -173,9 +191,16 @@ object FieldAsked:
           ObjectUses.memberName(call).isDefined
 
   // the first argument, which bytecode numbers -1 and every other frontend 1
-  private def base(access: Call): Option[Expression] = access.argument.headOption
+  private def base(access: Call): Option[Expression] =
+      access.argument.headOption.flatMap {
+          case held: Call if RubyDefUse.isTemporary(held) => held.argumentOption(2)
+          case written                                    => Some(written)
+      }
 
-  private def baseCode(access: Call): Option[String] = base(access).map(_.code)
+  private def baseCode(access: Call): Option[String] = base(access).map(textOf)
+
+  /** The code of an expression, by which one that is written twice is told to be the same. */
+  private def textOf(expression: Expression): String = RubyDefUse.textOf(expression)
 
   private def fieldOf(access: Call): Option[String] = ObjectUses.memberName(access)
 
@@ -195,10 +220,21 @@ object FieldAsked:
   ): Option[List[String]] =
       fieldOf(access).filterNot(FieldAccessors.isAccessor(access.graph, _)).flatMap { field =>
           base(access) match
-            case Some(b) if b == here || name.contains(b.code) => Some(List(field))
+            case Some(b) if b == here || name.contains(textOf(b)) || isHeldIn(access, name) =>
+                Some(List(field))
             case Some(inner: Call) if isFieldAccess(inner) =>
                 fieldsDown(inner, here, name).map(_ :+ field)
             case _ => None
+      }
+
+  /** Whether `name` is the temporary that Ruby has for the object of `access`. */
+  private def isHeldIn(access: Call, name: Option[String]): Boolean =
+      access.argument.headOption.exists {
+          case held: Call =>
+              RubyDefUse.isTemporary(held) && held.argumentOption(1).map(_.code).exists(
+                name.contains
+              )
+          case _ => false
       }
 
   private def isAssignedFrom(target: Expression, here: AstNode): Boolean =
