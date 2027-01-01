@@ -2482,8 +2482,14 @@ object AstCreator:
   /** The byte offsets at which each line of a file starts, the first being 0. */
   def lineStartsOf(path: String): Array[Int] =
       scala.util.Try {
-          val bytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path))
-          (0 +: bytes.indices.collect { case i if bytes(i) == '\n'.toByte => i + 1 }).toArray
+          val bytes  = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path))
+          val starts = Array.newBuilder[Int]
+          starts += 0
+          var i = 0
+          while i < bytes.length do
+            if bytes(i) == '\n' then starts += i + 1
+            i += 1
+          starts.result()
       }.getOrElse(Array.empty)
 
   /** The tag that carries a written class name with its position (see `tagWrittenNames`). */
