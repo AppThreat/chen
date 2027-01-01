@@ -172,7 +172,7 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
           case _: Exception => List.empty
     if successors == List(exitNode) && firstOutputParam.isDefined then
       List(firstOutputParam.get)
-    else if isPhp && firstOutputParam.isDefined then
+    else if (isPhp || isRuby) && firstOutputParam.isDefined then
       successors.map(next => if next == exitNode then firstOutputParam.get else next)
     else
       successors
