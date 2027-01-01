@@ -21,7 +21,7 @@ object SourcesToStartingPoints:
 
   def sourceTravsToStartingPoints[NodeType](sourceTravs: IterableOnce[NodeType]*)
     : List[StartingPointWithSource] =
-    val fjp = new ForkJoinPool(Runtime.getRuntime.availableProcessors() / 2)
+    val fjp = new ForkJoinPool(numberOfThreads(Runtime.getRuntime.availableProcessors()))
     try
       fjp.invoke(new SourceTravsToStartingPointsTask(sourceTravs*)).distinct
     catch
@@ -29,6 +29,9 @@ object SourcesToStartingPoints:
           log.error("Unable to execute 'SourceTravsToStartingPoints` task", e); List()
     finally
       fjp.shutdown()
+
+  /** Half of the processors, but never none: a pool cannot be made with no threads. */
+  private[queryengine] def numberOfThreads(processors: Int): Int = math.max(1, processors / 2)
 
 class SourceTravsToStartingPointsTask[NodeType](sourceTravs: IterableOnce[NodeType]*)
     extends RecursiveTask[List[StartingPointWithSource]]:
