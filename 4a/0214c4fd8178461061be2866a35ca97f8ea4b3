@@ -1,0 +1,27 @@
+platform/frontends/ruby2atom/src/test/resources/ruby/receivers.rb
+  s_0cb376f166bfad::t_dbfd8eb6691b39 1-41
+platform/frontends/ruby2atom/src/test/resources/ruby/receivers.rb.json
+  s_0cb376f166bfad::t_19212551a9d472 1
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/CallLinkerTests.scala
+  s_0cb376f166bfad::t_9a63ed00d29be5 15-19,36-52
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCallLinker.scala
+  s_0cb376f166bfad::t_05d0b7f48f97cd 51-54,65-68,146-149,164,365-370,380,466-468,473-476,510-538,554-568,728-747,789-791,799-833,877-881,942-943
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCoreMethods.scala
+  s_0cb376f166bfad::t_560abb1ae3ead6 68-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4a0214c4fd8178461061be2866a35ca97f8ea4b3",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
