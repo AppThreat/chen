@@ -1,0 +1,65 @@
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/EngineHeldTasksTests.scala
+  s_0cb376f166bfad::t_a9ed681d7c13a8 1-131
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskRoundsTests.scala
+  s_0cb376f166bfad::t_2414f9006aa86d 1-350
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/bom.json
+  s_0cb376f166bfad::t_fb75c05f953569 1-27
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/bookshop.php
+  s_0cb376f166bfad::t_1e7e7b700bc977 1-29
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/composer.json
+  s_0cb376f166bfad::t_7c43d4ab2d9a1c 1-5
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/includes/functions.php
+  s_0cb376f166bfad::t_4cbc4397662b60 1-62
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/includes/hooks.php
+  s_0cb376f166bfad::t_ecdb2392575c7d 1-38
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Http/Controller.php
+  s_0cb376f166bfad::t_61b21f80e3e933 1-61
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Http/CoverClient.php
+  s_0cb376f166bfad::t_8f5a0f489404bc 1-35
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Model/Book.php
+  s_0cb376f166bfad::t_cbcab6b5120ad9 1-32
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Model/Entity.php
+  s_0cb376f166bfad::t_3c4d1cb905ec9e 1-26
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Model/EntityFactory.php
+  s_0cb376f166bfad::t_83e0839b75e5fd 1-24
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Model/Format.php
+  s_0cb376f166bfad::t_bbf841218965c3 1-24
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Storage/BookRepository.php
+  s_0cb376f166bfad::t_b2988baeef2a78 1-50
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Support/LogsEvents.php
+  s_0cb376f166bfad::t_6d49626cad12d9 1-21
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/src/Support/Renderable.php
+  s_0cb376f166bfad::t_59ec188ea5a5a2 1-10
+platform/frontends/php2atom/src/test/resources/safetynet/bookshop/templates/list.php
+  s_0cb376f166bfad::t_b18ca5bcb99f25 1-24
+platform/frontends/php2atom/src/test/resources/safetynet/flows.txt
+  s_0cb376f166bfad::t_241d96fc72f09b 1-2601
+platform/frontends/php2atom/src/test/resources/safetynet/graph.txt
+  s_0cb376f166bfad::t_bb9a7e6dac79fd 1-1702
+platform/frontends/php2atom/src/test/resources/safetynet/tags.txt
+  s_0cb376f166bfad::t_f92d445a512bf3 1-155
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/safetynet/PhpFlowSnapshotTests.scala
+  s_0cb376f166bfad::t_0e9565aa337de9 1-59
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/safetynet/PhpGraphSnapshotTests.scala
+  s_0cb376f166bfad::t_7f530bcb677fd0 1-99
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/testfixtures/BookshopFixture.scala
+  s_0cb376f166bfad::t_5345b7dc7e6bef 1-55
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/testfixtures/Snapshot.scala
+  s_0cb376f166bfad::t_d02e5e9ae8b4e1 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dd87800055d39a60f9303ec3ea8534b7a916a6fe",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
