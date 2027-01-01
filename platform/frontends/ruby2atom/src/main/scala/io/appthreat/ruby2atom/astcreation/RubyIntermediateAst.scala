@@ -423,10 +423,12 @@ object RubyIntermediateAst:
   )(span: TextSpan)
       extends RubyExpression(span)
 
-  final case class NextExpression()(span: TextSpan) extends RubyExpression(span)
+  final case class NextExpression(value: Option[RubyExpression] = None)(span: TextSpan)
+      extends RubyExpression(span)
       with ControlFlowStatement
 
-  final case class BreakExpression()(span: TextSpan) extends RubyExpression(span)
+  final case class BreakExpression(value: Option[RubyExpression] = None)(span: TextSpan)
+      extends RubyExpression(span)
       with ControlFlowStatement
 
   final case class ReturnExpression(expressions: List[RubyExpression])(span: TextSpan)
@@ -605,6 +607,13 @@ object RubyIntermediateAst:
       with MethodAccessModifier:
     override def toSimpleIdentifier: SimpleIdentifier =
         SimpleIdentifier(None)(span.spanStart("public_class_method"))
+
+  /** `private def name ... end`, and the same with `public` and `protected` */
+  final case class AccessModifiedMethod(modifier: String, method: RubyExpression)(span: TextSpan)
+      extends RubyExpression(span)
+      with MethodAccessModifier:
+    override def toSimpleIdentifier: SimpleIdentifier =
+        SimpleIdentifier(None)(span.spanStart(modifier))
 
   /** Represents standalone `proc { ... }` or `lambda { ... }` expressions
     */

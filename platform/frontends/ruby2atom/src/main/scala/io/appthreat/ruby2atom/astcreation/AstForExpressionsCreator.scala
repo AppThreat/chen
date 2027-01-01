@@ -63,10 +63,13 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
     case node: MultipleAssignment => blockAst(blockNode(node), astsForStatement(node).toList)
     case node: ReturnExpression   => astForReturnExpression(node)
     case node: AccessModifier     => astForSimpleIdentifier(node.toSimpleIdentifier)
-    case node: ArrayPattern       => astForArrayPattern(node)
-    case node: MatchVariable      => astForMatchVariable(node)
-    case node: DummyNode          => Ast(node.node)
-    case node: Unknown            => astForUnknown(node)
+    case node: MethodDeclaration  => astForMethodDeclarationAsValue(node)
+    case node: SingletonMethodDeclaration => astForMethodDeclarationAsValue(node)
+    case AccessModifiedMethod(_, method)  => astForExpression(method)
+    case node: ArrayPattern               => astForArrayPattern(node)
+    case node: MatchVariable              => astForMatchVariable(node)
+    case node: DummyNode                  => astForMethodReference(node.node)
+    case node: Unknown                    => astForUnknown(node)
     case x =>
         astForUnknown(node)
 
@@ -96,8 +99,6 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
               typeFullName = Some(node.typeFullName)
             )
             callAst(call, Seq(expressionAst))
-        case stmtList: StatementList if stmtList.size > 1 =>
-            astForUnknown(stmtList)
         case node =>
             val call = callNode(
               node = node,
@@ -363,9 +364,18 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
             )
         case simpleLhs: (LiteralExpr | SimpleIdentifier | SelfIdentifier | TypeIdentifier) =>
             astForExpression(simpleLhs) -> code(target)
+        // `@list << x` changes what `@list` holds, not a temporary
+        case variable if isVariable(variable) => astForExpression(variable) -> code(variable)
         case target: MemberAccess =>
             handleTmpGen(target, astForFieldAccess(target, stripLeadingAt = true))
         case target => handleTmpGen(target, astForExpression(target))
+
+  /** A variable of any kind, or an element of one: reading it twice has no effect of its own. */
+  private def isVariable(target: RubyExpression): Boolean = target match
+    case _: (RubyFieldIdentifier | SimpleIdentifier) => true
+    case IndexAccess(base, indices) =>
+        isVariable(base) && indices.forall(_.isInstanceOf[LiteralExpr])
+    case _ => false
 
   private def handleTmpGen(
     target: RubyExpression,
@@ -432,10 +442,18 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
                 expr
               }
               .getOrElse(defaultBehaviour)
-      case None if node.indices.isEmpty =>
+      case None if node.indices.isEmpty || makesObject(node) =>
           astForExpression(MemberCall(node.target, ".", "[]", node.indices)(node.span))
       case None => defaultBehaviour
   end astForIndexAccess
+
+  /** `Set[a, b]` and `Point[1, 2]` make an object of their arguments, where `COLORS[name]` reads an
+    * element. `Dir[pattern]` has neither and is left as it is written, as is
+    * `ActiveRecord::Migration[7.2]`.
+    */
+  private def makesObject(node: IndexAccess): Boolean =
+      node.target.text.matches("""(?:::)?(?:[A-Z]\w*::)*[A-Z]\w*[a-z]\w*""") &&
+          node.target.text != "Dir" && !node.indices.forall(_.isInstanceOf[StaticLiteral])
 
   /* `foo(<args>) do <params> <stmts> end` is lowered as a METHOD node shaped like so:
    * ```
@@ -447,15 +465,15 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
    */
   protected def astForCallWithBlock[C <: RubyCall](node: RubyExpression & RubyCallWithBlock[C])
     : Ast =
-    val Seq(typeRef, _)  = astForDoBlock(node.block): @unchecked
-    val typeRefDummyNode = typeRef.root.map(DummyNode(_)(node.span)).toList
+    val Seq(_, methodRef)  = astForDoBlock(node.block): @unchecked
+    val methodRefDummyNode = methodRef.root.map(DummyNode(_)(node.span)).toList
 
     // Create call with argument referencing the MethodRef
     val callWithLambdaArg = node.withoutBlock match
       case x: SimpleCall =>
-          astForSimpleCall(x.copy(arguments = x.arguments ++ typeRefDummyNode)(x.span))
+          astForSimpleCall(x.copy(arguments = x.arguments ++ methodRefDummyNode)(x.span))
       case x: MemberCall =>
-          astForMemberCall(x.copy(arguments = x.arguments ++ typeRefDummyNode)(x.span))
+          astForMemberCall(x.copy(arguments = x.arguments ++ methodRefDummyNode)(x.span))
       case x =>
           Ast()
 
@@ -516,8 +534,8 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
     val argumentAsts = node match
       case x: SimpleObjectInstantiation => x.arguments.map(astForMethodCallArgument)
       case x: ObjectInstantiationWithBlock =>
-          val Seq(typeRef, _) = astForDoBlock(x.block): @unchecked
-          x.arguments.map(astForMethodCallArgument) :+ typeRef
+          val Seq(_, methodRef) = astForDoBlock(x.block): @unchecked
+          x.arguments.map(astForMethodCallArgument) :+ methodRef
 
     val constructorCall =
         callNode(
@@ -656,7 +674,12 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
               SingleAssignment(lhs, op, head)(
                 rhs.span.spanStart(s"${lhs.span.text} $op ${head.span.text}")
               ) :: Nil
-          case Nil          => List.empty
+          // a branch without statements has the value nil
+          case Nil =>
+              val nil = StaticLiteral(getBuiltInType(Defines.NilClass))(rhs.span.spanStart("nil"))
+              SingleAssignment(lhs, op, nil)(
+                rhs.span.spanStart(s"${lhs.span.text} $op nil")
+              ) :: Nil
           case head :: tail => head :: stmtListAssigningLastExpression(tail)
 
     def clauseAssigningLastExpression(x: RubyExpression & ControlFlowClause): RubyExpression =
@@ -871,9 +894,15 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
 
     val argumentAsts = node.elements.flatMap(elem =>
         elem match
-          case associationNode: Association => astForAssociationHash(associationNode, tmp)
+          case associationNode: Association         => astForAssociationHash(associationNode, tmp)
           case splattingRubyNode: SplattingRubyNode =>
-              astForSplattingRubyNode(splattingRubyNode) :: Nil
+              // `{**defaults, name: x}` holds what `defaults` holds
+              val hash = SimpleIdentifier()(splattingRubyNode.span.spanStart(tmp))
+              astForExpression(
+                MemberCall(hash, ".", "update", splattingRubyNode.target :: Nil)(
+                  splattingRubyNode.span.spanStart(s"$tmp.update(${splattingRubyNode.target.text})")
+                )
+              ) :: Nil
           case node =>
               astForUnknown(node) :: Nil
     )
@@ -1037,7 +1066,12 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
       )
 
   protected def astForRescueExpression(node: RescueExpression): Ast =
-    val tryAst = astForStatementList(node.body.asStatementList)
+    // The else clause runs after the body when nothing was raised
+    val body = node.body.asStatementList
+    val tryAst = astForStatementList(
+      StatementList(body.statements ++
+          node.elseClause.toList.flatMap(_.thenClause.asStatementList.statements))(body.span)
+    )
     val rescueAsts = node.rescueClauses
         .map { x =>
           val classes =
@@ -1062,12 +1096,6 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
                 astForStatementList(x.thenClause.asStatementList).withChildren(variables)
               )
         }
-    val elseAst = node.elseClause.map { x =>
-      val astForClause =
-          controlStructureNode(x.thenClause.asStatementList, ControlStructureTypes.ELSE, "else")
-      Ast(astForClause).withChild(astForStatementList(x.thenClause.asStatementList))
-    }
-
     val ensureAst = node.ensureClause.map { x =>
       val astForEnsureClause =
           controlStructureNode(x.thenClause.asStatementList, "FINALLY", "finally")
@@ -1075,7 +1103,7 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
     }
 
     val tryNode = controlStructureNode(node.body.asStatementList, ControlStructureTypes.TRY, "try")
-    tryCatchAst(tryNode, tryAst, rescueAsts ++ elseAst, ensureAst)
+    tryCatchAst(tryNode, tryAst, rescueAsts, ensureAst)
   end astForRescueExpression
 
   private def astForSelfIdentifier(node: SelfIdentifier): Ast =
@@ -1153,8 +1181,17 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
   end astForMethodCallWithoutBlock
 
   private def astForProcOrLambdaExpr(node: ProcOrLambdaExpr): Ast =
-    val Seq(typeRef, _) = astForDoBlock(node.block): @unchecked
-    typeRef
+    val Seq(_, methodRef) = astForDoBlock(node.block): @unchecked
+    methodRef
+
+  /** A method declared where a value is expected, as in `memoize def total ... end`: the value is
+    * the name of the method.
+    */
+  private def astForMethodDeclarationAsValue(
+    node: RubyExpression & ProcedureDeclaration
+  ): Ast =
+    astsForStatement(node)
+    Ast(literalNode(node, s":${node.methodName}", getBuiltInType(Defines.Symbol)))
 
   private def astForSingletonObjectMethodDeclaration(node: SingletonObjectMethodDeclaration): Ast =
     val methodAstsWithRefs = astForMethodDeclaration(node, isSingletonObjectMethod = true)
@@ -1174,11 +1211,8 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
         // Associations in method calls are keyword arguments
         case assoc: Association => astForKeywordArgument(assoc)
         case block: RubyBlock =>
-            val Seq(methodDecl, typeDecl, typeRef, _) = astForDoBlock(block)
-            Ast.storeInDiffGraph(methodDecl, diffGraph)
-            Ast.storeInDiffGraph(typeDecl, diffGraph)
-
-            typeRef
+            val Seq(_, methodRef) = astForDoBlock(block): @unchecked
+            methodRef
         case selfMethod: SingletonMethodDeclaration =>
             // Last element is the method declaration, the prefix methods would be `foo = def foo (...)` pointers in other
             // contexts, but this would be empty as a method call argument

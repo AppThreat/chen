@@ -179,7 +179,9 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
       false
     ) {
         val bodyAsts = separateStatementsFromBody(classBody.statements)
-        if scope.shouldGenerateDefaultConstructor && this.parseLevel == AstParseLevel.FULL_AST then
+        if !classBody.statements.exists(declaresConstructor) &&
+          scope.shouldGenerateDefaultConstructor && this.parseLevel == AstParseLevel.FULL_AST
+        then
           val bodyStart = classBody.span.spanStart()
           val initBody  = StatementList(List())(bodyStart)
           val methodDecl = astForMethodDeclaration(MethodDeclaration(
@@ -240,6 +242,12 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
     popAccessModifier()
     baseClassExpressions.toList ++ (prefixAst :: bodyMemberCallAst :: statementsToForwardUpTheAst.toList)
   end astForSimpleNamedClassDeclaration
+
+  private def declaresConstructor(statement: RubyExpression): Boolean = statement match
+    case method: ProcedureDeclaration    => method.methodName == Defines.Initialize
+    case AccessModifiedMethod(_, method) => declaresConstructor(method)
+    case modified: MethodAccessModifier  => declaresConstructor(modified.method)
+    case _                               => false
 
   private def astForTypeDeclBodyCall(node: TypeDeclBodyCall, typeFullName: String): Ast =
     val callAst = astForMemberCall(node.toMemberCall, isStatic = true)

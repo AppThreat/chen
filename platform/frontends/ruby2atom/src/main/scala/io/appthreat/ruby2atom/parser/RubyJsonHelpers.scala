@@ -5,6 +5,8 @@ import io.appthreat.ruby2atom.astcreation.RubyIntermediateAst.{
     ArrayLiteral,
     ClassFieldIdentifier,
     DefaultMultipleAssignment,
+    IndexAccess,
+    LiteralExpr,
     FieldsDeclaration,
     MemberAccess,
     MethodDeclaration,
@@ -286,90 +288,97 @@ object RubyJsonHelpers:
             getParts(targetMemberAccess) :+ memberAccess.memberName
         case expr => expr.text :: memberAccess.memberName :: Nil
 
+  /** The variable that counts the elements a `for` loop has gone through. */
+  val ForIndexName = "_idx_"
+
+  /** Lowers `a, (b, *c), h[:d] = value` to one assignment for each target. Ruby evaluates the right
+    * side once and before it assigns anything, so a value that several targets take a part of, or
+    * that is assigned to one of them first, goes through a variable of its own.
+    */
   def lowerMultipleAssignment(
-    obj: ujson.Obj,
-    lhsNodes: List[RubyExpression],
-    rhsNodes: List[RubyExpression],
-    defaultResult: () => RubyExpression,
-    nilResult: () => RubyExpression
+    span: TextSpan,
+    targets: List[RubyExpression],
+    value: RubyExpression,
+    freshName: () => String
   ): RubyExpression =
 
-    /** Recursively expand and duplicate splatting nodes so that they line up with what they
-      * consume.
-      *
-      * @param nodes
-      *   the splat nodes.
-      * @param expandSize
-      *   how many more duplicates to create.
-      */
-    def slurp(nodes: List[RubyExpression], expandSize: Int): List[RubyExpression] = nodes match
-      case (head: SplattingRubyNode) :: tail if expandSize > 0 =>
-          head :: slurp(head :: tail, expandSize - 1)
-      case head :: tail => head :: slurp(tail, expandSize)
-      case Nil          => List.empty
-    val op = "="
-    lazy val defaultAssignments = lhsNodes
-        .zipAll(rhsNodes, defaultResult(), nilResult())
-        .map { case (lhs, rhs) => SingleAssignment(lhs, op, rhs)(obj.toTextSpan) }
+    def assign(target: RubyExpression, value: RubyExpression): SingleAssignment =
+        SingleAssignment(target, "=", value)(span.spanStart(s"${target.text} = ${value.text}"))
 
-    val assignments = if (lhsNodes ++ rhsNodes).exists(_.isInstanceOf[SplattingRubyNode]) then
-      rhsNodes.size - lhsNodes.size match
-        // Handle slurping the RHS values
-        case x if x > 0 =>
-            val slurpedLhs = slurp(lhsNodes, x)
+    def nil: RubyExpression = StaticLiteral(getBuiltInType(Defines.NilClass))(span.spanStart("nil"))
 
-            slurpedLhs
-                .zip(rhsNodes)
-                .groupBy(_._1)
-                .toSeq
-                .map { case (lhsNode, xs) => lhsNode -> xs.map(_._2) }
-                .sortBy { x =>
-                    slurpedLhs.indexOf(x._1)
-                } // groupBy produces a map which discards insertion order
-                .map {
-                    case (SplattingRubyNode(lhs), rhss) =>
-                        SingleAssignment(lhs, op, ArrayLiteral(rhss)(obj.toTextSpan))(
-                          obj.toTextSpan
-                        )
-                    case (lhs, rhs :: Nil) => SingleAssignment(lhs, op, rhs)(obj.toTextSpan)
-                    case (lhs, rhss) => SingleAssignment(
-                          lhs,
-                          op,
-                          ArrayLiteral(rhss)(obj.toTextSpan)
-                        )(obj.toTextSpan)
-                }
-                .toList
-        // Handle splitting the RHS values
-        case x if x < 0 =>
-            val slurpedRhs = slurp(rhsNodes, Math.abs(x))
+    def held(value: RubyExpression): (RubyExpression, List[SingleAssignment]) =
+      val name = SimpleIdentifier()(span.spanStart(freshName()))
+      name -> List(assign(name, value))
 
-            lhsNodes
-                .zip(slurpedRhs)
-                .groupBy(_._2)
-                .toSeq
-                .map { case (rhsNode, xs) => rhsNode -> xs.map(_._1) }
-                .sortBy { x =>
-                    slurpedRhs.indexOf(x._1)
-                } // groupBy produces a map which discards insertion order
-                .flatMap {
-                    case (SplattingRubyNode(rhs), lhss) =>
-                        lhss.map(
-                          SingleAssignment(_, op, SplattingRubyNode(rhs)(rhs.span))(obj.toTextSpan)
-                        )
-                    case (rhs, lhs :: Nil) => Seq(SingleAssignment(lhs, op, rhs)(obj.toTextSpan))
-                    case (rhs, lhss) => lhss.map(SingleAssignment(
-                          _,
-                          op,
-                          SplattingRubyNode(rhs)(rhs.span)
-                        )(obj.toTextSpan))
-                }
-                .toList
-        case _ => defaultAssignments
-    else
-      val diff = rhsNodes.size - lhsNodes.size
-      if diff < 0 then defaultAssignments.dropRight(Math.abs(diff)) else defaultAssignments
-    DefaultMultipleAssignment(assignments)(obj.toTextSpan)
+    def element(whole: RubyExpression, index: Int): RubyExpression =
+        IndexAccess(
+          whole,
+          StaticLiteral(getBuiltInType(Defines.Integer))(span.spanStart(index.toString)) :: Nil
+        )(span.spanStart(s"${whole.text}[$index]"))
+
+    def one(target: RubyExpression, value: RubyExpression): List[SingleAssignment] = target match
+      case SplattingRubyNode(name)   => assign(name, value) :: Nil
+      case ArrayLiteral(elements, _) => all(elements, value)
+      case _                         => assign(target, value) :: Nil
+
+    /** The targets before a `*rest` take the first elements, those after it the last ones. */
+    def takeApart(targets: List[RubyExpression], whole: RubyExpression): List[SingleAssignment] =
+      val rest = targets.indexWhere(_.isInstanceOf[SplattingRubyNode])
+      targets.zipWithIndex.flatMap {
+          case (target: SplattingRubyNode, _)        => one(target, whole)
+          case (target, i) if rest == -1 || i < rest => one(target, element(whole, i))
+          case (target, i) => one(target, element(whole, i - targets.size))
+      }
+
+    def all(targets: List[RubyExpression], value: RubyExpression): List[SingleAssignment] =
+        value match
+          case ArrayLiteral(values, None) if !values.exists(_.isInstanceOf[SplattingRubyNode]) =>
+              val rest = targets.indexWhere(_.isInstanceOf[SplattingRubyNode])
+              val paired =
+                  if rest == -1 then targets.zipAll(values, nil, nil).take(targets.size)
+                  else
+                    val after    = targets.size - rest - 1
+                    val (a, b)   = values.splitAt(rest)
+                    val (mid, c) = b.splitAt(math.max(0, b.size - after))
+                    val slice = ArrayLiteral(mid)(
+                      span.spanStart(mid.map(_.text).mkString("[", ", ", "]"))
+                    )
+                    targets.take(rest).zipAll(a, nil, nil).take(rest) ++
+                        ((targets(rest) -> slice) ::
+                            targets.drop(rest + 1).zipAll(c, nil, nil).take(after))
+              val isIndependent = paired.size < 2 || paired.forall((_, v) =>
+                  v.isInstanceOf[LiteralExpr]
+              ) || {
+                  val written = paired.map((t, _) => t.text).toSet
+                  paired.drop(1).forall((_, v) => !written.exists(mentions(v.span.text, _)))
+              }
+              if isIndependent then paired.flatMap(one)
+              else
+                val (names, before) = paired.map((_, v) => held(v)).unzip
+                before.flatten ++ paired.map(_._1).zip(names).flatMap(one)
+          case SplattingRubyNode(whole) if !targets.sizeIs.==(1) => fromOne(targets, whole)
+          case _                                                 => fromOne(targets, value)
+
+    def fromOne(targets: List[RubyExpression], whole: RubyExpression): List[SingleAssignment] =
+        whole match
+          case name: SimpleIdentifier if !targets.exists(t => mentions(t.text, name.text)) =>
+              takeApart(targets, name)
+          case _ =>
+              val (name, before) = held(whole)
+              before ++ takeApart(targets, name)
+
+    DefaultMultipleAssignment(all(targets, value))(span)
   end lowerMultipleAssignment
+
+  /** Whether `name` stands in the code `text` as a word of its own. */
+  private def mentions(text: String, name: String): Boolean =
+    def isWord(c: Char) = Character.isLetterOrDigit(c) || c == '_' || c == '@' || c == '$'
+    Iterator.iterate(text.indexOf(name))(i => text.indexOf(name, i + 1)).takeWhile(_ >= 0).exists {
+        i =>
+            (i == 0 || !isWord(text(i - 1))) &&
+            (i + name.length >= text.length || !isWord(text(i + name.length)))
+    }
 
   def infinityUpperBound(obj: ujson.Obj): MemberAccess =
       MemberAccess(

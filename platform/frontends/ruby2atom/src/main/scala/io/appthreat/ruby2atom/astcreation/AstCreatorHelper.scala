@@ -216,7 +216,9 @@ trait AstCreatorHelper(implicit withSchemaValidation: ValidationMode):
     "not" -> Operators.logicalNot,
     "~"   -> Operators.not,
     "+"   -> Operators.plus,
-    "-"   -> Operators.minus
+    "-"   -> Operators.minus,
+    "+@"  -> Operators.plus,
+    "-@"  -> Operators.minus
   )
 
   protected val BinaryOperatorNames: Map[String, String] =

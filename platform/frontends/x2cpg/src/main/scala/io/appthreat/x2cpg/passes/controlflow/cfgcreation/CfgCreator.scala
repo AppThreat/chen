@@ -182,9 +182,12 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
             cfgForTryStatement(node)
         case ControlStructureTypes.MATCH =>
             cfgForMatchExpression(node)
-        case ControlStructureTypes.THROW if ArgumentBinding.isPhp(entryNode) =>
+        case ControlStructureTypes.THROW
+            if ArgumentBinding.isPhp(entryNode) || ArgumentBinding.isRuby(entryNode) =>
             // the operand is evaluated first, and a `catch` around the statement can run after it
             cfgForChildren(node) ++ cfgForSingleNode(node)
+        case CatchClause | FinallyClause =>
+            cfgForChildren(node)
         case ControlStructureTypes.YIELD =>
             // the operands are evaluated, the value is handed out, and the method goes on
             cfgForChildren(node) ++ cfgForSingleNode(node)
@@ -518,7 +521,11 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
         .copy(
           entryNode = conditionCfg.entryNode,
           edges = diffGraphs ++ conditionCfg.edges ++ trueCfg.edges ++ falseCfg.edges,
-          fringe = trueCfg.fringe ++ {
+          fringe = {
+              // `if c; else x = 1; end` goes on after an empty branch as well
+              if trueCfg.entryNode.isDefined || node.whenTrue.isEmpty then trueCfg.fringe
+              else conditionCfg.fringe.withEdgeType(TrueEdge)
+          } ++ {
               if falseCfg.entryNode.isDefined then
                 falseCfg.fringe
               else
@@ -564,7 +571,8 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
             .toList
 
     val tryToCatchEdges = catchBodyCfgs.flatMap { catchBodyCfg =>
-        edgesFromFringeTo(tryBodyCfg, catchBodyCfg.entryNode)
+        edgesFromFringeTo(tryBodyCfg, catchBodyCfg.entryNode) ++
+            raisesWithin(maybeTryBlock).flatMap(edgesFromFringeTo(_, catchBodyCfg.entryNode))
     }
 
     val catchToFinallyEdges = (
@@ -601,6 +609,22 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
           )
     end if
   end cfgForTryStatement
+
+  // the clauses of a `begin`, which ruby2atom keeps as control structures
+  private val CatchClause   = "CATCH"
+  private val FinallyClause = "FINALLY"
+
+  /** In Ruby any statement of a `begin` can raise, also the first one before it has assigned its
+    * variable: the handler sees what was assigned up to there.
+    */
+  private def raisesWithin(body: Option[AstNode]): List[Cfg] =
+      if !ArgumentBinding.isRuby(entryNode) then Nil
+      else
+        val statements =
+            body.toList.flatMap(_.astChildren.l).map(cfgFor).filter(_.entryNode.isDefined)
+        statements.headOption.flatMap(_.entryNode).map(first =>
+            Cfg(entryNode = Option(first), fringe = List((first, AlwaysEdge)))
+        ).toList ++ statements.dropRight(1)
 
   /** One CFG per handler a `catch` child stands for. A block coded `catch` groups several handlers
     * (javasrc2cpg, and c2cpg for C++): they are alternatives, so each gets its own edge from the
