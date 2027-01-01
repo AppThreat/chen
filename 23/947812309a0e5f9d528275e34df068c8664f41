@@ -2,12 +2,18 @@ dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingd
   s_0cb376f166bfad::t_e5ec209baf3d5f 16,555-557,570-629,652-653,656-666,668-679,681-682,686-702,705-709
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpDefUse.scala
   s_0cb376f166bfad::t_468378489e1746 409-411
+  h_6a4cc5cdf68def 409-411
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.8",
   "base_commit_sha": "23947812309a0e5f9d528275e34df068c8664f41",
   "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  },
   "sessions": {
     "s_0cb376f166bfad": {
       "agent_id": {
