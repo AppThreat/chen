@@ -19,7 +19,7 @@ class RubyInputs(atom: Cpg):
   /** The expressions that hold request data. */
   def requestData: Iterator[Call] =
       ownCalls(RequestMethods).filterNot(c => declares(c, nameOf(c))) ++ paramsOfRequestObjects ++
-          atom.call.nameExact(Operators.indexAccess).filter(isRequestVariableOfEnv) ++
+          atom.call.nameExact(Operators.indexAccess, "fetch").filter(isRequestVariableOfEnv) ++
           // the message that a mailbox of ActionMailbox processes
           ownCalls(Set("mail", "inbound_email")).filter(c =>
               heritage.getOrElse(classAround(c.method), Nil).exists(MailboxClass.matches)
@@ -35,7 +35,7 @@ class RubyInputs(atom: Cpg):
         InputConstants.contains(t.code.stripPrefix("__core.").stripPrefix("::"))
     ).flatMap { constant =>
         constant.inCall.headOption match
-          case Some(c) if c.name == Operators.assignment => c.argument(1) :: Nil
+          case Some(c) if c.name == Operators.assignment => c.argumentOption(1).toList
           // `ARGV[0]`, `ARGV.join(" ")`, and `ARGV.each { |file| ... }` for the block
           case Some(c) if c.argument.headOption.contains(constant) => c :: constant :: Nil
           // `App.new(ARGV)`
@@ -252,12 +252,16 @@ class RubyInputs(atom: Cpg):
               RequestObjects.contains(c.argument(1).code.stripPrefix("self."))
       )
 
-  /** `ENV["QUERY_STRING"]` of a CGI script. The rest of the environment is configuration. */
+  /** `ENV["QUERY_STRING"]` and `ENV.fetch("QUERY_STRING")` of a CGI script. The rest of the
+    * environment is configuration.
+    */
   private def isRequestVariableOfEnv(c: Call): Boolean =
       c.argument.exists {
           case l: Literal => CgiVariable.matches(l.code)
           case _          => false
-      } && c.argument(1).code.matches("""(?:\(<tmp-\d+> = )?(?:__core\.)?(?:::)?ENV\)?""")
+      } && c.argument.l.minBy(_.argumentIndex).code.matches(
+        """(?:\(<tmp-\d+> = )?(?:__core\.)?(?:::)?ENV\)?"""
+      )
 
   private lazy val typesWithMethod: Map[String, Set[String]] =
       atom.method.isExternal(false)

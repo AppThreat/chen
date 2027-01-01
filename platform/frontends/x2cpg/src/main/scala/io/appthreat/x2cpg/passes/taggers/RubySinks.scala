@@ -74,7 +74,13 @@ class RubySinks(atom: Cpg):
   /** Kernel's methods, called on `self` or on `Kernel` itself. */
   private def kernel(methods: String*): Iterator[Call] =
       atom.call.methodFullName(s"__core\\.Kernel\\.(${methods.mkString("|")})") ++
-          onReceivers("Kernel", methods*).filterNot(_.methodFullName.startsWith("__core.Kernel."))
+          onReceivers("Kernel", methods*).filterNot(
+            _.methodFullName.startsWith("__core.Kernel.")
+          ) ++
+          called(methods).filter(c =>
+              c.methodFullName == "<unknownFullName>" &&
+                  KernelByName.findPrefixOf(c.code).isDefined
+          )
 
   /** Calls on an object made by what `origin` matches: on a variable that holds one, or on the
     * expression itself.
@@ -285,7 +291,8 @@ class RubySinks(atom: Cpg):
           "link",
           "chmod",
           "chown",
-          "truncate"
+          "truncate",
+          "copy_stream"
         ) ++ onReceivers(
           "FileUtils",
           "cp",
@@ -401,9 +408,8 @@ class RubySinks(atom: Cpg):
     */
   private def templateOutput: Iterator[Sink] =
     val oldRails = atom.call.nameExact(Operators.assignment).filter(c =>
-        c.argument(1).code.endsWith("RAILS_GEM_VERSION") && c.argument(2).code.matches(
-          "['\"][12]\\..*"
-        )
+        c.argumentOption(1).exists(_.code.endsWith("RAILS_GEM_VERSION")) &&
+            c.argumentOption(2).exists(_.code.matches("['\"][12]\\..*"))
     ).map(_.method.filename.split("config/").head).toSet
     def isEscaped(file: String) =
         HanamiTemplate.findFirstIn(file).isDefined ||
@@ -417,25 +423,44 @@ class RubySinks(atom: Cpg):
           (target.code == "_" || target.code == "__") && isTemplate(file) &&
               (target.code == "__" || !escapes && !isEscaped(file))
       )
-    }.filterNot(_.argument(2) match
-      case made: Call => EscapingHelper.matches(made.name)
-      case _          => false
-    ).toList.partition(_.argument(2) match
-      case made: Call => made.name == "link_to"
-      case _          => false
-    )
+    }.filterNot(_.argumentOption(2).exists {
+        case made: Call => EscapingHelper.matches(made.name)
+        case _          => false
+    }).toList.partition(_.argumentOption(2).exists {
+        case made: Call => made.name == "link_to"
+        case _          => false
+    })
     byArgument(values.iterator, "framework-output")(_.argument.filter(_.argumentIndex == 2).l) ++
         // the address of a link is escaped
         byArgument(
-          links.iterator.map(_.argument(2)).collect { case c: Call => c },
+          links.iterator.flatMap(_.argumentOption(2)).collect { case c: Call => c },
           "framework-output"
         )(first)
   end templateOutput
+
+  /** The address of `link_to text, address` and of `link_to(address) { text }`, where it is a text
+    * of the request. Escaping does not help against `javascript:`. A record, `link_to "Show",
+    * @post`,
+    *   stands for a page of the application.
+    */
+  private def linkAddress(c: Call): List[Expression] =
+    val hasBlock = c.argument.exists(_.isInstanceOf[MethodRef])
+    positional(c).filter(_.argumentIndex == (if hasBlock then 1 else 2)).filter(a =>
+        RequestText.matches(a.code) || textsOfRequest(a.code.stripPrefix("self.")) ||
+            valuesOf(a, a.code).exists(v => RequestText.matches(v.code))
+    )
+
+  /** The instance variables that are given a text of the request, `@back = params[:back]`. */
+  private lazy val textsOfRequest: Set[String] =
+      atom.call.nameExact(Operators.assignment).filter(a =>
+          a.argumentOption(2).exists(v => RequestText.matches(v.code))
+      ).argument(1).map(_.code.stripPrefix("self.")).filter(_.startsWith("@")).toSet
 
   /** What a page or a response is made of. */
   private def output: Iterator[Sink] =
       templateOutput ++
           whole(named("html_safe"), "framework-output") ++
+          byArgument(onSelf("link_to"), "framework-output")(linkAddress) ++
           byArgument(onSelf("raw") ++ called(Seq("safe_concat")), "framework-output")(first) ++
           byArgument(
             called(Seq("render", "render_to_string")),
@@ -484,7 +509,7 @@ class RubySinks(atom: Cpg):
             "framework-output"
           )(c => if c.name.endsWith("_header") then positional(c).slice(1, 2) else first(c)) ++
           byArgument(atom.call.nameExact(Operators.assignment), "framework-output")(c =>
-              if ResponseTarget.matches(c.argument(1).code) then
+              if c.argumentOption(1).exists(t => ResponseTarget.matches(t.code)) then
                 c.argument.filter(_.argumentIndex == 2).l
               else Nil
           )
@@ -561,8 +586,17 @@ class RubySinks(atom: Cpg):
         "ldap"
       )(c => keywords(Set("filter"))(c) ++ positional(c).filter(_.argumentIndex == 3))
 
+  /** Where a request goes. What it sends, as in `HTTParty.post(url, body: text)`, does not choose
+    * that.
+    */
+  private def address(c: Call): List[Expression] =
+    // `HTTP.request(:get, url)` and `Net::HTTP.get(host, path)`
+    val named = c.name == "request" || c.code.contains("Net::HTTP") && c.name.startsWith("get")
+    keywords(Set("url", "uri", "base_url", "base_uri", "host"))(c) ++
+        (if named then positional(c) else first(c))
+
   def requests: Iterator[Sink] =
-      whole(
+      byArgument(
         onReceivers("URI", "parse", "open", "join") ++ called(Seq("URI")) ++
             onReceivers(
               "Net::HTTP|Net::HTTPS",
@@ -577,7 +611,7 @@ class RubySinks(atom: Cpg):
             ) ++ onReceivers("Net::HTTP::\\w+", "new") ++
             onReceivers("Down|MiniMagick::Image|OpenURI", "download", "open", "open_uri") ++
             onReceivers(
-              "HTTParty|RestClient|Faraday|HTTP|Excon|Typhoeus|HTTPX|Curl|HTTPClient|HTTParty",
+              "HTTParty|RestClient|Faraday|HTTP|Excon|Typhoeus|HTTPX|Curl|Curl::Easy|HTTPClient",
               "new",
               "get",
               "post",
@@ -585,7 +619,10 @@ class RubySinks(atom: Cpg):
               "patch",
               "delete",
               "head",
-              "request"
+              "request",
+              "perform",
+              "http_get",
+              "http_post"
             ) ++ onReceivers(
               "Typhoeus::Request|RestClient::Request",
               "new",
@@ -605,7 +642,7 @@ class RubySinks(atom: Cpg):
               "get_response"
             ),
         "http-client"
-      ) ++
+      )(address) ++
           // `connection.get { |request| request.url address }` of Faraday
           byArgument(onMade(GivesRequest, "url"), "http-client")(first) ++ byArgument(
             onReceivers("TCPSocket|UDPSocket|TCPServer", "new", "open") ++ onReceivers(
@@ -748,6 +785,11 @@ object RubySinks:
   /** A route helper (`root_url`, `user_path(user)`) names a page of the application itself. */
   private val RouteHelper = """(?s)^(?:[\w.]*\.)?\w+_(?:path|url)\b.*""".r
 
+  private val RequestText =
+      """(?:"#\{)?(?:self\.)?(?:params|cookies|request)\b[^\s({"]*(?:\}")?""".r
+
+  /** `self.system(x)` and `Kernel.send(:system, x)` */
+  private val KernelByName = """self\.(?!\w+send)|(?:self|Kernel)\.(?:__send__|send)\(""".r
   private val GivesRequest = """(?:self\.)?@?\w+\.(?:get|post|put|patch|delete|head)\b""".r
   private val FtpClient    = """(?:::)?Net::(?:FTP|SFTP)\)?\.\w+""".r
   private val OpenedFile   = """(?:::)?File\)?\.(?:open|new)\b|open\(""".r
