@@ -1,0 +1,21 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubyDefUse.scala
+  s_0cb376f166bfad::t_f70206f1b7555f 190-191,236-239,243-245
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubySharedValuePass.scala
+  s_0cb376f166bfad::t_d332f34af22984 47,54,380-420,509-510,657-688,736-761
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4941ea33fdf33c482213f6e20d27cd372b31fff",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
