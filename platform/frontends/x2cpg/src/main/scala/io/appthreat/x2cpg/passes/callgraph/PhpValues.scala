@@ -237,6 +237,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       mutable.HashMap.empty[String, mutable.ListBuffer[(Call, Expression)]]
   private val propertyElements =
       mutable.HashMap.empty[String, mutable.ListBuffer[(Call, (Option[String], Expression))]]
+
+  /** The arrays inside of arrays that an element is written to: `$a["x"]` in `$a["x"][] = $f`. */
+  private val innerArrays =
+      mutable.LongMap.empty[mutable.ListBuffer[(Option[String], Expression)]]
   private val globalsOf      = mutable.HashMap.empty[Long, Set[String]]
   private val globalWrites   = mutable.HashMap.empty[String, mutable.ListBuffer[Expression]]
   private val checkedAgainst = mutable.HashMap.empty[Target, mutable.ListBuffer[Expression]]
@@ -376,6 +380,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
                   mutable.ListBuffer.empty
                 ) += ((c, (key, value)))
             )
+        case c: Call if c.name == Operators.indexAccess =>
+            if !innerArrays.contains(c.id()) then
+              c.argumentOption(1).foreach(writeElement(_, literalAt(c), c))
+            innerArrays.getOrElseUpdate(c.id(), mutable.ListBuffer.empty) += ((key, value))
         case _ =>
 
   private def literalAt(access: Call): Option[String] =
@@ -799,12 +807,18 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
                   entries.filter((k, _) => keys.isEmpty || k.isEmpty || keys.get.contains(k.get))
               // none is written under a key that was passed: the array has others too
               if matching.isEmpty && !isWritten then
-                NotKnown ++ entries.flatMap((_, value) => of(value, depth, in))
+                NotKnown ++ entries.flatMap((_, value) => ofEntry(value, depth, in))
               else if matching.isEmpty then NotKnown
-              else matching.flatMap((_, value) => of(value, depth, in))
+              else matching.flatMap((_, value) => ofEntry(value, depth, in))
           case Open => Set(Open)
           case _    => NotKnown
       }
+
+  /** What an array holds under one of its keys, where `value` is what was written there. */
+  private def ofEntry(value: Expression, depth: Int, in: In): Values =
+      innerArrays.get(value.id()) match
+        case Some(entries) => Set(Elements(entries.toList))
+        case None          => of(value, depth, in)
 
   /** What the functions a call runs return. */
   private def returned(call: Call, depth: Int, in: In): Values =

@@ -5,6 +5,7 @@ import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.codepropertygraph.generated.nodes.{
+    Block,
     Call,
     Expression,
     Identifier,
@@ -1846,8 +1847,20 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
             case m: Method => !m.isExternal
             case _         => false
         }
+    // the written name stays one of the targets where the value may also be something else
+    def runsOnlyKnownFunctions(call: Call): Boolean =
+        runsKnownFunction(call) && call._callOut.forall {
+            case m: Method => !m.isExternal
+            case _         => true
+        }
+    // `[$object, $method]` and `[$class, "run"]`: the two parts name what runs
+    def partsNaming(array: Block): List[Expression] =
+        PhpCallbacks.elementsOf(array).toList.flatten.map(_._3).filterNot {
+            case i: Identifier => i.name == "this"
+            case _             => false
+        }
     val called =
-        atom.call.name("\\$.*").filterNot(runsKnownFunction).filterNot(named).flatMap { call =>
+        atom.call.name("\\$.*").filterNot(runsOnlyKnownFunctions).filterNot(named).flatMap { call =>
             call.argumentOption(0) match
               case Some(access: Call) if access.name == Operators.fieldAccess =>
                   access.argumentOption(2)
@@ -1858,7 +1871,10 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         call.methodFullName == call.name &&
             (!runsKnownFunction(call) || PhpCallbacks.mayCallUnknown(call))
     ).flatMap(call => PhpCallbacks.of(call).flatMap(PhpCallbacks.functionArgument(call, _)))
-    (called ++ made ++ calledBack).collect {
+    (called ++ made ++ calledBack).flatMap {
+        case array: Block => partsNaming(array)
+        case one          => List(one)
+    }.collect {
         case i: Identifier => i
         // request data in place, `usort($a, $_GET["f"])`: a flow needs a second node to end at
         case c: Call if c.tag.nameExact("framework-input").nonEmpty => c.inCall.head
