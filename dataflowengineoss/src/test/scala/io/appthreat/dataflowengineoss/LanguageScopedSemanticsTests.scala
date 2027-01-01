@@ -1,7 +1,12 @@
 package io.appthreat.dataflowengineoss
 
 import io.appthreat.dataflowengineoss.semantics.{JavaFrameworkSemantics, PhpFrameworkSemantics}
-import io.appthreat.dataflowengineoss.semanticsloader.{FlowMapping, ParameterNode, Semantics}
+import io.appthreat.dataflowengineoss.semanticsloader.{
+    FlowMapping,
+    ParameterNode,
+    PassThroughMapping,
+    Semantics
+}
 import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -128,8 +133,9 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
       "return the PHP sanitizer flows for a PHP graph" in {
           val flows = DefaultSemantics.flowsForLanguage(Languages.PHP)
-          val (parts, sanitizers) =
+          val (parts, others) =
               flows.partition(f => phpPartsOfArguments.contains(f.methodFullName))
+          val sanitizers = others.filter(f => phpSanitizerNames.contains(f.methodFullName))
           sanitizers.map(_.methodFullName).toSet shouldBe phpSanitizerNames
           // A mapping to the return value would let taint through.
           sanitizers.foreach(_.mappings shouldBe keptArguments)
@@ -138,6 +144,35 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
               f.mappings shouldBe keptArguments ++
                   phpPartsOfArguments(f.methodFullName).map(FlowMapping(_, -1))
           )
+      }
+
+      "give a PHP graph one rule for each function that takes its arguments by value" in {
+          val php    = PhpFrameworkSemantics.Php
+          val flows  = DefaultSemantics.flowsForLanguage(Languages.PHP)
+          val byName = flows.groupBy(_.methodFullName)
+          // A second rule for a name would take the place of the first.
+          byName.filter(_._2.size > 1).keySet shouldBe empty
+          val byValue = php.functionsByValue -- phpSanitizerNames -- phpPartsOfArguments.keySet
+          (byName.keySet should contain).allElementsOf(
+            byValue ++ php.functionsWritingArgument.keySet
+          )
+          byValue.foreach(name =>
+              withClue(s"$name must write no argument: ") {
+                  byName(name).flatMap(_.mappings) shouldBe List(PassThroughMapping)
+              }
+          )
+          byName("preg_match").flatMap(_.mappings) should contain(FlowMapping(2, 3))
+      }
+
+      "keep the PHP rules from the graphs of other languages" in {
+          val php = PhpFrameworkSemantics.Php
+          // `sprintf` and `strlen` are also names of the C library, whose rules are its own.
+          Seq(Languages.PYTHONSRC, Languages.RUBYSRC, Languages.JSSRC, Languages.JAVASRC).foreach {
+              language =>
+                val names = DefaultSemantics.flowsForLanguage(language).map(_.methodFullName)
+                names.filter(php.functionsByValue.contains) shouldBe empty
+                names should not contain "encaps"
+          }
       }
 
       "return the C library flows for C/C++ graphs" in {

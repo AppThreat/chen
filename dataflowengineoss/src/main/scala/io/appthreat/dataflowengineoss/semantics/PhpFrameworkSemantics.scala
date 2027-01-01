@@ -282,6 +282,46 @@ object PhpFrameworkSemantics:
       "wordwrap"      -> List(1, 3)
     )
 
+    /** Functions that are given strings, numbers and arrays, all by value: the result may hold any
+      * of the arguments, and no argument is changed. Those that work on a handle or an object
+      * (`curl_setopt`, `mysqli_stmt_bind_param`) or call a function back are not among them.
+      */
+    val functionsByValue: Set[String] = """
+      addcslashes addslashes array_change_key_case array_column array_combine
+      array_count_values array_diff array_diff_assoc array_diff_key array_fill
+      array_fill_keys array_flip array_intersect array_intersect_assoc
+      array_intersect_key array_key_exists array_key_first array_key_last array_keys
+      array_merge array_merge_recursive array_product array_rand array_replace
+      array_replace_recursive array_reverse array_search array_sum array_unique
+      array_values base64_decode base64_encode base_convert basename bin2hex checkdate
+      chr chunk_split convert_uuencode crypt ctype_alnum ctype_alpha ctype_digit date
+      date_default_timezone_set define dirname error_log explode fdiv
+      file_put_contents filter_var fmod gmdate hash hash_equals hash_hmac header
+      hex2bin html_entity_decode htmlspecialchars_decode http_build_query iconv
+      implode in_array intdiv join json_decode json_encode key_exists lcfirst
+      levenshtein ltrim max mb_convert_case mb_convert_encoding mb_detect_encoding
+      mb_str_pad mb_str_split mb_stripos mb_strpos mb_strrpos mb_strstr mb_strtolower
+      mb_strtoupper mb_substr_count md5 min mktime money_format nl2br number_format
+      parse_url password_hash password_verify pathinfo pow preg_grep preg_quote
+      preg_split printf quotemeta range rawurldecode rawurlencode round rtrim
+      serialize setcookie setrawcookie sprintf str_contains str_ends_with str_getcsv
+      str_split str_starts_with str_word_count strcasecmp strcmp strcspn strftime
+      strip_tags stripcslashes stripos stripslashes stristr strnatcasecmp strnatcmp
+      strncasecmp strncmp strpbrk strpos strrchr strrev strripos strrpos strspn strstr
+      strtok strtolower strtotime strtoupper strtr substr_compare substr_count
+      substr_replace trigger_error trim ucfirst ucwords unserialize urldecode
+      urlencode utf8_decode utf8_encode version_compare vprintf vsprintf
+      """.split("\\s+").filter(_.nonEmpty).toSet
+
+    /** Functions like those, except that they write one argument with what others hold. */
+    val functionsWritingArgument: Map[String, List[(Int, Int)]] = Map(
+      "preg_match"     -> List((1, 3), (2, 3)),
+      "preg_match_all" -> List((1, 3), (2, 3)),
+      "preg_replace"   -> Nil,
+      "str_ireplace"   -> Nil,
+      "str_replace"    -> Nil
+    )
+
     /** Functions that read a request variable, of the kind their first argument names. */
     val inputFilterNames: Set[String] = Set("filter_input", "filter_input_array")
 

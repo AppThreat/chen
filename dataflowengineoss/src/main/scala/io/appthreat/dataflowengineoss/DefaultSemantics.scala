@@ -558,7 +558,30 @@ object DefaultSemantics:
       PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, keptArguments)) ++
           PhpFrameworkSemantics.Php.partsOfArguments.toList.sortBy(_._1).map { (name, from) =>
               F(name, keptArguments ++ from.map(_ -> -1))
-          }
+          } ++ phpOperatorFlows ++ phpFunctionFlows
+
+  private def phpFunctionFlows: List[FlowSemantic] =
+    val php   = PhpFrameworkSemantics.Php
+    val named = PhpFrameworkSemantics.allSanitizerNames ++ php.partsOfArguments.keySet
+    (php.functionsByValue.toList.map(_ -> Nil) ++ php.functionsWritingArgument)
+        .filterNot((name, _) => named.contains(name)).sortBy(_._1)
+        .map((name, written) => PTF(name, written))
+
+  /** The operators that only PHP has. Each operand flows into the result and into no other operand.
+    * `encaps` is a string with variables in it, which can have any number of parts.
+    */
+  private def phpOperatorFlows: List[FlowSemantic] =
+      List(
+        "<operator>.coalesce",
+        "<operator>.concat",
+        "<operator>.identical",
+        "<operator>.logicalXor",
+        "<operator>.notIdentical",
+        "<operator>.spaceship",
+        "encaps"
+      ).map(PTF(_)) ++
+          List("<operator>.assignmentCoalesce", "<operator>.assignmentConcat")
+              .map(F(_, List((2, 1), (1, 1), (1, -1), (2, -1))))
 
   /** The mappings of a call that leaves its arguments as they are. No PHP sanitizer has more than
     * four parameters.
