@@ -1,5 +1,6 @@
 dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletion.scala
   h_6a4cc5cdf68def 5,38-39,42-77,84-86,88-89,91-92,95-103,105,107-110,112-153,159-161,163-187,190-206,208-232,235-255,258-262,264-273,275-355,357,359-363,365-414,416-443,445-475,499-501,503-507,510-514,517-519,523,527-541,543-558,560-561,563,566-572,576-579,582,584,586-595,598,600-602,604-615
+  s_0cb376f166bfad::t_d0fe06531ad293 271-273,282-283,322,425
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/HeldTaskCompletionEqualityTests.scala
   h_6a4cc5cdf68def 1-169
 dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/ReferenceHeldTaskCompletion.scala
@@ -13,6 +14,16 @@ dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/queryengine/Refe
   "humans": {
     "h_6a4cc5cdf68def": {
       "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  },
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
     }
   }
 }
