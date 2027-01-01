@@ -1,0 +1,31 @@
+dataflowengineoss/src/test/scala/io/appthreat/dataflowengineoss/LanguageScopedSemanticsTests.scala
+  s_0cb376f166bfad::t_749bf5a3210407 193-203
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_0cb376f166bfad::t_d7526ef39a4054 1-376
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_0cb376f166bfad::t_136c3030cb92ea 1-851
+platform/frontends/ruby2atom/src/test/resources/ruby/regenerate_fixtures.sh
+  s_0cb376f166bfad::t_9327185615e7ab 14-15,27-65
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/dataflow/RubyFlowProgramsTests.scala
+  s_0cb376f166bfad::t_bcb4c713a07a34 1-122
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/SinkTagsTests.scala
+  s_0cb376f166bfad::t_64e743a55b3d70 15-17,19,26,32,35-36,48,50,52-55,61
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/testfixtures/RubyCode2CpgFixture.scala
+  s_0cb376f166bfad::t_1b4b61a2b48d67 48-60,68,107,120-133,135-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "16b3dbeaae1b7fbbcadf549992b119e5e041d7c8",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
