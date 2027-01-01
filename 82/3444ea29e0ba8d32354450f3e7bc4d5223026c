@@ -1,0 +1,39 @@
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/SinkTagsTests.scala
+  s_0cb376f166bfad::t_c2dd6c9b3499af 65-84
+  s_0cb376f166bfad::t_a5e962c6fd23a8 97
+  s_0cb376f166bfad::t_f0bd95dca58adb 37-64,85-96
+platform/frontends/php2atom/src/test/resources/safetynet/flows.txt
+  s_0cb376f166bfad::t_a1aef50e90bb26 1,95-108,223-236,336-342,349-362,463-476,557-570,645-658,713-726,743-756,759-773,779-787,793-801,928-941,1076-1089,1224-1237,1342-1355,1488-1492,1509-1514,1531-1532,1539-1542,1561-1565,1576-1581,1614-1618,1629-1634,1644,1677,1686-1687,1694-1697,1772,1801-1805,1814-1819,1834,1892-1905,1982-1995,2052-2058,2065-2078,2134-2147,2197-2210,2260-2273,2303-2316,2333-2346,2349-2363,2412-2425,2519-2532,2598-2611,2675-2688,2731-2735,2746-2751,2761,2771,2816
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/PhpFrameworkTagsPass.scala
+  s_0cb376f166bfad::t_8b1692a7abc196 5,23-24,30,78,90-91,116-120,124-139,141-146,149-172,181-182
+  s_0cb376f166bfad::t_785c9cbe5a75f3 25-26,140,147-148
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0cb376f166bfad::t_83ee38eb188582 7-12,1860-1867
+  s_0cb376f166bfad::t_785c9cbe5a75f3 13-16,1658-1661,1678,1686,1688,1690,1694,1697-1699,1709-1712,1746-1760,1764,1766-1767,1771-1778,1786-1802,1838,1842,1844-1848,1856-1857
+  s_0cb376f166bfad::t_27f3a22ca4d111 1651-1655,1674,1807-1837,1840-1841,1843,1849-1855
+  s_0cb376f166bfad::t_e8195b2470f079 1673,1839,1858-1859
+  s_0cb376f166bfad::t_c4b2cca60aa027 1868
+platform/frontends/php2atom/src/test/resources/safetynet/graph.txt
+  s_0cb376f166bfad::t_b86c96388c597e 2-3,7,9,14,16,20-21,25-27,30-32,35,37-39,42-45,47,50,52-53,62,73,75-76,83-84,87,91-92,97,100,120,128,130,132,146,148,156-157,159-160,176,184,186,188,202,204,210-212,215,219,228-229,235,237,242,257,268,270-272,277,279-281,283-284,287-288,294-297,302,306,309,313,385,466,472,526,532,542-550,555-559,697,700,979-982,1084-1085,1091-1095,1137-1138,1348-1351,1378,1401,1441,1475-1476,1483,1488-1491,1497,1506,1511,1530-1531
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpFrameworkTagsPassTests.scala
+  s_0cb376f166bfad::t_b28a9b4897aea8 431-432
+  s_0cb376f166bfad::t_f0bd95dca58adb 389-430
+platform/frontends/php2atom/src/test/resources/safetynet/tags.txt
+  s_0cb376f166bfad::t_8084e02c9e86ec 123,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "823444ea29e0ba8d32354450f3e7bc4d5223026c",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
