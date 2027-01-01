@@ -1,0 +1,69 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_00e19d508f16da 271,423,425-427,442,447-464
+  s_e2efdd49f2b559::t_42c74c46ddc951 7,30-31,269-270,272,277-281,292-306,320,341-342,345-347,364-382,388-396,465
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/ReachingDefProblem.scala
+  s_0cb376f166bfad::t_00e19d508f16da 58,115,122-126
+  s_e2efdd49f2b559::t_2703292578c6ac 7,53-57,59-60,127,168-169,181,185,198-199,402-404
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/parser/DocTypesTests.scala
+  s_0cb376f166bfad::t_d87ab01e4e1cae 1-73
+platform/frontends/php2atom/src/test/resources/safetynet/flows.txt
+  s_0cb376f166bfad::t_a1aef50e90bb26 1,95-108,223-236,336-342,349-362,463-476,557-570,645-658,713-726,743-756,759-773,779-787,793-801,928-941,1076-1089,1224-1237,1342-1355,1488-1492,1509-1514,1531-1532,1539-1542,1561-1565,1576-1581,1614-1618,1629-1634,1644,1677,1686-1687,1694-1697,1772,1801-1805,1814-1819,1834,1892-1905,1982-1995,2052-2058,2065-2078,2134-2147,2197-2210,2260-2273,2303-2316,2333-2346,2349-2363,2412-2425,2519-2532,2598-2611,2675-2688,2731-2735,2746-2751,2761,2771,2816
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpDefUse.scala
+  s_0cb376f166bfad::t_73dd7397977390 255,367-378
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PassedObjects.scala
+  s_0cb376f166bfad::t_6d6069d298ccc9 1-276
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_24c40361908518 229-231,239-247
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpReceivers.scala
+  s_e2efdd49f2b559::t_4921d89282bf0c 76,78-92,94-97,100
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_b7e8daf2b30708 35-36,186-210,212-218,244-248,331-337
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_c5c14d3b9c0503 3,16,65-68,132-136,141,165,174,213-217,236-240,245-259,261,345-348
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFrameworkSemantics.scala
+  s_0cb376f166bfad::t_5a6c9da3cc2a5e 238-239
+platform/frontends/jssrc2cpg/src/test/scala/io/appthreat/jssrc2cpg/dataflow/FieldSensitivityTests.scala
+  s_0cb376f166bfad::t_ed8d9128c14b2d 70-81
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/DocTypes.scala
+  s_0cb376f166bfad::t_5d9bd5536667eb 1-178
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/parser/Domain.scala
+  s_0cb376f166bfad::t_f6b59ce32aa364 772,777
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/passes/AstCreationPass.scala
+  s_0cb376f166bfad::t_f16bc8a26a5ff5 179
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_42ce0ede9ab09b 642-763
+platform/frontends/php2atom/src/test/resources/safetynet/graph.txt
+  s_0cb376f166bfad::t_b86c96388c597e 2-3,7,9,14,16,20-21,25-27,30-32,35,37-39,42-45,47,50,52-53,62,73,75-76,83-84,87,91-92,97,100,120,128,130,132,146,148,156-157,159-160,176,184,186,188,202,204,210-212,215,219,228-229,235,237,242,257,268,270-272,277,279-281,283-284,287-288,294-297,302,306,309,313,385,466,472,526,532,542-550,555-559,697,700,979-982,1084-1085,1091-1095,1137-1138,1348-1351,1378,1401,1441,1475-1476,1483,1488-1491,1497,1506,1511,1530-1531
+platform/frontends/php2atom/src/test/resources/safetynet/tags.txt
+  s_0cb376f166bfad::t_8084e02c9e86ec 123,125
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpRequestToSystemDataflowTests.scala
+  s_0cb376f166bfad::t_13cd6000299a70 5,40-60
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/SinkTagsTests.scala
+  s_0cb376f166bfad::t_c2dd6c9b3499af 65-84
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0cb376f166bfad::t_27f3a22ca4d111 1651-1655,1674,1807-1837,1840-1841,1843,1849-1855
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "38c0555adfc59a108e97a4571818f3d9626f2488",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_e2efdd49f2b559": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37b9288b-9568-4149-9642-87554adec5cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
