@@ -461,6 +461,14 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
             val fullName = computeFullName(node.methodName)
 
             val (astParentType, astParentFullName, thisParamCode, addEdge) = targetNode match
+              // an argument of a call in the class body, as in `memoize def self.total ... end`
+              case _: SelfIdentifier if shouldUseSurroundingTypeFullName =>
+                  (
+                    Option(NodeTypes.TYPE_DECL),
+                    scope.surroundingTypeFullName,
+                    Defines.Self,
+                    false
+                  )
               case _: SelfIdentifier =>
                   (scope.surroundingAstLabel, scope.surroundingScopeFullName, Defines.Self, false)
               case _: SimpleIdentifier =>

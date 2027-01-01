@@ -395,6 +395,9 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
     pattern match
       case mv: MatchVariable => (Nil, matchVariableAssignment(mv, target) :: Nil)
 
+      // `in (String => name)`
+      case StatementList(inner :: Nil) => destructureMatchPattern(inner, target)
+
       case ArrayPattern(children) =>
           val (conds, binds) = children.zipWithIndex
               .map { case (child, idx) => destructureMatchPattern(child, indexedTarget(idx)) }

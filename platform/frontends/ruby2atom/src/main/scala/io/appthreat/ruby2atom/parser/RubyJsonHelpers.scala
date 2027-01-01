@@ -50,7 +50,8 @@ object RubyJsonHelpers:
         lineEnd = Option(metaData.lineNumberEnd).filterNot(_ == -1),
         columnEnd = Option(metaData.columnNumberEnd).filterNot(_ == -1),
         offset = offset,
-        text = metaData.code
+        // the parser gives no code for a node that is not written, as the `Encoding` of `__ENCODING__`
+        text = Option(metaData.code).getOrElse("")
       )
 
     def visitOption(key: String)(implicit

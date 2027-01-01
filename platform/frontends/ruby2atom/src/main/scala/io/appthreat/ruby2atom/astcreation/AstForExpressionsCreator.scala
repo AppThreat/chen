@@ -1222,26 +1222,6 @@ trait AstForExpressionsCreator(implicit withSchemaValidation: ValidationMode):
         case block: RubyBlock =>
             val Seq(_, methodRef) = astForDoBlock(block): @unchecked
             methodRef
-        case selfMethod: SingletonMethodDeclaration =>
-            // Last element is the method declaration, the prefix methods would be `foo = def foo (...)` pointers in other
-            // contexts, but this would be empty as a method call argument
-            val Seq(_, methodDeclAst) = astForSingletonMethodDeclaration(selfMethod)
-            scope.surroundingTypeFullName.foreach { tfn =>
-                methodDeclAst.root.collect { case m: NewMethod =>
-                    m.astParentType(NodeTypes.TYPE_DECL).astParentFullName(s"$tfn<class>")
-                }
-            }
-            Ast.storeInDiffGraph(methodDeclAst, diffGraph)
-            scope.surroundingScopeFullName
-                .map(s =>
-                    Ast(methodRefNode(
-                      node,
-                      selfMethod.span.text,
-                      s"$s.${selfMethod.methodName}",
-                      Defines.Any
-                    ))
-                )
-                .getOrElse(Ast())
         case _ => astForExpression(node)
 
   private def astForKeywordArgument(assoc: Association): Ast =

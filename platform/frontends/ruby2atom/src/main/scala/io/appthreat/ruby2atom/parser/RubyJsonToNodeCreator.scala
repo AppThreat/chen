@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory
 import ujson.*
 
 import scala.collection.mutable
+import scala.util.Try
+import scala.util.control.NonFatal
 
 class RubyJsonToNodeCreator(
   variableNameGen: FreshNameGenerator[String] = FreshNameGenerator(id => s"<tmp-p$id>"),
@@ -241,7 +243,14 @@ class RubyJsonToNodeCreator(
       Unknown()(obj.toTextSpan)
     else
       AstType.fromString(astTypeStr) match
-        case Some(typ) => visitAstType(typ)
+        case Some(typ) =>
+            try visitAstType(typ)
+            catch
+              // one node that cannot be read must not cost the whole file
+              case NonFatal(exception) =>
+                  logger.debug(s"Failed to read a node of type $astTypeStr", exception)
+                  countUnknownNode(s"unreadable:$astTypeStr")
+                  defaultResult(Try(obj.toTextSpan).toOption)
         case _ =>
             countUnknownNode(s"unknown:$astTypeStr")
             defaultResult(Option(obj.toTextSpan))
@@ -549,8 +558,8 @@ class RubyJsonToNodeCreator(
       case x: ProtectedModifier =>
           SimpleCall(x.toSimpleIdentifier, Nil)(span).withBlock(block)
       case x =>
-          logger.warn(s"Unexpected call type used for block ${x.getClass}, ignoring block")
-          x
+          logger.debug(s"Unexpected call type used for block ${x.getClass}, keeping its statements")
+          StatementList(x :: block.toStatementList.statements)(span)
     end match
   end attachBodyToCall
 
@@ -834,10 +843,9 @@ class RubyJsonToNodeCreator(
     val lhs =
         MemberAccess(selfBase, ".", lhsName)(span.spanStart(s"${selfBase.span.text}.$lhsName"))
 
-    val rhs = visit(obj(ParserKeys.Rhs))
-    val op  = "="
-
-    SingleAssignment(lhs, op, rhs)(obj.toTextSpan)
+    // without a value it is the target of `$a ||= v`, `$a, b = v`, `for $a in v` or `rescue => $a`
+    obj.visitOption(ParserKeys.Rhs).map(SingleAssignment(lhs, "=", _)(obj.toTextSpan))
+        .getOrElse(lhs)
 
   private def visitHash(obj: Obj): RubyExpression =
     // The generator emits no syntax fact distinguishing a `{ ... }` literal from a bare
@@ -990,7 +998,9 @@ class RubyJsonToNodeCreator(
   private def visitMatchRest(obj: Obj): RubyExpression =
       MatchRest(obj.visitOption(ParserKeys.Value))(obj.toTextSpan)
 
-  private def visitMatchVariable(obj: Obj): RubyExpression = MatchVariable()(obj.toTextSpan)
+  /** `name` in `in { name: }` and `in { "name": }` */
+  private def visitMatchVariable(obj: Obj): RubyExpression =
+      MatchVariable()(obj.toTextSpan.spanStart(obj(ParserKeys.Value).str))
 
   private def visitMatchWithLocalVariableAssign(obj: Obj): RubyExpression =
     val lhs     = visit(obj(ParserKeys.Lhs))
@@ -1611,7 +1621,11 @@ class RubyJsonToNodeCreator(
       )
 
   private def visitSingletonMethodDefinition(obj: Obj): RubyExpression =
-    val base = visit(obj(ParserKeys.Base))
+    val base = visit(obj(ParserKeys.Base)) match
+      case self: SelfIdentifier   => self
+      case name: SimpleIdentifier => name
+      // `def (expression).name`, `def @object.name`
+      case other => SimpleIdentifier()(other.span)
     val name = obj(ParserKeys.Name).str
     val parameters = obj.getAsObj(ParserKeys.Arguments) match
       case Some(argsObj) => visitMethodParameters(argsObj)
