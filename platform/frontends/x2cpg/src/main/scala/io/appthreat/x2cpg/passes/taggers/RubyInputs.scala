@@ -1,7 +1,7 @@
 package io.appthreat.x2cpg.passes.taggers
 
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.Operators
+import io.shiftleft.codepropertygraph.generated.{ModifierTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 
@@ -19,7 +19,11 @@ class RubyInputs(atom: Cpg):
   /** The expressions that hold request data. */
   def requestData: Iterator[Call] =
       ownCalls(RequestMethods).filterNot(c => declares(c, nameOf(c))) ++ paramsOfRequestObjects ++
-          atom.call.nameExact(Operators.indexAccess).filter(isRequestVariableOfEnv)
+          atom.call.nameExact(Operators.indexAccess).filter(isRequestVariableOfEnv) ++
+          // the message that a mailbox of ActionMailbox processes
+          ownCalls(Set("mail", "inbound_email")).filter(c =>
+              heritage.getOrElse(classAround(c.method), Nil).exists(MailboxClass.matches)
+          )
 
   /** The expressions that hold the arguments or the standard input of a program. A constant that a
     * call reads is its receiver, which ruby2atom holds in a temporary: `(<tmp-0> = ARGV).join("
@@ -38,11 +42,14 @@ class RubyInputs(atom: Cpg):
           case _ => constant :: Nil
     }
     val stdin = atom.call.nameExact(Operators.fieldAccess).filter(c =>
-        fieldOf(c).exists(f => f == "$stdin" || f == "$*")
-    )
+        fieldOf(c).exists(InputVariables.contains)
+    ) ++ atom.call.nameExact("read", "readlines", "foreach", "open").filter(_.argument.exists(a =>
+        a.argumentIndex == 1 && a.code.contains("/dev/stdin")
+    ))
     reads ++ constants ++ stdin.filterNot(isWritten) ++ atom.call.nameExact("readline").filter(c =>
         LineEditor.findPrefixOf(c.code).isDefined
-    ) ++ connections ++ answers ++ parsedOptions
+    ) ++ atom.call.nameExact("getpass") ++ connections ++ answers ++ parsedOptions
+  end programInput
 
   /** What the user types at a prompt: `ask("Name?")` of Thor and HighLine, `prompt.ask(...)`. */
   private def answers: Iterator[Expression] =
@@ -56,7 +63,9 @@ class RubyInputs(atom: Cpg):
           heritage.getOrElse(classAround(c.method), Nil).exists(CommandClass.matches)
       ) ++ atom.call.nameExact("parse", "options").filter(c =>
           OptionParsers.findPrefixOf(c.code).isDefined
-      )
+      ) ++ // `parser.parse!(into: options)` of OptionParser fills the hash
+          atom.call.nameExact("parse", "parse!", "order", "order!", "permute", "permute!").argument
+              .filter(_.argumentName.contains("into"))
 
   private def classAround(method: Method): String =
       method.astParentFullName.split("\\.<lambda>", 2).head
@@ -89,11 +98,13 @@ class RubyInputs(atom: Cpg):
               case _          => false
           }).flatMap(blocksOf).flatMap(_.parameter.filter(_.index == 1))
 
-  /** The arguments of a command of Thor: a method of its class, outside of `no_commands { ... }`.
+  /** The arguments of a command of Thor: a public method of its class, outside of `no_commands {
+    * ... }`.
     */
   private def commandParameters: Iterator[MethodParameterIn] =
       atom.method.isExternal(false).filter(m =>
-          !m.name.startsWith("<") && m.name != "initialize" &&
+          !m.name.startsWith("<") && m.name != "initialize" && m.name != "method_missing" &&
+              !m._modifierViaAstOut.exists(o => NoCommand.contains(o.modifierType)) &&
               heritage.getOrElse(m.astParentFullName, Nil).exists(CommandClass.matches)
       ).flatMap(_.parameter.filter(_.index > 0))
 
@@ -184,12 +195,19 @@ class RubyInputs(atom: Cpg):
     if params.isEmpty then Nil
     else
       def named(names: String*) = params.filter(p => names.contains(p.name))
-      if answersRack(method) && !inherits(method).exists(_.contains("Faraday")) then
+      if answersRack(method) && !isOfFaraday(method) then
         named("env") ++ (if isAction(method) then named("params") else Nil)
       else if ServletEntry.matches(method.name) then params.take(1)
+      else if inherits(method).exists(GraphQlClass.matches) && !method.name.startsWith("<") &&
+        method.name != "initialize" && !GraphQlHooks.contains(method.name)
+      then params
       else if inherits(method).exists(ChannelClass.matches) && !method.name.startsWith("<") then
         params
       else Nil
+
+  /** The middleware of an HTTP client, whose `env` is the request it sends. */
+  private def isOfFaraday(method: Method): Boolean =
+      inherits(method).exists(_.contains("Faraday")) || method.fullName.contains(".Faraday.")
 
   private def answersRack(method: Method): Boolean =
       RackEntry.contains(method.name) || method.name.startsWith("<lambda>") &&
@@ -239,7 +257,7 @@ class RubyInputs(atom: Cpg):
       c.argument.exists {
           case l: Literal => CgiVariable.matches(l.code)
           case _          => false
-      } && c.argument(1).code.matches("""(?:\(<tmp-\d+> = )?(?:::)?ENV\)?""")
+      } && c.argument(1).code.matches("""(?:\(<tmp-\d+> = )?(?:__core\.)?(?:::)?ENV\)?""")
 
   private lazy val typesWithMethod: Map[String, Set[String]] =
       atom.method.isExternal(false)
@@ -264,6 +282,7 @@ object RubyInputs:
   private val RequestMethods = Set("params", "cookies", "session", "request", "env")
   private val InputReads     = Set("gets", "readline", "readlines")
   private val InputConstants = Set("ARGV", "ARGF", "STDIN")
+  private val InputVariables = Set("$stdin", "$*", "$<")
   private val LineEditor     = """^(?:\(<tmp-\d+> = )?(?:::)?(?:Readline|Reline)\)?\.""".r
   private val SocketAccepts  = Set("accept", "accept_nonblock")
   private val ClientSocket =
@@ -278,7 +297,15 @@ object RubyInputs:
   private val ServletEntry = "do_[A-Z]+|receive_(?:data|line|object|binary_data)".r
   private val ChannelClass = """(?:.*\W)?\w*Channel(?:(?:::|\.)Base)?""".r
 
-  private val Prompt        = "(?:self|@?prompt|@?cli|@?shell|@?highline|)".r
+  private val MailboxClass = """(?:.*\W)?(?:ActionMailbox\W+Base|ApplicationMailbox)""".r
+  // mutations, resolvers and types of graphql-ruby, whose methods are given the arguments of a field
+  private val GraphQlClass =
+      """(?:.*\W)?(?:GraphQL\W.*|\w*(?:Mutation|Resolver|Subscription)|(?:Types\W+)?Base(?:Object|Interface))""".r
+  private val GraphQlHooks = Set("ready?", "authorized?", "visible?", "accessible?")
+
+  private val Prompt = "(?:self|@?prompt|@?cli|@?shell|@?highline|)".r
+  private val NoCommand =
+      Set(ModifierTypes.PRIVATE, ModifierTypes.PROTECTED, ModifierTypes.STATIC)
   private val CommandClass  = """(?:.*\W)?Thor(?:\W+Group)?""".r
   private val OptionParsers = """(?:\(<tmp-\d+> = )?(?:::)?(?:Slop|Optimist|Trollop)\)?\.""".r
 

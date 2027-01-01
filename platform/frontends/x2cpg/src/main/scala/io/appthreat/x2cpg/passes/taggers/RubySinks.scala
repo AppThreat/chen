@@ -83,9 +83,26 @@ class RubySinks(atom: Cpg):
       called(methods).filter(c => madeBy(origin, c))
 
   private def madeBy(origin: Regex, c: Call): Boolean =
-    val receiver = RubyReceiver.textOf(c)
+    val receiver = RubyReceiver.textOf(c) match
+      case "" if c.name == "<<" => c.code.split("<<", 2).head.trim
+      case text                 => text
     receiver.nonEmpty && (origin.findPrefixOf(receiver).isDefined ||
-        valuesOf(c, receiver).exists(v => origin.findPrefixOf(codeOf(v)).isDefined))
+        valuesOf(c, receiver).exists(v => origin.findPrefixOf(codeOf(v)).isDefined) ||
+        givenToBlocks.getOrElse((c.method.filename, receiver), Nil).exists(
+          origin.findPrefixOf(_).isDefined
+        ))
+
+  /** The code of the call that gives a block its first parameter, `file` in `File.open(path) do
+    * \|file|`, by file and name.
+    */
+  private lazy val givenToBlocks: Map[(String, String), List[String]] =
+      atom.methodRef.flatMap { ref =>
+          for
+            call      <- ref.inCall.headOption
+            block     <- ref._refOut.collectFirst { case m: Method => m }
+            parameter <- block.parameter.find(_.index == 1)
+          yield (block.filename, parameter.name) -> codeOf(call)
+      }.toList.groupMap(_._1)(_._2)
 
   /** What a variable is given in the file of `node`. */
   private def valuesOf(node: CfgNode, variable: String): List[Expression] =
@@ -128,7 +145,9 @@ class RubySinks(atom: Cpg):
         case hash: Block if hash.code.startsWith("{") => Nil
         case hash: Block
             if hash.astChildren.isCall.argument.isCall.nameExact(HashInitializer).nonEmpty => Nil
-        case _ => List(value)
+        // `User.arel_table[:name].eq(name)` binds its argument
+        case predicate: Call if ArelPredicates.contains(predicate.name) => Nil
+        case _                                                          => List(value)
 
   // ---- the families ----
 
@@ -206,7 +225,8 @@ class RubySinks(atom: Cpg):
         (called(QueryBuilders) ++ called(Statements)).filterNot(c =>
             isTemplate(c.method.filename) && c.argument.exists(a =>
                 a.argumentIndex == 0 && a.code == "self"
-            )
+            ) || isOfProject(c) || NoTable.findPrefixOf(RubyReceiver.textOf(c)).isDefined ||
+                c.name == "execute" && isPrepared(c)
         ),
         "sql"
       )(c =>
@@ -234,6 +254,11 @@ class RubySinks(atom: Cpg):
       case m: Method => !m.isExternal
       case _         => false
   }
+
+  /** `statement = db.prepare(sql)` was given its text already, and `execute` binds values. */
+  private def isPrepared(c: Call): Boolean =
+    val receiver = RubyReceiver.textOf(c)
+    receiver.contains(".prepare(") || valuesOf(c, receiver).exists(_.code.contains(".prepare("))
 
   private def onDatabase(c: Call): Boolean =
       DatabaseName.matches(RubyReceiver.textOf(c)) || madeBy(DatabaseClient, c)
@@ -298,7 +323,16 @@ class RubySinks(atom: Cpg):
           "chdir"
         ) ++ onReceivers("YAML|Psych", "load_file", "safe_load_file", "unsafe_load_file") ++
             onReceivers("CSV", "read", "open", "foreach", "readlines", "table") ++
-            onReceivers("Zip::File", "open") ++
+            onReceivers("Zip::File|PStore|YAML::Store", "open", "new") ++
+            onMade(FtpClient, "get", "put", "getbinaryfile", "gettextfile", "delete", "rename") ++
+            // after `include FileUtils`, and in a Rakefile
+            onSelf("rm_rf", "rm_r", "rm_f", "rm", "cp", "cp_r", "mv", "mkdir_p", "ln_s").filterNot(
+              isOfProject
+            ),
+        "file-io"
+      ) ++
+          // the file itself was opened elsewhere
+          byArgument(
             onMade(
               OpenedFile,
               "write",
@@ -308,13 +342,9 @@ class RubySinks(atom: Cpg):
               "syswrite",
               "<<",
               "write_nonblock"
-            ) ++
-            // after `include FileUtils`, and in a Rakefile
-            onSelf("rm_rf", "rm_r", "rm_f", "rm", "cp", "cp_r", "mv", "mkdir_p", "ln_s").filterNot(
-              isOfProject
             ),
-        "file-io"
-      ) ++
+            "file-io"
+          )(positional) ++
           byArgument(
             atom.call.nameExact(Operators.indexAccess).filter(c =>
                 c.argument(1).code.matches("""(?:\(<tmp-\d+> = )?(?:::)?(?:__core\.)?Dir\)?""")
@@ -440,8 +470,12 @@ class RubySinks(atom: Cpg):
             keywords(MailFields)
           ) ++
           byArgument(called(Seq("redirect_to", "redirect_back", "redirect")), "framework-output")(
-            first(_).filterNot(a => RouteHelper.matches(a.code) || isRecord(a))
+            first(_).filterNot(a =>
+                RouteHelper.matches(a.code) || isRecord(a) || isOwnAddress(a)
+            )
           ) ++
+          // `head :found, location: url`
+          byArgument(onSelf("head"), "framework-output")(keywords(Set("location"))) ++
           byArgument(called(Seq("redirect_back", "redirect_back_or_to")), "framework-output")(
             keywords(Set("fallback_location"))
           ) ++
@@ -454,6 +488,17 @@ class RubySinks(atom: Cpg):
                 c.argument.filter(_.argumentIndex == 2).l
               else Nil
           )
+
+  /** `url_for(action: :show, id: id)` is an address of the application, unless it is told another
+    * host.
+    */
+  private def isOwnAddress(e: Expression): Boolean = e match
+    case c: Call if c.name == "url_for" =>
+        val options = c.argument.filter(_.argumentIndex != 0).l
+        options.nonEmpty && options.forall(o =>
+            o.argumentName.exists(n => n != "host" && n != "domain" && n != "only_path")
+        )
+    case _ => false
 
   /** `redirect_to @post` goes to the page of the record, and `redirect_to [:admin, @post]` too: the
     * application builds these addresses itself. A variable holds a record when each value it is
@@ -485,7 +530,9 @@ class RubySinks(atom: Cpg):
         case _             => e.code.contains("params") || e.code.startsWith("\"")
 
   private def onResponse(c: Call): Boolean =
-      ResponseObject.matches(RubyReceiver.textOf(c))
+    val receiver = RubyReceiver.textOf(c)
+    ResponseObject.matches(receiver) ||
+    valuesOf(c, receiver).exists(v => ResponseObject.matches(v.code))
 
   /** An entity of the document can name a file or an address, once the parser is told to follow it.
     */
@@ -507,7 +554,12 @@ class RubySinks(atom: Cpg):
       byArgument(
         onReceivers("Net::LDAP::Filter", "construct", "from_rfc2254", "from_rfc4515"),
         "ldap"
-      )(first)
+      )(first) ++ byArgument(
+        called(Seq("search", "search_ext", "search2")).filter(c =>
+            LdapName.matches(RubyReceiver.textOf(c)) || madeBy(LdapClient, c)
+        ),
+        "ldap"
+      )(c => keywords(Set("filter"))(c) ++ positional(c).filter(_.argumentIndex == 3))
 
   def requests: Iterator[Sink] =
       whole(
@@ -523,6 +575,7 @@ class RubySinks(atom: Cpg):
               "post_form",
               "put"
             ) ++ onReceivers("Net::HTTP::\\w+", "new") ++
+            onReceivers("Down|MiniMagick::Image|OpenURI", "download", "open", "open_uri") ++
             onReceivers(
               "HTTParty|RestClient|Faraday|HTTP|Excon|Typhoeus|HTTPX|Curl|HTTPClient|HTTParty",
               "new",
@@ -552,10 +605,15 @@ class RubySinks(atom: Cpg):
               "get_response"
             ),
         "http-client"
-      ) ++ byArgument(
-        onReceivers("TCPSocket|UDPSocket|TCPServer", "new", "open") ++ onReceivers("Socket", "tcp"),
-        "network"
-      )(first)
+      ) ++
+          // `connection.get { |request| request.url address }` of Faraday
+          byArgument(onMade(GivesRequest, "url"), "http-client")(first) ++ byArgument(
+            onReceivers("TCPSocket|UDPSocket|TCPServer", "new", "open") ++ onReceivers(
+              "Socket",
+              "tcp"
+            ),
+            "network"
+          )(first)
 
   /** A pattern written by someone else can take unbounded time to match. */
   private def patterns: Iterator[Sink] =
@@ -690,7 +748,33 @@ object RubySinks:
   /** A route helper (`root_url`, `user_path(user)`) names a page of the application itself. */
   private val RouteHelper = """(?s)^(?:[\w.]*\.)?\w+_(?:path|url)\b.*""".r
 
+  private val GivesRequest = """(?:self\.)?@?\w+\.(?:get|post|put|patch|delete|head)\b""".r
+  private val FtpClient    = """(?:::)?Net::(?:FTP|SFTP)\)?\.\w+""".r
   private val OpenedFile   = """(?:::)?File\)?\.(?:open|new)\b|open\(""".r
+  private val LdapName     = """(?:self\.)?@?\w*ldap\w*""".r
+  private val LdapClient   = """(?:::)?(?:Net::)?LDAP\b""".r
+
+  /** Files, and lists and texts that are written out, which have methods named like a query's. */
+  private val NoTable =
+      """(?:::)?(?:File|Dir|FileTest|Pathname|Process|ENV)\b(?!::)|%[wWiI]|["'\[]""".r
+
+  private val ArelPredicates = Set(
+    "eq",
+    "not_eq",
+    "matches",
+    "does_not_match",
+    "in",
+    "not_in",
+    "gt",
+    "gteq",
+    "lt",
+    "lteq",
+    "between",
+    "eq_any",
+    "in_any",
+    "matches_any"
+  )
+
   private val DatabaseName = """(?:self\.)?@?(?:db|conn|connection|pg|database)""".r
   private val DatabaseClient =
       """(?:::)?(?:PG|PGconn|Mysql2?|SQLite3|TinyTds|Trilogy|DuckDB|OCI8|Sequel|ActiveRecord)\b""".r
