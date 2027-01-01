@@ -8,7 +8,6 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Call,
     Identifier,
     Method,
-    NamespaceBlock,
     NewLocal,
     NewNode,
     TypeDecl
@@ -22,7 +21,7 @@ import io.shiftleft.codepropertygraph.generated.PropertyNames
 
 object LocalCreationPass:
   def allLocalCreationPasses(cpg: Cpg): Iterator[LocalCreationPass[? <: AstNode]] =
-      Iterator(new NamespaceLocalPass(cpg), new MethodLocalPass(cpg))
+      Iterator(new MethodLocalPass(cpg))
 
 abstract class LocalCreationPass[ScopeType <: AstNode](cpg: Cpg)
     extends ConcurrentWriterCpgPass[ScopeType](cpg)
@@ -36,7 +35,7 @@ abstract class LocalCreationPass[ScopeType <: AstNode](cpg: Cpg)
   protected def getIdentifiersInScope(node: AstNode): List[Identifier] =
       node match
         case identifier: Identifier                              => identifier :: Nil
-        case _: TypeDecl | _: Method | _: NamespaceBlock         => Nil
+        case _: TypeDecl | _: Method                             => Nil
         case _ if node.astChildren.isEmpty                       => Nil
         case call: Call if call.name == PhpOperators.declareFunc =>
             // TODO Handle declares properly
@@ -117,12 +116,8 @@ abstract class LocalCreationPass[ScopeType <: AstNode](cpg: Cpg)
       prependLocalsToBody(diffGraph, bodyNode, locals)
 end LocalCreationPass
 
-class NamespaceLocalPass(cpg: Cpg) extends LocalCreationPass[NamespaceBlock](cpg):
-  override def generateParts(): Array[NamespaceBlock] = cpg.namespaceBlock.toArray
-
-  override def runOnPart(diffGraph: DiffGraphBuilder, namespace: NamespaceBlock): Unit =
-      addLocalsToAst(diffGraph, namespace, excludeIdentifierFn = _ => false)
-
+/** The variables of a function, and those of a file, which a `namespace` in it does not separate.
+  */
 class MethodLocalPass(cpg: Cpg) extends LocalCreationPass[Method](cpg):
   override def generateParts(): Array[Method] = cpg.method.internal.toArray
 

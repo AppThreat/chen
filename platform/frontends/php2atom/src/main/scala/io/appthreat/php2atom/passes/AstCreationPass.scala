@@ -176,4 +176,4 @@ object AstCreationPass:
   /** Part of every PHP file's AST cache key. Change it whenever [[AstCreator]] builds a different
     * AST for the same source, so that no build reads an AST an earlier one lowered.
     */
-  private[passes] val LoweringRevision: String = "captures-and-spreads"
+  private[passes] val LoweringRevision: String = "doc-comment-types"

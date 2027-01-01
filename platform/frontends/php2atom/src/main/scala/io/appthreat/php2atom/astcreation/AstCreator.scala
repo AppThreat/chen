@@ -39,6 +39,9 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
   // property of the enclosing class declares, for naming `$x->m()` and `$this->p->m()` calls.
   private var variableTypes: Map[String, String] = Map.empty
   private var propertyTypes: Map[String, String] = Map.empty
+
+  /** The methods of the class being lowered that are called on an object. */
+  private var objectMethods: Set[String] = Set.empty
   // the method that holds the file's top-level code, which tags the file's class heritage
   private var fileMethod: Option[NewMethod] = None
 
@@ -699,7 +702,6 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     wrapMultipleInBlock(imports, line(stmt), column(stmt))
 
   private def astForForeachStmt(stmt: PhpForeachStmt): Ast =
-    val iteratorAst    = astForExpr(stmt.iterExpr)
     val iterIdentifier = getTmpIdentifier(stmt, maybeTypeFullName = None, prefix = "iter_")
 
     // `foreach ($x as [$a, $b])` reads each element into a temporary and takes it apart from there
@@ -779,7 +781,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     val keyCode   = keyInit.map((code, _) => s"$code => ").getOrElse("")
     val ampPrefix = if stmt.assignByRef then "&" else ""
     val foreachCode =
-        s"foreach (${iteratorAst.rootCodeOrEmpty} as $keyCode$ampPrefix$valueCode)"
+        s"foreach (${iterValue.rootCodeOrEmpty} as $keyCode$ampPrefix$valueCode)"
     val foreachNode = controlStructureNode(stmt, ControlStructureTypes.FOR, foreachCode)
     Ast(foreachNode)
         .withChild(wrapMultipleInBlock(
@@ -1029,11 +1031,16 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val outerPropertyTypes = propertyTypes
     propertyTypes = propertyTypesOf(stmt)
+    val outerObjectMethods = objectMethods
+    objectMethods = stmt.stmts.collect {
+        case m: PhpMethodDecl if !m.modifiers.contains(ModifierTypes.STATIC) => m.name.name
+    }.toSet
     scope.pushNewScope(typeDecl)
     val bodyStmts = astsForClassLikeBody(stmt, stmt.stmts, createDefaultConstructor)
     val modifiers = stmt.modifiers.map(newModifierNode).map(Ast(_))
     scope.popScope()
     propertyTypes = outerPropertyTypes
+    objectMethods = outerObjectMethods
 
     val annotationAsts = astsForAttributeGroups(stmt.attributeGroups)
     Ast(typeDecl)
@@ -1085,7 +1092,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     }
     val promoted = stmt.stmts.collect {
         case m: PhpMethodDecl if m.name.name == ConstructorMethodName => m.params
-    }.flatten.filter(_.flags != 0).flatMap { param =>
+    }.flatten.filter(_.isPromoted).flatMap { param =>
         VariableTypes.singleClass(param.paramType).map(param.name -> _)
     }
     (declared ++ promoted).toMap
@@ -1114,7 +1121,11 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     val classConsts =
         bodyStmts.collect { case cs: PhpConstStmt => cs }.flatMap(astsForConstStmt)
     val properties =
-        bodyStmts.collect { case cp: PhpPropertyStmt => cp }.flatMap(astsForPropertyStmt)
+        bodyStmts.collect {
+            case cp: PhpPropertyStmt => List(cp)
+            case m: PhpMethodDecl if m.name.name == ConstructorMethodName =>
+                m.params.filter(_.isPromoted).map(promotedProperty).toList
+        }.flatten.flatMap(astsForPropertyStmt)
 
     val explicitConstructorAst = bodyStmts.collectFirst {
         case m: PhpMethodDecl if m.name.name == ConstructorMethodName => astForConstructor(m)
@@ -1153,7 +1164,45 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
   private def astForConstructor(constructorDecl: PhpMethodDecl): Ast =
     val fieldInits = scope.getFieldInits
-    astForMethodDecl(constructorDecl, fieldInits, isConstructor = true)
+    val promotions = constructorDecl.params.filter(_.isPromoted).map(promotedAssignment).toList
+    astForMethodDecl(
+      constructorDecl.copy(stmts = promotions ++ constructorDecl.stmts),
+      fieldInits,
+      isConstructor = true
+    )
+
+  /** The property that the constructor parameter `private ?Logger $log` declares. The names and the
+    * attributes that are written there belong to the parameter.
+    */
+  private def promotedProperty(param: PhpParam): PhpPropertyStmt =
+    val modifiers = PhpModifiers.ofFlags(param.flags)
+    PhpPropertyStmt(
+      if PhpModifiers.containsAccessModifier(modifiers) then modifiers
+      else ModifierTypes.PUBLIC :: modifiers,
+      List(PhpPropertyValue(PhpNameExpr(param.name, param.attributes), None, param.attributes)),
+      param.paramType.map(_.copy(members = Nil)),
+      hooks = param.hooks,
+      asymmetricVisibility = PhpModifiers.setVisibilityOfFlags(param.flags),
+      attributes = param.attributes
+    )
+
+  /** `$this->log = $log`, which PHP does for such a parameter before the body runs. */
+  private def promotedAssignment(param: PhpParam): PhpAssignment =
+    def variable(name: String) =
+        PhpVariable(PhpNameExpr(name, param.attributes), param.attributes)
+    PhpAssignment(
+      Operators.assignment,
+      PhpPropertyFetchExpr(
+        variable(NameConstants.This),
+        PhpNameExpr(param.name, param.attributes),
+        isNullsafe = false,
+        isStatic = false,
+        param.attributes
+      ),
+      variable(param.name),
+      isRefAssign = param.byRef,
+      param.attributes
+    )
 
   private def prependNamespacePrefix(name: String): String =
       scope.getEnclosingNamespaceNames.filterNot(
@@ -1241,7 +1290,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
           code,
           someValue,
           scope.addConstOrStaticInitToScope,
-          isField = false
+          isField = false,
+          stmt.typeName
         )
         member.root.foreach(tagWrittenNames(_, stmt.typeName.toList.flatMap(_.members), "decltype"))
         member
@@ -1283,7 +1333,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         s"$$$name",
         varDecl.defaultValue,
         scope.addFieldInitToScope,
-        isField = true
+        isField = true,
+        stmt.typeName
       )
       member.root.foreach(tagWrittenNames(_, stmt.typeName.toList.flatMap(_.members), "decltype"))
       // each hook is a method of the class, so the calls in its body have an enclosing method
@@ -1331,9 +1382,11 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     code: String,
     value: Option[PhpExpr],
     addToScope: Ast => Unit,
-    isField: Boolean
+    isField: Boolean,
+    declaredType: Option[PhpNameExpr] = None
   ): Ast =
-    val member = memberNode(originNode, name, code, TypeConstants.Any)
+    val member =
+        memberNode(originNode, name, code, declaredType.fold(TypeConstants.Any)(_.name))
 
     value match
       case Some(v) =>
@@ -1520,10 +1573,24 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
           Option(callAst(fieldAccess, target :: n :: Nil))
       case (Some(target), None) => Option(target)
       case (None, Some(n))      => Option(n)
-      case (None, None)         => None
+      case (None, None)         => Option.when(isOnThis(call, name))(thisAst(line(call)))
 
     callAst(callRoot, arguments, base = receiverAst)
   end astForCall
+
+  /** `parent::m()` in a method of an object, and `self::m()` when `m` is no static method, run `m`
+    * on `$this`.
+    */
+  private def isOnThis(call: PhpCallExpr, name: String): Boolean =
+      call.isStatic && scope.lookupVariable(NameConstants.This).isDefined && (call.target match
+        case Some(PhpNameExpr("parent", _, _))          => true
+        case Some(PhpNameExpr("self" | "static", _, _)) => objectMethods.contains(name)
+        case _                                          => false
+      )
+
+  private def thisAst(lineNumber: Option[Integer]): Ast =
+    val identifier = thisIdentifier(lineNumber)
+    Ast(identifier).withRefEdges(identifier, scope.lookupVariable(NameConstants.This).toList)
 
   /** A named argument (`f(cmd: $x)`) keeps its position as index and is named after the parameter
     * it binds; an unpacked one (`f(...$xs)`) is an `<operator>.unpack` of the iterable (see
@@ -2017,6 +2084,25 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         )
   end capturedByArrow
 
+  /** The `$this` that a closure made in a method has without a `use`, where its code names it. */
+  private def capturedThis(closure: PhpClosureExpr): Option[NewLocal] =
+    def names(value: Any): Boolean = value match
+      case PhpNameExpr(NameConstants.This | "parent" | "self" | "static", _, _) => true
+      case inner: PhpClosureExpr => !inner.isStatic && names(inner.stmts)
+      case _: PhpClassLikeStmt   => false
+      case it: Iterable[?]       => it.exists(names)
+      case p: Product            => p.productIterator.exists(names)
+      case _                     => false
+    scope.lookupVariable(NameConstants.This)
+        .filter(_ => !closure.isStatic && names(closure.stmts))
+        .map { outer =>
+          val cls = outer match
+            case param: NewMethodParameterIn => param.typeFullName
+            case local: NewLocal             => local.typeFullName
+            case _                           => TypeConstants.Any
+          localNode(closure, NameConstants.This, s"$$${NameConstants.This}", cls)
+        }
+
   private def astForClosureExpr(closureExpr: PhpClosureExpr): Ast =
     val methodName = scope.getScopedClosureName
     val methodRef  = methodRefNode(closureExpr, methodName, methodName, TypeConstants.Any)
@@ -2052,7 +2138,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
             logger.debug(s"Found empty ast for closure use in $filename")
             None
       end match
-    }
+    } ++ capturedThis(closureExpr)
 
     // Add closure bindings to diffgraph
     localsForUses.foreach { local =>
@@ -2101,7 +2187,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       inheritedTypes = inherited
     )
 
-    val usesCode = localsForUses match
+    val usesCode = localsForUses.filterNot(_.name == NameConstants.This) match
       case _ if closureExpr.isArrowFunc => ""
       case Nil                          => ""
       case locals                       => s" use(${locals.map(_.code).mkString(", ")})"

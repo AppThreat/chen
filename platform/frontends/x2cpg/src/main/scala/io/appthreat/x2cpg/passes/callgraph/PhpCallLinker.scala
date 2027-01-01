@@ -285,9 +285,8 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
     else declaredOnes
 
   private def resolveDeclared(td: TypeDecl, name: String, virtual: Boolean): Resolution =
-    val static = lookup(td, name)
-    val mayBeOverridden =
-        virtual && !static.exists(_.isPrivate) && name != Constructor
+    val static          = lookup(td, name)
+    val mayBeOverridden = virtual && !static.exists(_.isPrivate)
     val dynamic =
         if mayBeOverridden || static.exists(f => isAbstract(f.method)) then overrides(td, name)
         else Nil
@@ -312,11 +311,17 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
   private val writingClasses = mutable.LongMap.empty[Option[TypeDecl]]
 
   private def resolve(call: Call, name: String, depth: Int): Resolution =
-    val receiver = call.argumentOption(0)
-    val isThis = receiver.exists {
+    val first = call.argumentOption(0)
+    val isThis = first.exists {
         case i: Identifier => i.name == "this"
         case _             => false
     }
+    // `parent::m()` has the object it runs on, and the name of the class says which method
+    val receiver =
+        if isThis && call.dispatchType == DispatchTypes.STATIC_DISPATCH &&
+          !call.name.startsWith("$")
+        then None
+        else first
     if call.dispatchType == DispatchTypes.DYNAMIC_DISPATCH && isThis then
       lexicalClass(call).toList.flatMap { cls =>
         // a private method of the writing class is not overridden
@@ -710,9 +715,14 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
     val resolution = resolve(call, lower(call.name), depth = 0)
     val static     = resolution.static.distinct.filterNot(isAbstract)
     val all        = (static ++ resolution.virtual.filterNot(isAbstract)).distinct
+    // `$f($x)` calls back as `call_user_func($f, $x)` does
+    val most =
+        if call.dispatchType == DispatchTypes.STATIC_DISPATCH && call.name.startsWith("$") then
+          MaxCallbacks
+        else MaxTargets
     val targets =
-        if all.size <= MaxTargets then all
-        else if static.size <= MaxTargets then static
+        if all.size <= most then all
+        else if static.size <= most then static
         else Nil
 
     val linked = call._callOut.collectAll[Method].toSet
@@ -745,10 +755,10 @@ object PhpCallLinker:
   /** The most methods one call is linked to. */
   val MaxTargets: Int = 32
 
-  /** The most functions one call is linked to that calls functions back; a WordPress hook has more
-    * of them than a method has overrides.
+  /** The most functions one call is linked to that calls functions back; a WordPress hook, or the
+    * table of an application's routes, has more of them than a method has overrides.
     */
-  val MaxCallbacks: Int = 100
+  val MaxCallbacks: Int = 500
 
   private val Constructor     = "__construct"
   private val Send            = "send"

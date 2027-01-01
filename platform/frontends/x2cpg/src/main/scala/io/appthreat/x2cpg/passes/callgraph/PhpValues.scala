@@ -121,7 +121,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
             val result =
                 try
                   val all = compute
-                  if all.sizeIs > MaxValues then mostTelling(all) + Unknown else all
+                  if all.sizeIs <= MaxValues then all
+                  else
+                    val kept = mostTelling(all)
+                    if kept.sizeIs < all.size then kept + Unknown else all
                 finally
                   nested -= 1
                   unfinished -= key
@@ -132,15 +135,23 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
               steps = 0
             result
 
-  /** As many values as are kept: first the objects whose class a `new` names, then the other
-    * objects and functions, and last the texts, of which a variable may hold any number.
+  /** As many values as are kept. Functions and arrays are kept apart from the others: an
+    * application registers its routes and handlers as `[$this, "show"]` or `"show"` in one table,
+    * which has hundreds of them. Of the others, the objects whose class a `new` names come first,
+    * then the other objects, and last the texts, of which a variable may hold any number.
     */
   private def mostTelling(all: Values): Values =
-      all.toList.sortBy {
-          case Instance(_, exact) => if exact then 0 else 1
-          case _: Text            => 3
-          case _                  => 2
-      }.take(MaxValues).toSet
+    val (registered, others) = all.toList.partition {
+        case _: Function | _: Elements => true
+        case text: Text                => classes.functions(List(text)).nonEmpty
+        case _                         => false
+    }
+    val telling = others.sortBy {
+        case Instance(_, exact) => if exact then 0 else 1
+        case _: Text            => 3
+        case _                  => 2
+    }
+    (registered.take(MaxRegistered) ++ telling.take(MaxValues)).toSet
 
   /** Forgets every answer. They may have been given before all handlers of the hooks were known. */
   def forget(): Unit =
@@ -698,6 +709,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         call.argumentOption(index).fold(Nothing)(of(_, depth, in))
     def anyArgument: Values = call.argument.l.flatMap(of(_, depth, in)).toSet
     call.name match
+      case Operators.alloc       => created(call, depth, in)
       case Operators.assignment  => argument(2)
       case Operators.conditional => argument(2) ++ argument(3)
       case CoalesceAssignment | "<operator>.elvis" | "<operator>.coalesce" => anyArgument
@@ -926,6 +938,9 @@ private[callgraph] object PhpValues:
   private val MaxNesting = 200
   private val MaxValues  = 32
   private val MaxCallers = 100
+
+  /** The most functions and arrays that one expression is taken to hold. */
+  private val MaxRegistered = 1000
 
   /** The steps after which no function is looked at for a single call any more. */
   private val MaxStepsInCalls = MaxSteps / 2
