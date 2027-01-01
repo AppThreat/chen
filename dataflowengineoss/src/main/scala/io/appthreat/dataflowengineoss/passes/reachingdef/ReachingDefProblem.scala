@@ -4,6 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import io.shiftleft.semanticcpg.utils.MemberAccess.{isFieldAccess, isGenericMemberAccessName}
 import org.slf4j.{Logger, LoggerFactory}
 
@@ -49,7 +50,14 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
   private val firstOutputParam = firstParam.flatMap(_.asOutput.headOption)
   private val lastOutputParam  = method.parameter.sortBy(_.index).asOutput.lastOption
 
-  private val lastActualCfgNode = exitNode._cfgIn.nextOption()
+  private val isPhp = ArgumentBinding.isPhp(method)
+
+  /** The nodes before the exit. All of them are known for PHP, where a method may return early in
+    * one place and write a property of its object in another. For other languages it is one of
+    * them.
+    */
+  private val lastActualCfgNodes: List[StoredNode] =
+      if isPhp then exitNode._cfgIn.l else exitNode._cfgIn.nextOption().toList
 
   val allNodesReversePostOrder: List[StoredNode] =
       List(entryNode) ++ method.parameter.toList ++ method.reversePostOrder.toList.filter(x =>
@@ -104,12 +112,18 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
           case paramOut: MethodParameterOut =>
               paramOut -> previousOutputParamOrLastNodeOfBody(paramOut)
           case n: CfgNode if method.cfgFirst.headOption.contains(n) =>
-              n -> List(lastParam.getOrElse(method))
+              n -> (lastParam.getOrElse(method) :: loopsBackTo(n))
           case n if n == exitNode     => n -> lastOutputParamOrLastNodeOfBody()
           case n @ (cfgNode: CfgNode) => n -> cfgNode.cfgPrev.l
           case n =>
               n -> List()
       }.toMap
+
+  /** The nodes of a PHP method from which a loop goes back to the first node of its body: `foreach
+    * ($a as $k => $v) { $this->$k = $v; }` may be all there is to a method.
+    */
+  private def loopsBackTo(first: CfgNode): List[StoredNode] =
+      if isPhp then first.cfgPrev.filterNot(_ == method).l else Nil
 
   private def firstParamOrBody(n: Method): List[StoredNode] =
       if firstParam.isDefined then
@@ -151,6 +165,8 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
           case _: Exception => List.empty
     if successors == List(exitNode) && firstOutputParam.isDefined then
       List(firstOutputParam.get)
+    else if isPhp && firstOutputParam.isDefined then
+      successors.map(next => if next == exitNode then firstOutputParam.get else next)
     else
       successors
 
@@ -162,11 +178,11 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
   private def previousOutputParamOrLastNodeOfBody(paramOut: MethodParameterOut): List[StoredNode] =
     val prevParam = paramOut.method.parameter.index(paramOut.index - 1).asOutput.headOption
     if prevParam.isDefined then prevParam.toList
-    else lastActualCfgNode.toList
+    else lastActualCfgNodes
 
   private def lastOutputParamOrLastNodeOfBody(): List[StoredNode] =
       if lastOutputParam.isDefined then lastOutputParam.toList
-      else lastActualCfgNode.toList
+      else lastActualCfgNodes
 end ReachingDefFlowGraph
 
 /** For each node of the graph, this transfer function defines how it affects the propagation of
@@ -178,6 +194,8 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
   private val nodeToNumber = flowGraph.nodeToNumber
 
   val method: Method = flowGraph.method
+
+  private val isPhp = ArgumentBinding.isPhp(method)
 
   val gen: Map[StoredNode, mutable.BitSet] =
       initGen(method).withDefaultValue(mutable.BitSet())
@@ -381,7 +399,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                 if call != null && call.name == Operators.fieldAccess && call.ast != null then
                   val identifiers = call.ast.isIdentifier
                   if identifiers != null then
-                    identifiers.name.toSet.foreach { name =>
+                    // a new `$k` does not take away what was written to `$this->$k`
+                    val written = if isPhp then PhpDefUse.pathOf(call).map(_.variable) else None
+                    written.fold(identifiers.name.toSet)(Set(_)).foreach { name =>
                         results.put(name, call :: results.getOrElse(name, Nil))
                     }
               catch

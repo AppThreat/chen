@@ -252,7 +252,7 @@ private[reachingdef] class PhpDefUse(
       ) && !method.ast.isIdentifier.exists(isNamedAtRunTime)
 end PhpDefUse
 
-private[reachingdef] object PhpDefUse:
+private[dataflowengineoss] object PhpDefUse:
 
   private val ParseStr           = scala.Predef.Set("parse_str", "mb_parse_str")
   private val NeverWrittenByName = scala.Predef.Set("this", "GLOBALS")
@@ -363,6 +363,18 @@ private[reachingdef] object PhpDefUse:
   /** `$o->p = v`, also of a part of the property. */
   def isPropertyWrite(target: StoredNode): Boolean =
       pathOf(target).flatMap(_.keys.headOption).flatten.exists(_.startsWith("->"))
+
+  /** Whether `node` is the variable, or a part of it, in a place where nothing is assigned to it.
+    */
+  def isReadOf(node: Expression, variable: String): Boolean =
+      pathOf(node).exists(_.variable == variable) && assignedBy(node).isEmpty
+
+  /** Whether `node` is a variable, or a part of one, in a place where nothing is assigned to it. */
+  def isRead(node: Expression): Boolean = pathOf(node).isDefined && assignedBy(node).isEmpty
+
+  private def assignedBy(target: Expression): Option[Call] =
+      if target.argumentIndex != 1 then None
+      else target.inCall.find(_.name.startsWith(Operators.assignment))
 
   /** Whether a definition of a parameter passed by value is not visible to the caller. */
   def staysInCallee(definition: StoredNode, param: List[MethodParameterIn]): Boolean =

@@ -19,6 +19,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     StoredNode
 }
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
 object EdgeValidator:
 
@@ -38,6 +39,8 @@ object EdgeValidator:
             // e.g. foo(x), but there are semantics for `foo` that don't taint its return value
             // in which case we don't want `x` to taint `foo(x)`.
             false
+        case (childNode: Call, parentNode: Expression)
+            if isPhpFunctionWithoutFlow(childNode, parentNode) => false
         case (childNode: Expression, parentNode: Expression)
             if parentNode.isArgToSameCallWith(
               childNode
@@ -57,6 +60,21 @@ object EdgeValidator:
             _.isInstanceOf[ControlStructure]
           )
       )
+
+  /** Whether the semantics of a PHP function say that its result holds nothing of an argument, as
+    * that of `substr($s, 0, $n)` holds nothing of `$n`. The argument itself keeps its value.
+    */
+  private def isPhpFunctionWithoutFlow(call: Call, argument: Expression)(implicit
+    semantics: Semantics
+  ): Boolean =
+      !call.name.startsWith("<operator>") && argument.argumentIndex > 0 &&
+          ArgumentBinding.isPhp(call) && semantics.forMethod(call.methodFullName).exists(
+            !_.mappings.exists {
+                case FlowMapping(ParameterNode(src, _), ParameterNode(dst, _)) =>
+                    src == argument.argumentIndex && dst == -1
+                case _ => true
+            }
+          ) && call.argument.contains(argument)
 
   private def isArgOfSameCall(node: CfgNode, target: Expression): Boolean =
       node match
