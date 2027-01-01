@@ -96,10 +96,12 @@ object DefaultSemantics:
     */
   private def rubyFlows: List[FlowSemantic] =
     val fromParts = (1 to 40).toList.map(i => (i, -1))
+    // the parts of a text keep their values, which also shows them in a slice
+    val partsOfText = fromParts ++ (1 to 40).toList.map(i => (i, i))
     F(Operators.indexAccess, List((1, -1), (2, 2))) ::
+        F(Operators.formatString, partsOfText) ::
+        F(Operators.formattedValue, partsOfText) ::
         List(
-          Operators.formatString,
-          Operators.formattedValue,
           Operators.arrayInitializer,
           Operators.logicalOr,
           Operators.logicalAnd,
@@ -112,6 +114,7 @@ object DefaultSemantics:
           "<operator>.association",
           "<operator>.splat"
         ).map(F(_, fromParts))
+  end rubyFlows
 
   private def F = (x: String, y: List[(Int, Int)]) => FlowSemantic.from(x, y)
 
