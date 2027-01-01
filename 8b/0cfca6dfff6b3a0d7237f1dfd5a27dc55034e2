@@ -1,0 +1,27 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/ChennaiTagsPass.scala
+  s_0cb376f166bfad::t_caa5d86887b372 1750-1751,1753-1757,1759-1764
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0cb376f166bfad::t_0042ac496e178f 184-194,196,290-297
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubyInputs.scala
+  s_0cb376f166bfad::t_75723c78871620 1-295
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubySanitizers.scala
+  s_0cb376f166bfad::t_7711bc0b0d4d56 1-110
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubySinks.scala
+  s_0cb376f166bfad::t_7e6588cd5e1451 1-721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8b0cfca6dfff6b3a0d7237f1dfd5a27dc55034e2",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
