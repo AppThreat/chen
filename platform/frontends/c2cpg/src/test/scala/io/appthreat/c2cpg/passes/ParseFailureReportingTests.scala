@@ -80,12 +80,14 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
       }
 
       "record a file that exceeds the timeout as dropped at the ast stage" in withReporterEnabled {
-          val dir = buildProject()
+          val dir = File.newTemporaryDirectory("c2cpg-parse-report")
           // A deadline of zero only stops a parse that is still running when the deadline is read,
           // and on a busy machine a file of three lines can be parsed by then. This one takes far
           // longer, so the rethrown TimeoutException lands in the catch that used to println, the
           // real path a wedged parse takes.
-          (dir / "good.c").writeText(
+          // Its parse is abandoned, not stopped at once, and may still record the file after this
+          // test, so no other test has a file of this name.
+          (dir / "slow.c").writeText(
             (1 to 20000).map(i => s"int add$i(int a, int b) { return a + b * $i; }").mkString("\n")
           )
           val warnLines = LogCapture.withCapture(
@@ -108,12 +110,12 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
             LogCapture.messagesAt(appender, Level.DEBUG)
           }
           debugLines.exists(message =>
-              message.contains("Exception processing file") && message.contains("good.c")
+              message.contains("Exception processing file") && message.contains("slow.c")
           ) shouldBe true
           // A 0ns deadline lands wherever the race puts it: past the parse (dropped at the ast
           // stage) or inside it (unparsed at the parse stage). Either way the file is recorded
           // once per run, by the c frontend, with the timeout's own text.
-          val dropped = ParseReporter.records.filter(_.file == "good.c")
+          val dropped = ParseReporter.records.filter(_.file == "slow.c")
           dropped should not be empty
           dropped.foreach { record =>
             record.frontend shouldBe "c"
@@ -136,7 +138,7 @@ class ParseFailureReportingTests extends AnyWordSpec with Matchers:
             try
               // the good twin is in the graph on both runs
               cpg.method.name("add").l should have size 1
-              ParseReporter.records
+              ParseReporter.records.filter(r => Set("good.c", "problem.c").contains(r.file))
             finally cpg.close()
           val cold = run()
           // the cold run cached both units, the partly read one included
