@@ -1,0 +1,21 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubyDefUse.scala
+  s_0cb376f166bfad::t_bc6c7cafd48f96 406-409,521-524
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubySinks.scala
+  s_0cb376f166bfad::t_01b43401140def 436-440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ce64313e94d1aa1b6036d6b0de3d5076ab506184",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
