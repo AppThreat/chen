@@ -130,6 +130,16 @@ object PhpCallbacks:
     */
   val UnknownCallbackTag: String = "unknown-callback"
 
+  /** The tag of a call that runs a function of PHP or a library by a value, as in `(F::RUN)($x)`.
+    * Its value is the name of the function. A call that may run several has a tag for each, and one
+    * that may run something else has none.
+    */
+  val RunsTag: String = "runs-function"
+
+  /** The functions that the call runs by a value, which the graph does not have. */
+  def namesRun(call: Call): List[String] =
+      call._taggedByOut.collect { case t: Tag if t.name == RunsTag => t.value }.toList
+
   def mayCallUnknown(call: Call): Boolean =
       call._taggedByOut.exists {
           case t: Tag => t.name == UnknownCallbackTag

@@ -17,10 +17,11 @@ object PhpConstants:
 
   private def fileOf(node: CfgNode): Option[String] = Option(node.method).map(_.filename)
 
-  private def isAlwaysDefined(value: Expression): Boolean =
+  /** Whether the code of a file defines or assigns the value under no condition. */
+  def isAlwaysDefined(value: Expression): Boolean =
       value.inCall.headOption.exists { definition =>
           Iterator.iterate[AstNode](definition.astParent)(_.astParent)
-              .dropWhile(_.isInstanceOf[Block]).nextOption().exists {
+              .dropWhile(n => n.isInstanceOf[Block] || n.isInstanceOf[NamespaceBlock]).nextOption().exists {
                   case m: Method => m.name.startsWith("<")
                   case _         => false
               }

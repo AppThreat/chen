@@ -86,6 +86,25 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
       targets(cpg, "$this->run(1)") shouldBe List("P->run")
   }
 
+  "a call in one of many copies of a program reaches the classes of its own copy" in {
+      val copies = PhpCallLinker.MaxTargets + 5
+      val body = """<?php
+        |class P { function run() {} }
+        |class C extends P { function run() {} }
+        |function go(P $p) { $p->run(1); }
+        |""".stripMargin
+      val cpg = (2 to copies).foldLeft(code(body, "part1/shop.php")) { (all, i) =>
+          all.moreCode(body, s"part$i/shop.php")
+      }
+
+      val calls = cpg.call.codeExact("$p->run(1)").l
+      calls.size shouldBe copies
+      calls.foreach { call =>
+          call.callee.map(m => m.fullName -> m.filename).l.sorted shouldBe
+              List("C->run" -> call.file.name.head, "P->run" -> call.file.name.head)
+      }
+  }
+
   "no call has two edges to one method" in {
       val cpg = code("""<?php
         |class P { static function run() {} function go() { self::run(1); $this->run(2); P::run(3); } }

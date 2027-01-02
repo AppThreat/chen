@@ -348,7 +348,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         case i: Identifier if i.code.startsWith("$$") => methodsNamingAtRunTime += methodId(i)
         case i: Identifier =>
             if i.method != null && i.method.name == ConstantsMethod then
-              val cls = i.method.fullName.stripSuffix(ConstantsMethod).stripSuffix("::")
+              // `N\<clinit>` has those of a namespace, outside of any class
+              val cls = i.method.fullName.stripSuffix(ConstantsMethod) match
+                case named if named.endsWith("::") => named.stripSuffix("::")
+                case _                             => ""
               writeConstant(lower(cls), i.name, value)
             variableWrites.getOrElseUpdate(
               (methodId(i), i.name),
@@ -444,7 +447,8 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     val writtenElsewhere =
         variablesByReference.contains(key) || capturedByReference.contains(name) ||
             methodsNamingAtRunTime.contains(method.id()) ||
-            method.name == GlobalMethod && globalWrites.get(name).exists(_.size > written.size)
+            method.name == GlobalMethod &&
+            globalWrites.get(name).exists(_.size > written.size) && !isOwn(method, name, written)
 
     val all = assigned ++ passed ++ shared ++ captured ++
         Option.when(writtenElsewhere)(Unknown)
@@ -460,6 +464,20 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     if more.isEmpty || all.nonEmpty && all.forall(isSettled) then all
     else (all - Open) ++ more.map(Instance(_, exact = false))
   end computeVariable
+
+  /** Whether the code of a file always gives the variable a value of its own, and nothing else can
+    * change it: the file includes no other, and no function declares the variable `global` and
+    * writes it. Scripts that run on their own often use the same names.
+    */
+  private def isOwn(file: Method, name: String, written: List[Expression]): Boolean =
+      !including.contains(file.id()) && written.exists(PhpConstants.isAlwaysDefined) &&
+          globalWrites(name).forall(value =>
+              Option(value.method).forall(_.name == GlobalMethod)
+          )
+
+  /** The methods that include a file. */
+  private lazy val including: Set[Long] =
+      cpg.call.filter(c => Includes.contains(c.name)).map(methodId).toSet
 
   /** The functions that only tell whether their parameter is an object of a class, by name, with
     * the position of the parameter and the class: WordPress's `is_wp_error`.
@@ -597,7 +615,9 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         val holders =
             access.argumentOption(1).fold(Nothing)(ownersOf(_, access.method, depth, in))
         val owners = holders.collect { case Instance(td, _) => td }
-        if owners.nonEmpty then
+        if name == "value" && owners.nonEmpty && owners.forall(isEnum) then
+          backingValues(access.argumentOption(1), owners, depth)
+        else if owners.nonEmpty then
           memoised(properties, (name, owners.map(_.id())), depth)(
             propertyOf(name, owners, depth + 1)
           ) ++ Option.when(holders.exists(h => !h.isInstanceOf[Instance]))(Unknown)
@@ -645,8 +665,22 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     end if
   end ofConstant
 
+  private def isEnum(td: TypeDecl): Boolean = td.code.startsWith("enum ")
+
+  /** `E::A->value` is what the enumeration gives the case `A`, and `$e->value` that of any case. */
+  private def backingValues(base: Option[Expression], enums: Set[TypeDecl], depth: Int): Values =
+    val named = base.collect { case c: Call => c }.flatMap(memberName)
+        .filter(name => enums.exists(isCase(_, name)))
+    orNotKnown(enums.flatMap { td =>
+      val cases = named.toList match
+        case Nil  => td.member.filter(m => isCase(td, m.name)).name.l
+        case some => some
+      cases.flatMap(name => constants.get((lower(td.fullName), name)).toList.flatten)
+          .flatMap(of(_, depth))
+    })
+
   private def isCase(td: TypeDecl, name: String): Boolean =
-      td.code.startsWith("enum ") &&
+      isEnum(td) &&
           td.member.exists(m => m.name == name && m.code.startsWith("case "))
 
   /** The class before a `::`, or the objects before a `->`. */
@@ -962,6 +996,7 @@ private[callgraph] object PhpValues:
     def functions(found: Iterable[PhpValue]): List[Method]
   end Classes
 
+  private val Includes   = Set("include", "include_once", "require", "require_once")
   private def MaxDepth   = Limits.PhpDepth
   private def MaxSteps   = Limits.PhpSteps
   private val MaxNesting = 200

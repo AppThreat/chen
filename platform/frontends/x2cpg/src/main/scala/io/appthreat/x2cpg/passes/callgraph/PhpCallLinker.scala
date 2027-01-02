@@ -180,8 +180,9 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
   private val overrideCache = mutable.HashMap.empty[(TypeDecl, String), List[Method]]
 
-  /** The methods of this name that the subclasses (and implementations) declare, at most one more
-    * than [[PhpCallLinker.MaxTargets]] of them.
+  /** The methods of this name that the subclasses (and implementations) declare. No more are looked
+    * for when there are more than [[PhpCallLinker.MaxTargets]] of them, where the copies of one
+    * class count once.
     */
   private def overrides(td: TypeDecl, name: String): List[Method] =
       overrideCache.get((td, name)) match
@@ -189,13 +190,17 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
         case None =>
             overrideCache((td, name)) = Nil
             val result = mutable.LinkedHashSet.empty[Method]
+            val names  = mutable.HashSet.empty[String]
             val subs   = children.getOrElse(lower(td.fullName), Nil).iterator
-            while subs.hasNext && result.size <= MaxTargets do
+            def add(methods: List[Method]): Unit =
+              result ++= methods
+              names ++= methods.map(_.fullName)
+            while subs.hasNext && names.size <= MaxTargets && result.size <= MaxCallbacks do
               val sub = subs.next()
               if !isTrait(sub) then
-                if isRunOnAnObject(sub, name) then result ++= inClass(sub, name).map(_.method)
-                result ++= overrides(sub, name)
-            val list = result.take(MaxTargets + 1).toList
+                if isRunOnAnObject(sub, name) then add(inClass(sub, name).map(_.method))
+                add(overrides(sub, name))
+            val list = result.toList
             overrideCache((td, name)) = list
             list
 
@@ -565,8 +570,10 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
         )
         if linked.nonEmpty then linked
         else
-          val r = resolve(call, lower(call.name), depth)
-          (r.static ++ r.virtual).distinct.take(MaxTargets)
+          val r   = resolve(call, lower(call.name), depth)
+          val all = (r.static ++ r.virtual).distinct
+          if all.sizeIs <= MaxTargets then all
+          else nearestCopies(all, call).take(MaxTargets)
       def subclasses(td: TypeDecl): List[TypeDecl] = concreteSubclasses(td)
       def writtenClass(call: Call): Option[String] =
           Option.when(call.dispatchType == DispatchTypes.STATIC_DISPATCH)(call.code.indexOf("::"))
@@ -703,6 +710,47 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
   private lazy val methodsByFullName: Map[String, Method] =
       cpg.method.filterNot(_.name.startsWith("<operator>")).map(m => m.fullName -> m).toMap
 
+  /** The functions the project does not have that a call runs by a value, `$f($x)` or
+    * `call_user_func($f, $x)`, when every value is known.
+    */
+  private def outsideFunctions(call: Call): List[String] =
+    val isMember = call.code.takeWhile(_ != '(').endsWith("::" + call.name)
+    val function =
+        if call.dispatchType == DispatchTypes.STATIC_DISPATCH && !isMember then
+          call.argumentOption(0).filterNot {
+              case i: Identifier => i.name == "this"
+              case _             => false
+          }
+        else None
+    val passed = PhpCallbacks.of(call).filter(_ => call.methodFullName == call.name)
+        .flatMap(PhpCallbacks.functionArgument(call, _))
+    (function ++ passed).filterNot(_.isInstanceOf[Literal]).toList.flatMap { f =>
+      val held = values.of(f, 1)
+      val isAllKnown = held.forall {
+          case PhpValue.External | PhpValue.Open | PhpValue.Unknown => false
+          case _                                                    => true
+      }
+      if !isAllKnown then Nil
+      else
+        held.collect {
+            case text @ PhpValue.Text(name) if functions(List(text)).isEmpty => lower(name)
+        }
+    }.distinct.sorted
+  end outsideFunctions
+
+  /** Of several methods with one full name, those whose files are nearest to the call. A program
+    * has a class only once, but the chapters of a book or the versions of a site each bring their
+    * own copy.
+    */
+  private def nearestCopies(methods: List[Method], call: Call): List[Method] =
+    def folders(m: Method) = Option(m.filename).getOrElse("").split("[/\\\\]").toList.dropRight(1)
+    val here               = Option(call.method).fold(Nil)(folders)
+    def shared(m: Method)  = folders(m).zip(here).takeWhile(_ == _).size
+    methods.groupBy(m => lower(m.fullName)).valuesIterator.flatMap { copies =>
+      val nearest = copies.map(shared).max
+      copies.filter(shared(_) == nearest)
+    }.toList
+
   private def link(call: Call, dstGraph: DiffGraphBuilder): Unit =
     val alreadyLinked = call._callOut.collectAll[Method].toSet
     val callbacks     = calledBack(call)
@@ -715,6 +763,13 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
         NewTag().name(PhpCallbacks.UnknownCallbackTag).value(""),
         EdgeTypes.TAGGED_BY
       )
+    outsideFunctions(call).foreach(name =>
+        dstGraph.addEdge(
+          call,
+          NewTag().name(PhpCallbacks.RunsTag).value(name),
+          EdgeTypes.TAGGED_BY
+        )
+    )
     val resolution = resolve(call, lower(call.name), depth = 0)
     val static     = resolution.static.distinct.filterNot(isAbstract)
     val all        = (static ++ resolution.virtual.filterNot(isAbstract)).distinct
@@ -725,8 +780,11 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
         else MaxTargets
     val targets =
         if all.size <= most then all
-        else if static.size <= most then static
-        else Nil
+        else
+          val nearest = nearestCopies(all, call)
+          if nearest.size <= most then nearest
+          else if static.size <= most then static
+          else Nil
 
     val linked = call._callOut.collectAll[Method].toSet
     targets.filterNot(linked.contains).foreach(dstGraph.addEdge(call, _, EdgeTypes.CALL))
