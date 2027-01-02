@@ -448,14 +448,25 @@ private[dataflowengineoss] object PhpDefUse:
       node.argumentIndex == 2 && !node.isInstanceOf[Literal] &&
           node.inCall.exists(isWrittenElement) && ArgumentBinding.isPhp(node)
 
-  /** `$a[$k]` in `$a[$k] = v` and in `$a[$k]["x"] = v` */
+  private val ChangesOperand = Set(
+    Operators.postIncrement,
+    Operators.postDecrement,
+    Operators.preIncrement,
+    Operators.preDecrement,
+    // `$a[] = v`
+    "array_push"
+  )
+
+  /** `$a[$k]` in `$a[$k] = v`, `$a[$k]++`, `$a[$k][] = v` and in `$a[$k]["x"] = v` */
   @tailrec
   def isWrittenElement(access: Call): Boolean =
       access.name == Operators.indexAccess && access.argumentIndex == 1 &&
           (access._argumentIn.nextOption() match
-            case Some(outer: Call) if outer.name == Operators.assignment => true
-            case Some(outer: Call)                                       => isWrittenElement(outer)
-            case _                                                       => false
+            case Some(outer: Call)
+                if outer.name.startsWith(Operators.assignment) ||
+                    ChangesOperand.contains(outer.name) => true
+            case Some(outer: Call) => isWrittenElement(outer)
+            case _                 => false
           )
 
   /** `$o->p = v`, also of a part of the property, and of an object in an array: `$a[0]->p = v`. */

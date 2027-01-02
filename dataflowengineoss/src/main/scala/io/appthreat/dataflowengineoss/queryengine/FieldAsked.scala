@@ -71,7 +71,11 @@ object FieldAsked:
   ): Vector[PathElement] =
     val kept = withoutOtherFields(
       node,
-      withoutOtherElements(node, withoutOtherPart(node, parents, asked), asked),
+      withoutOtherElements(
+        node,
+        withoutOtherPart(node, parents.filterNot(p => isKeyOfWrite(p.node, node)), asked),
+        asked
+      ),
       asked
     )
     asked.filter(_.endsWith(KeysOnly)).fold(kept) { fields =>
@@ -105,6 +109,17 @@ object FieldAsked:
   private def isYield(statement: ControlStructure): Boolean =
       statement.controlStructureType == ControlStructureTypes.YIELD &&
           ArgumentBinding.isPhp(statement)
+
+  /** `$k` for the array in `$a[$k] = $v`, or for what is read of it. `keyWritten` alone goes to the
+    * key, because what the array holds is not its keys. Another use of `$k` has it still.
+    */
+  private def isKeyOfWrite(key: AstNode, node: AstNode): Boolean =
+      key match
+        case k: Expression if PhpDefUse.isWrittenKey(k) =>
+            (k, node) match
+              case (a: Identifier, b: Identifier) => a.name != b.name
+              case _                              => true
+        case _ => false
 
   /** Where the keys of an array are asked for, `$k` stands for the write `$a[$k] = $v`. The array
     * is `node` or a part of it, `depth` fields down.

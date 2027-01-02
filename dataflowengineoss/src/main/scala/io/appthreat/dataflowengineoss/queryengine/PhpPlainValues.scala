@@ -28,7 +28,6 @@ private[queryengine] object PhpPlainValues:
     "array_key_exists",
     "array_product",
     "array_sum",
-    "bin2hex",
     "bindec",
     "boolval",
     "cal_days_in_month",

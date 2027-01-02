@@ -600,14 +600,15 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       }
 
   /** What a constant holds: `C::NAME`, `static::NAME` or `NAME`. The case of an enumeration is an
-    * object and not looked for here.
+    * object of it, whatever its backing value.
     */
   private def ofConstant(access: Call, depth: Int, in: In): Values =
     def valuesOf(cls: String, name: String): Option[Values] =
         constants.get((cls, name)).map(_.toList.flatMap(of(_, depth)).toSet)
 
     def inherited(td: TypeDecl, name: String, seen: Set[TypeDecl]): Values =
-        if seen.contains(td) || td.code.startsWith("enum ") then Nothing
+        if seen.contains(td) then Nothing
+        else if isCase(td, name) then Set(Instance(td, exact = true))
         else
           valuesOf(lower(td.fullName), name).getOrElse(
             td.inheritsFromTypeFullName.toList.flatMap(classes.named(_, access.method))
@@ -636,6 +637,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         case _ => Nothing
     end if
   end ofConstant
+
+  private def isCase(td: TypeDecl, name: String): Boolean =
+      td.code.startsWith("enum ") &&
+          td.member.exists(m => m.name == name && m.code.startsWith("case "))
 
   /** The class before a `::`, or the objects before a `->`. */
   private def ownersOf(base: Expression, method: Method, depth: Int, in: In = None): Values =
