@@ -1,0 +1,47 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpCollectedArguments.scala
+  s_0cb376f166bfad::t_17cab20ff2e1ca 1-38
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_44c8478b8763b2 137-138
+platform/frontends/php2atom/src/main/scala/io/appthreat/php2atom/astcreation/AstCreator.scala
+  s_0cb376f166bfad::t_13b9b622cfd829 306,2677-2686
+  s_0cb376f166bfad::t_b011662979f19c 41-44,279-281,295,304-305,307,309-310,331-392,479-480
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_4cec183116d678 83,88-89,163-168
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0683cc2ca4b79a::t_812755867b02e0 290,311,357,378,387,407,576
+  s_0cb376f166bfad::t_280cfa30680bfe 163,210,216,499
+  s_0cb376f166bfad::t_439a454150c397 7,43-55,157-162,206-209,213-215,289,331-335,350-356,368-377,380-386,403-406,415-422,448-498,565-575
+  s_0cb376f166bfad::t_420dd77a6395e8 336,423
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_74714dbca89f86 344-345,350-351,367-369,387-407
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPatterns.scala
+  s_0cb376f166bfad::t_d95e55d734794e 1-44
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/PhpCallbacks.scala
+  s_0cb376f166bfad::t_53f1476b745040 229-265
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_38e4dce1b2a182 1802-1967
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2911d297b56adebcc7a882126aff418e01acf475",
+  "prompts": {},
+  "sessions": {
+    "s_0683cc2ca4b79a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a61d5635-5f7b-46af-a08f-0eeeeead3b9e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
