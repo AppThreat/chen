@@ -13,7 +13,7 @@ import io.shiftleft.codepropertygraph.generated.{
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.PhpCallbacks
+import io.shiftleft.semanticcpg.utils.{Limits, PhpCallbacks}
 
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -1029,7 +1029,7 @@ object PhpSharedValuePass:
     * globals that a whole site shares, such as WordPress's `$wpdb` and `$post`, would otherwise
     * connect everything to everything.
     */
-  private val MaxPairsBetweenFiles = 500
+  private def MaxPairsBetweenFiles = Limits.PhpPairsBetweenFiles
 
   /** The most edges a variable gets in one file. */
   private val MaxEdgesPerVariable = 20000

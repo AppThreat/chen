@@ -3,6 +3,7 @@ package io.appthreat.php2atom.dataflow
 import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
 import io.shiftleft.semanticcpg.language.*
 import io.appthreat.dataflowengineoss.language.*
+import io.shiftleft.semanticcpg.utils.Limits
 
 class IntraMethodDataflowTests extends PhpCode2CpgFixture(runOssDataflow = true):
   "flows from parameters to corresponding identifiers should be found" in {
@@ -55,9 +56,11 @@ class IntraMethodDataflowTests extends PhpCode2CpgFixture(runOssDataflow = true)
         |run(input());
         |""".stripMargin
 
-      flowsThrough(program(99)) shouldBe 1
-      // 101 arguments over all the callers: the walk has no call site to return to
-      flowsThrough(program(100)) shouldBe 0
+      val limit = Limits.PhpAlternatives
+      flowsThrough(program(limit - 1)) shouldBe 1
+      // one argument more than the limit over all the callers: the walk has no call site to
+      // return to
+      flowsThrough(program(limit)) shouldBe 0
   }
 
   "a read of a computed value should take its value from it" in {

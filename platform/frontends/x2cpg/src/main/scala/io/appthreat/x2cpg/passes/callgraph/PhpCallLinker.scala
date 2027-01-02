@@ -11,7 +11,7 @@ import io.shiftleft.codepropertygraph.generated.{
 }
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, PhpCallbacks}
 
 import java.util.Locale
 import scala.collection.mutable
@@ -552,6 +552,7 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
     new PhpValues.Classes:
       def named(name: String, method: Method): List[TypeDecl] =
           classesNamed(name, Option(method))
+      def isClass(name: String): Boolean = classesNamed(name, None).nonEmpty
       def enclosing(method: Method): List[TypeDecl] =
           enclosingClass(method).toList.flatMap(contexts)
       def related(a: TypeDecl, b: TypeDecl): Boolean =
@@ -755,12 +756,12 @@ object PhpCallLinker:
   val AdaptationSeparator: String = ";"
 
   /** The most methods one call is linked to. */
-  val MaxTargets: Int = 32
+  def MaxTargets: Int = Limits.PhpTargets
 
   /** The most functions one call is linked to that calls functions back; a WordPress hook, or the
     * table of an application's routes, has more of them than a method has overrides.
     */
-  val MaxCallbacks: Int = 500
+  def MaxCallbacks: Int = Limits.PhpCallbacks
 
   private val Constructor     = "__construct"
   private val Send            = "send"

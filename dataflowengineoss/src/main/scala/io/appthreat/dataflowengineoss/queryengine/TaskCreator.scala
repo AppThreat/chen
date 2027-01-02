@@ -24,7 +24,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
 }
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.language.NoResolve
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks, RubyBlocks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, PhpCallbacks, RubyBlocks}
 import org.slf4j.{Logger, LoggerFactory}
 
 import scala.collection.concurrent.TrieMap
@@ -440,20 +440,25 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
   // tasks. The return statements of a callee are not alternatives to choose between, they are that
   // method's body, and are all followed.
   private def withinExpansionLimit(tasks: Vector[ReachableByTask]): Vector[ReachableByTask] =
-      if tasks.sizeIs <= context.config.maxOutputArgsExpansion then tasks
+      if tasks.sizeIs <= maxAlternatives(tasks) then tasks
       else overExpansionLimit(tasks.size)
 
   private def calleesWithinExpansionLimit(
     byCallee: Vector[Vector[ReachableByTask]]
   ): Vector[ReachableByTask] =
     val callees = byCallee.count(_.nonEmpty)
-    if callees <= context.config.maxOutputArgsExpansion then byCallee.flatten
+    if callees <= byCallee.find(_.nonEmpty).fold(callees)(maxAlternatives) then byCallee.flatten
     else overExpansionLimit(callees)
+
+  /** A PHP call can be linked to more methods than a step has alternatives in other languages. */
+  private def maxAlternatives(tasks: Vector[ReachableByTask]): Int =
+      if tasks.headOption.exists(t => ArgumentBinding.isPhp(t.sink)) then
+        math.max(context.config.maxOutputArgsExpansion, Limits.PhpAlternatives)
+      else context.config.maxOutputArgsExpansion
 
   private def overExpansionLimit(alternatives: Int): Vector[ReachableByTask] =
     logger.debug(
-      s"Not following a step with $alternatives alternatives, over the limit of " +
-          context.config.maxOutputArgsExpansion
+      s"Not following a step with $alternatives alternatives, over the limit"
     )
     Vector.empty
 end TaskCreator
@@ -573,12 +578,15 @@ class ParameterArguments(maxArgsToAllow: Int):
         .flatMap(argumentsOfCall(param, _))
     // `++` evaluates its right side only once the left one is exhausted, and `take` stops both
     // at the first argument over the limit
-    val oneOver = math.min(maxArgsToAllow, Int.MaxValue - 1) + 1
+    val most =
+        if ArgumentBinding.isPhp(param) then math.max(maxArgsToAllow, Limits.PhpAlternatives)
+        else maxArgsToAllow
+    val oneOver = math.min(most, Int.MaxValue - 1) + 1
     val args    = (direct ++ argumentsOfReferences(param)).take(oneOver).toList
-    if args.sizeIs > maxArgsToAllow then
+    if args.sizeIs > most then
       logger.debug(
         s"Not following parameter ${param.name} of ${param.method.fullName} into its callers: " +
-            s"they pass more than $maxArgsToAllow arguments"
+            s"they pass more than $most arguments"
       )
       Nil
     else args

@@ -4,7 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EvaluationStrategies, ModifierTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, PhpCallbacks}
 
 import java.util.Locale
 import scala.collection.mutable
@@ -137,8 +137,9 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
 
   /** As many values as are kept. Functions and arrays are kept apart from the others: an
     * application registers its routes and handlers as `[$this, "show"]` or `"show"` in one table,
-    * which has hundreds of them. Of the others, the objects whose class a `new` names come first,
-    * then the other objects, and last the texts, of which a variable may hold any number.
+    * which has hundreds of them. The names of classes are kept apart too, for `new $name`. Of the
+    * others, the objects whose class a `new` names come first, then the other objects, and last the
+    * texts, of which a variable may hold any number.
     */
   private def mostTelling(all: Values): Values =
     val (registered, others) = all.toList.partition {
@@ -146,12 +147,16 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         case text: Text                => classes.functions(List(text)).nonEmpty
         case _                         => false
     }
-    val telling = others.sortBy {
+    val (classNames, rest) = others.partition {
+        case Text(name) => classes.isClass(name)
+        case _          => false
+    }
+    val telling = rest.sortBy {
         case Instance(_, exact) => if exact then 0 else 1
         case _: Text            => 3
         case _                  => 2
     }
-    (registered.take(MaxRegistered) ++ telling.take(MaxValues)).toSet
+    (registered.take(MaxRegistered) ++ classNames.take(MaxValues) ++ telling.take(MaxValues)).toSet
 
   /** Forgets every answer. They may have been given before all handlers of the hooks were known. */
   def forget(): Unit =
@@ -929,6 +934,9 @@ private[callgraph] object PhpValues:
     /** the classes a name means in a method, `self`, `static` and `parent` included */
     def named(name: String, method: Method): List[TypeDecl]
 
+    /** whether a class of the project has the name */
+    def isClass(name: String): Boolean
+
     /** the classes `$this` has in a method */
     def enclosing(method: Method): List[TypeDecl]
 
@@ -952,17 +960,17 @@ private[callgraph] object PhpValues:
     def functions(found: Iterable[PhpValue]): List[Method]
   end Classes
 
-  private val MaxDepth   = 16
-  private val MaxSteps   = 4000
+  private def MaxDepth   = Limits.PhpDepth
+  private def MaxSteps   = Limits.PhpSteps
   private val MaxNesting = 200
-  private val MaxValues  = 32
-  private val MaxCallers = 100
+  private def MaxValues  = Limits.PhpValues
+  private def MaxCallers = Limits.PhpCallers
 
   /** The most functions and arrays that one expression is taken to hold. */
-  private val MaxRegistered = 1000
+  private def MaxRegistered = Limits.PhpRegistered
 
   /** The steps after which no function is looked at for a single call any more. */
-  private val MaxStepsInCalls = MaxSteps / 2
+  private def MaxStepsInCalls = MaxSteps / 2
 
   /** The most calls a function is looked at for one within the other. */
   private val MaxContexts = 3
