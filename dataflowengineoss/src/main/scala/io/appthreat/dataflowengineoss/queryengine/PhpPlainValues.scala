@@ -305,6 +305,12 @@ private[queryengine] object PhpPlainValues:
           .flatMap(PhpCallbacks.functionArgument(call, _)).flatMap(PhpCallbacks.literal)
           .exists(name => PlainFunctions.contains(name.stripPrefix("\\").toLowerCase))
 
+  /** `$a + $b` joins two arrays or is a number, and an array is no text. */
+  def isSumAsText(node: StoredNode, path: SharedPath): Boolean =
+      node match
+        case sum: Call => sum.name == Operators.plus && isPhp(sum) && PhpTexts.endsAsText(path)
+        case _         => false
+
   /** `$a + $b` may also join two arrays, but not where one of them is a number. */
   private def isNumber(e: Expression): Boolean =
       e match

@@ -1468,9 +1468,8 @@ src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:41:CA
   src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
   src/Model/EntityFactory.php:12:IDENTIFIER:$title
   src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
-  src/Model/Book.php:12:IDENTIFIER:$title
-  src/Model/Book.php:12:CALL:strtolower($title)
-  src/Model/Book.php:12:CALL:$this->id
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
   src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
   src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
   src/Model/EntityFactory.php:12:BLOCK:
@@ -1481,10 +1480,6 @@ src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:41:CA
   src/Http/Controller.php:40:IDENTIFIER:$entity
   src/Http/Controller.php:41:IDENTIFIER:$entity
   src/Model/Entity.php:21:METHOD_PARAMETER_IN:this
-  src/Model/Entity.php:23:IDENTIFIER:$this
-  src/Support/LogsEvents.php:10:METHOD_PARAMETER_IN:this
-  src/Support/LogsEvents.php:12:CALL:$this->events
-  src/Support/LogsEvents.php:10:METHOD_PARAMETER_OUT:this
   src/Model/Entity.php:23:IDENTIFIER:$this
   src/Model/Entity.php:24:IDENTIFIER:$this
   src/Model/Book.php:28:METHOD_PARAMETER_IN:this
@@ -1539,9 +1534,8 @@ src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:48:CA
   src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
   src/Model/EntityFactory.php:12:IDENTIFIER:$title
   src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
-  src/Model/Book.php:12:IDENTIFIER:$title
-  src/Model/Book.php:12:CALL:strtolower($title)
-  src/Model/Book.php:12:CALL:$this->id
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
   src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
   src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
   src/Model/EntityFactory.php:12:BLOCK:
@@ -1590,9 +1584,8 @@ src/Http/Controller.php:39:CALL:$_POST["title"] => src/Storage/BookRepository.ph
   src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
   src/Model/EntityFactory.php:12:IDENTIFIER:$title
   src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
-  src/Model/Book.php:12:IDENTIFIER:$title
-  src/Model/Book.php:12:CALL:strtolower($title)
-  src/Model/Book.php:12:CALL:$this->id
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
   src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
   src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
   src/Model/EntityFactory.php:12:BLOCK:
@@ -2683,9 +2676,8 @@ src/Http/Controller.php:39:CALL:$_POST["title"] => src/Storage/BookRepository.ph
   src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
   src/Model/EntityFactory.php:12:IDENTIFIER:$title
   src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
-  src/Model/Book.php:12:IDENTIFIER:$title
-  src/Model/Book.php:12:CALL:strtolower($title)
-  src/Model/Book.php:12:CALL:$this->id
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
   src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
   src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
   src/Model/EntityFactory.php:12:BLOCK:

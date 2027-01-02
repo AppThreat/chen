@@ -127,16 +127,18 @@ class TaskSolver(
       * somewhere the attribution cannot follow keeps its flow.
       */
     def narrowToFieldContext(parents: Vector[PathElement]): Vector[PathElement] =
-        PhpPlainValues.without(
-          curNode,
-          PassedObjects.withoutReplaced(
+        if PhpPlainValues.isSumAsText(curNode, path) then Vector.empty
+        else
+          PhpPlainValues.without(
             curNode,
-            withoutFunctionCalledBack(FieldAsked.narrow(curNode, parents, asked)),
+            PassedObjects.withoutReplaced(
+              curNode,
+              withoutFunctionCalledBack(FieldAsked.narrow(curNode, parents, asked)),
+              asked
+            ),
+            isSink,
             asked
-          ),
-          isSink,
-          asked
-        )
+          )
 
     /** Whether the query, and not only this task of it, begins at the node. */
     def isSink: Boolean = path.sizeIs <= 1 && task.taskStack.size <= 1

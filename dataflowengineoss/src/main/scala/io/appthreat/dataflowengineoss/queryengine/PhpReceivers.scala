@@ -47,6 +47,12 @@ private[queryengine] object PhpReceivers:
     new java.util.WeakHashMap[overflowdb.Graph, Map[String, List[Method]]]()
   )
 
+  private def methodsByName(graph: overflowdb.Graph): Map[String, List[Method]] =
+      methodsByGraph.computeIfAbsent(
+        graph,
+        g => new Cpg(g).typeDecl.isExternal(false).method.l.groupBy(_.name)
+      )
+
   /** The methods that may run in place of `method`, since a class that inherits from the class of
     * it has its own, or nothing where the classes are not known.
     */
@@ -55,13 +61,42 @@ private[queryengine] object PhpReceivers:
       else
         val known = parents(method.graph)
         classOf(method).filter(known.contains).map { cls =>
-            methodsByGraph.computeIfAbsent(
-              method.graph,
-              g => new Cpg(g).typeDecl.isExternal(false).method.l.groupBy(_.name)
-            ).getOrElse(method.name, Nil).filter(other =>
+            methodsByName(method.graph).getOrElse(method.name, Nil).filter(other =>
                 classOf(other).exists(c => c != cls && known.get(c).forall(_.contains(cls)))
             )
         }
+
+  private val ToText = "__toString"
+
+  /** The `__toString` methods that may run where `value`, an object, is used as text. None where
+    * its class is not known, and where the class gets its text from outside the project.
+    */
+  def textMethods(value: AstNode): Option[List[Method]] =
+    val cls = value match
+      case i: Identifier if i.name == "this" => classOf(i.method)
+      case i: Identifier                     => Some(i.typeFullName)
+      case p: MethodParameterIn              => Some(p.typeFullName)
+      case p: MethodParameterOut             => Some(p.typeFullName)
+      case made: Block                       => classMadeIn(made)
+      case returned: Return => returned.astChildren.collectFirst {
+              case i: Identifier if i.name == "this" => i
+          }.flatMap(i => classOf(i.method))
+      case _ => None
+    val known = parents(value.graph)
+    cls.filter(known.contains).flatMap { name =>
+      val methods = methodsByName(value.graph)
+      // what `$this->x` reads is up to these where the property is not there
+      val isMagic = List("__get", "__call").flatMap(methods.getOrElse(_, Nil)).flatMap(classOf)
+          .exists(c =>
+              c == name || known(name).contains(c) || known.get(c).exists(_.contains(name))
+          )
+      val (own, others) = methods.getOrElse(ToText, Nil).partition(m =>
+          classOf(m).exists(c => c == name || known(name).contains(c))
+      )
+      val below = others.filter(m => classOf(m).flatMap(known.get).exists(_.contains(name)))
+      Option.when(own.nonEmpty && !isMagic)(own ++ below)
+    }
+  end textMethods
 
   /** Whether one object can be an instance of both, as far as is known. */
   private def mayShareObject(graph: overflowdb.Graph, a: String, b: String): Boolean =
@@ -86,10 +121,14 @@ private[queryengine] object PhpReceivers:
         call.argumentOption(0).flatMap {
             case i: Identifier => Some(i.typeFullName)
             // `(new C)->m()`
-            case made: Block => made.astChildren.isCall.nameExact(Constructor).methodFullName
-                    .map(_.stripSuffix(s"->$Constructor")).headOption
-            case _ => None
+            case made: Block => classMadeIn(made)
+            case _           => None
         }
+
+  /** `C` for the block of `new C` */
+  private def classMadeIn(block: Block): Option[String] =
+      block.astChildren.isCall.nameExact(Constructor).methodFullName
+          .map(_.stripSuffix(s"->$Constructor")).headOption
 
   /** The classes that the object of the method at the head of `path` is an instance of, by the
     * methods that the path enters on it through `$this->m()`.

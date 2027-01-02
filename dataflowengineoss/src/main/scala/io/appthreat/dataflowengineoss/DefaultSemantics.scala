@@ -578,6 +578,8 @@ object DefaultSemantics:
         "<operator>.logicalXor",
         "<operator>.notIdentical",
         "<operator>.spaceship",
+        // `$a + $b` joins two arrays
+        Operators.plus,
         "encaps"
       ).map(PTF(_)) ++
           List("<operator>.assignmentCoalesce", "<operator>.assignmentConcat")

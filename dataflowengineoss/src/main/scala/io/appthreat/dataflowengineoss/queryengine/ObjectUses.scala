@@ -307,6 +307,7 @@ private[queryengine] object ObjectUses:
         case Some(call: Call) if call.name == Operators.assignment =>
             if value.argumentIndex == 1 && !value.isInstanceOf[Identifier] then Unused
             else aliasUse(scope, value, call)
+        case Some(call: Call) if PhpTexts.isTextOf(call, value)     => Unused
         case Some(call: Call) if SameValue.contains(call.name)      => objectUse(scope, call)
         case Some(call: Call) if call.methodFullName == RestElement => restUse(scope, value, call)
         case Some(call: Call) if isOperator(call) =>
@@ -319,6 +320,8 @@ private[queryengine] object ObjectUses:
             else if PhpReadOnly.contains(call.name.toLowerCase) && ArgumentBinding.isPhp(call) &&
               call.argumentOption(0).isEmpty
             then Unused
+            else if returnsItself(value, call) then
+              passedTo(scope, value, call) ++ objectUse(scope, call)
             else passedTo(scope, value, call)
         case Some(block: Block) =>
             // The value of an object literal is the temporary at the end of its block. Storing it
@@ -332,10 +335,28 @@ private[queryengine] object ObjectUses:
                 case _ => objectUse(scope, block)
         // a caller sees the writes to an object its callee made, but not to one the callee was
         // given or took from the method around it
+        case Some(_: Return) if scope.calls > 0 && isThisOfPhp(value) =>
+            // the caller reads what is done with the result of the call, see `returnsItself`
+            Unused
         case Some(_: Return) =>
             if scope.calls > 0 || !enclosingMethod(value).contains(scope.home) then Escapes
             else Unused
         case _ => Unused
+
+  private def isThisOfPhp(value: Expression): Boolean =
+      value match
+        case i: Identifier => i.name == "this" && ArgumentBinding.isPhp(i)
+        case _             => false
+
+  /** Whether a method that `call` runs on the PHP object `value` ends with `return $this`. */
+  private def returnsItself(value: Expression, call: Call): Boolean =
+      value.argumentIndex == 0 && ArgumentBinding.isPhp(call) &&
+          call._callOut.collectAll[Method].exists(
+            _.methodReturn.toReturn.exists(_.astChildren.exists {
+                case e: Expression => isThisOfPhp(e)
+                case _             => false
+            })
+          )
 
   /** `const { a, ...rest } = o` makes a new object for `rest` and hands it the other fields of `o`.
     * What is done with `rest` says what may happen to them.

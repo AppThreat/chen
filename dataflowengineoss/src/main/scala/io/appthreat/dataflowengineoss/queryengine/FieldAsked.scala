@@ -84,7 +84,11 @@ object FieldAsked:
       node,
       withoutOtherElements(
         node,
-        withoutOtherPart(node, parents.filterNot(p => isKeyOfWrite(p.node, node)), asked),
+        withoutOtherPart(
+          node,
+          withoutOtherVariables(node, parents.filterNot(p => isKeyOfWrite(p.node, node)), asked),
+          asked
+        ),
         asked
       ),
       asked
@@ -93,6 +97,20 @@ object FieldAsked:
       val depth = fields.count(_ == '.')
       kept.flatMap(keyWritten(node, _, depth))
     }
+  end narrow
+
+  /** `compact("a", "b")["a"]` is the variable `$a`. */
+  private def withoutOtherVariables(
+    node: AstNode,
+    parents: Vector[PathElement],
+    asked: Option[String]
+  ): Vector[PathElement] =
+      node match
+        case call: Call if call.name == "compact" && ArgumentBinding.isPhp(call) =>
+            asked.flatMap(elementName).fold(parents)(name =>
+                parents.filterNot(p => pathOfObject(p.node).exists(_.variable != name))
+            )
+        case _ => parents
 
   /** `yield $k => $v` hands out `$k` to who asks for the keys and `$v` to who asks for an element.
     */
@@ -400,6 +418,11 @@ object FieldAsked:
             )
         case next: Block if name.isDefined && nameOf(next) == name =>
             walk(next, after, end, name, inside, read, beyond, stands)
+        // an object used as text is what its `__toString` makes of it
+        case next: Call if inside.isEmpty && PhpTexts.isTextOf(next, here) =>
+            // the class is known where the object is made rather than where it is used
+            stands.iterator.filter(_._2.isEmpty).flatMap((node, _) => PhpTexts.propertyOfText(node))
+                .nextOption().fold(read)(property => found(List(property)))
         // what the function called back returns is an element of the result
         case next: Call
             if here.isInstanceOf[MethodReturn] && next.name == "array_map" &&
