@@ -104,6 +104,11 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
             .flatMap(heldBy).toSet
     case e =>
         val returned = e match
+          // `make.(x)` of `make = ->(x) { ->(y) { x + y } }`
+          case call: Call if ProcCalls.contains(call.name) =>
+              call.argumentOption(0).toList.flatMap(functionsIn).flatMap(f =>
+                  held.getOrElse(Returned(f.id()), Nil)
+              )
           case call: Call => calleesOf(call).flatMap(m => held.getOrElse(Returned(m.id()), Nil))
           case _          => Nil
         holderOf(e).toList.flatMap(held.getOrElse(_, Nil)).toSet ++ returned
@@ -186,6 +191,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
       val linked      = calls.map(c => c -> calleesOf(c)).filter(_._2.nonEmpty)
       val unlinked    = calls.filter(c => calleesOf(c).isEmpty)
       val added       = unlinked.filter(c => AddsElement(c.name))
+      val procs       = calls.filter(c => ProcCalls.contains(c.name))
       val blocks      = unlinked.filter(_.argument.exists(_.isInstanceOf[MethodRef]))
       val returns = cpg.ret.flatMap(r =>
           r.astChildren.collectAll[Expression].map(r.method -> _)
@@ -199,6 +205,9 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
         changed |= returns.count((m, e) => add(Returned(m.id()), heldBy(e))) > 0
         changed |= added.count(addElement) > 0
         changed |= blocks.count(handElements) > 0
+        changed |= procs.count(c =>
+            handOver(c, c.argumentOption(0).toList.flatMap(functionsIn).distinct)
+        ) > 0
         changed |= linked.count((call, callees) => handOver(call, callees)) > 0
 
       // `f[x]` is a call when `f` is a function

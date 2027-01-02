@@ -718,12 +718,24 @@ object RubyCallLinker:
 
     /** The classes that the variables of each file hold an object of. */
     private lazy val madeIn: Map[(String, String), Set[List[String]]] =
-        cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2)
-            .filterNot(a => isNil(a.argument(2))).flatMap { a =>
-                variableName(a.argument(1)).filterNot(_.startsWith("<tmp-")).map(name =>
-                    (fileOf(a), name) -> newOf(a.argument(2)).getOrElse(Nil)
-                )
-            }.toList.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+      val assigned = cpg.call.nameExact(Operators.assignment).filter(_.argument.size == 2)
+          .filterNot(a => isNil(a.argument(2))).flatMap { a =>
+              variableName(a.argument(1)).filterNot(_.startsWith("<tmp-")).map(name =>
+                  (fileOf(a), name) -> a.argument(2)
+              )
+          }.toList
+      def grouped(made: List[((String, String), List[String])]) =
+          made.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+      val direct = grouped(assigned.map((name, value) => name -> newOf(value).getOrElse(Nil)))
+      // `def initialize(mailer = Mailer.new); @mailer = mailer; end`
+      grouped(assigned.map { case (name @ (file, _), value) =>
+          val made = newOf(value).orElse(
+            variableName(value).flatMap(v => direct.get((file, v))).filter(_.sizeIs == 1).map(
+              _.head
+            )
+          )
+          name -> made.getOrElse(Nil)
+      })
 
     /** The classes of the objects that are assigned to constants, as by `CLIENT = Client.new`. */
     private lazy val madeForConstants: Map[String, List[(String, List[String])]] =
@@ -787,9 +799,27 @@ object RubyCallLinker:
               newOf(e).toList match
                 case Nil =>
                     variableName(e).orElse(ownMethod(e)).toList.flatMap(madeBy(fileOf(e), _)) match
-                      case Nil  => ofChain(e, madeTypes(_).headOption).toList
+                      case Nil  => ofChain(e, madeTypes(_).headOption).toList ++ madeByClass(e)
                       case made => made
                 case made => made
+
+    /** The class of what a method of a class itself returns, as `Client.build(x)` does. */
+    private def madeByClass(e: Expression): List[List[String]] =
+        (e match
+          case c: Call if c.name == Operators.fieldAccess =>
+              nameRead(c).zip(c.argumentOption(1))
+          case c: Call => c.argumentOption(0).map(c.name -> _)
+          case _       => None
+        ).toList.flatMap((name, receiver) =>
+            constantOf(valueOf(receiver)).toList.flatMap(path =>
+                ofTypes(typesAt(path), name, isStatic = true)
+            )
+        ) match
+          case single :: Nil =>
+              returnedIn.getOrElse((fileIn(single), methods(single).name), Set.empty).toList match
+                case made :: Nil if made.nonEmpty => made :: Nil
+                case _                            => Nil
+          case _ => Nil
 
     /** `Report.new(x)`, which the frontend writes as a block of an allocation and a call. */
     private def newOf(e: Expression): Option[List[String]] = e match
