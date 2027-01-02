@@ -5064,3 +5064,78 @@
 - class C1; def go; x = params[:q]; begin; foo; rescue errs(1); x = "ls"; end; system("ls"); end; end
 + class C1; def go; x = begin; foo; rescue errs(1); params[:q]; end; system(x); end; end
 - class C1; def go; x = begin; "a"; rescue errs(params[:q]); "b"; end; system(x); end; end
+## Two objects of one class
+- class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); b.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); a.r9; end; end
+- class O; attr_reader :x; def initialize(x); @x = x; end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); system(b.x); end; end
++ class O; attr_reader :x; def initialize(x); @x = x; end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); system(a.x); end; end
++ class O; attr_reader :x; def initialize(x); @x = x; end; end; class C1; def go; l = [O.new("ls"), O.new(params[:q])]; l.each { |o| system(o.x) }; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); b = a; b.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); b = a if z; b.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); [a, b].each { |o| o.r9 }; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); h9(a); b = O.new("ls"); b.r9; end; def h9(o); o.r9; end; end
++ class O; def initialize(x); @x = x; s9; end; def s9; r9; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); b.r9; end; end
++ class O; def initialize(x); @x = x; end; def s9; [1].each { r9 }; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.s9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.send(:r9); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.send(params[:m]); end; end
++ class O; attr_reader :x; def initialize(x); @x = x; end; end; class C1; def go; a = O.new(params[:q]); b = O.new(a.x); system(b.x); end; end
++ class O; attr_accessor :x; end; class C1; def go; a = O.new; b = O.new; a.x = params[:q]; b.x = a.x; system(b.x); end; end
++ class O; attr_accessor :x; end; class C1; def go; a = O.new; b = O.new; a.x = params[:q]; system(a.x); system(b.x); end; end
+- class O; attr_reader :x; def initialize(x); @x = x; end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); puts a.x.size; system(b.x); end; end
++ class O; def initialize(x); @x = x; end; def to_s; system(@x); end; end; class C1; def go; a = O.new(params[:q]); puts "#{a}"; end; end
++ class O; attr_reader :x; def initialize(x); @x = x; end; end; class C1; def go; a = O.new(params[:q]); b = a.dup; system(b.x); end; end
++ class O < Thread; def initialize(x); @x = x; end; def run; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.start; end; end
++ class O; def initialize(x); @x = x; D.new(self).t9; end; def r9; system(@x); end; end; class D; def initialize(o); @o = o; end; def t9; @o.r9; end; end; class C1; def go; a = O.new(params[:q]); end; end
++ class P; def initialize(x); @x = x; end; def r9; system(@x); end; end; class O < P; end; class C1; def go; a = O.new(params[:q]); a.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); [1].each { a.r9 }; end; end
++ class O; def initialize(x); @x = x; end; def w9; self; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.w9.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); @o = a; end; def h; @o.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a; end; def h; go.r9; end; end
++ class O; def initialize(x); @x = x; end; def each; yield @x; end; end; class C1; def go; a = O.new(params[:q]); a.each { |v| system(v) }; end; end
+- class O; def initialize(x); @x = x; end; def each; yield @x; end; end; class C1; def go; a = O.new(params[:q]); b = O.new("ls"); b.each { |v| system(v) }; end; end
++ class O; def initialize(x); @x = x; end; def r9=(v); system(@x + v); end; end; class C1; def go; a = O.new(params[:q]); a.r9 = "a"; end; end
++ class O; def initialize(x); @x = x; end; def [](k); system(@x); end; end; class C1; def go; a = O.new(params[:q]); a[1]; end; end
++ class O; def initialize(x); @x = x; end; def call(k); system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.(1); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a&.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.method(:r9).call; end; end
++ class O; def initialize(x); @x = x; at_exit { r9 }; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; alias q9 r9; end; class C1; def go; a = O.new(params[:q]); a.q9; end; end
++ class O; def initialize(x); @x = x; end; def +(o); system(@x); end; end; class C1; def go; a = O.new(params[:q]); a + 1; end; end
++ class O; def initialize(x:); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(x: params[:q]); a.r9; end; end
+- class O; def initialize(x:); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(x: params[:q]); b = O.new(x: "ls"); b.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); ObjectSpace.each_object(O) { |o| o.r9 }; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; def finish; r9; end; end; class C1; def go; a = O.new(params[:q]); begin; 1; ensure; a.finish; end; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; (a = O.new(params[:q])).r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]) if z; a.r9 if a; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; def ==(o); r9; end; end; class C1; def go; a = O.new(params[:q]); a == 1; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; def method_missing(n, *r); r9; end; end; class C1; def go; a = O.new(params[:q]); a.foo; end; end
++ class O; def initialize(x); @x = x; end; define_method(:r9) { system(@x) }; end; class C1; def go; a = O.new(params[:q]); a.r9; end; end
++ class O; def initialize(x); @x = x; end; %w[r s].each { |n| define_method("do_#{n}") { system(@x) } }; end; class C1; def go; a = O.new(params[:q]); a.do_r; end; end
++ module M; def r9; system(@x); end; end; class O; include M; def initialize(x); @x = x; end; end; class C1; def go; a = O.new(params[:q]); a.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; class << self; def start(x); o = new(x); o.r9; end; end; end; class C1; def go; O.start(params[:q]); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; def self.start(x); o = new(x); yield o; end; end; class C1; def go; O.start(params[:q]) { |o| o.r9 }; end; end
++ class P; def initialize(x); @x = x; r9; end; end; class O < P; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); end; end
++ class P; def go9; r9; end; end; class O < P; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.go9; end; end
++ class O; def initialize(x); @x = x; end; def r9(&b); instance_eval(&b); end; def s9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); a.r9 { s9 }; end; end
++ class O; attr_writer :x; def r9; system(@x); end; end; class C1; def go; a = O.new; a.x = params[:q]; a.r9; end; end
++ class O; def x=(v); @x = v.to_s; end; def r9; system(@x); end; end; class C1; def go; a = O.new; a.x = params[:q]; a.r9; end; end
++ class O; def x=(v); @x = v.to_s; end; def r9; system(@x); end; end; class C1; def go; a, b = O.new, O.new; a.x = params[:q]; a.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a ||= O.new(params[:q]); a.r9; end; end
++ class O; def initialize(x); @x = x; end; def deconstruct_keys(k); {x: @x}; end; end; class C1; def go; a = O.new(params[:q]); case a; in {x: String => v}; system(v); end; end; end
++ class O; include Enumerable; def initialize(x); @x = x; end; def each; yield @x; end; end; class C1; def go; a = O.new(params[:q]); a.map { |v| system(v) }; end; end
++ class O; include Comparable; def initialize(x); @x = x; end; def <=>(o); system(@x); 0; end; end; class C1; def go; a = O.new(params[:q]); a > 1; end; end
++ class O; def initialize(x); @x = x; end; def to_str; @x; end; end; class C1; def go; a = O.new(params[:q]); system(a); end; end
++ class O; def initialize(x); @x = x; end; def to_proc; proc { system(@x) }; end; end; class C1; def go; a = O.new(params[:q]); [1].each(&a); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); r = lambda { a.r9 }; r.call; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); binding.local_variable_get(:a).r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; a = O.new(params[:q]); eval("a.r9"); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; O.new(params[:q]).r9; end; end
++ class O; def initialize(x); @x = x; end; def t9; @x; end; end; class C1; def go; system(O.new(params[:q]).t9); end; end
+- class O; def initialize(x); @x = x; end; def t9; @x; end; end; class C1; def go; y = O.new(params[:q]).t9; system(O.new("ls").t9); end; end
++ class O; def initialize(x); @x = x; end; def t9; @x; end; end; class C1; def go; y = O.new(params[:q]).t9; system(O.new(y).t9); end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; h9(a = O.new(params[:q])); end; def h9(o); o.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; b = (a = O.new(params[:q])); b.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def mk; a = O.new(params[:q]); end; def go; mk.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; o = if z; a = O.new(params[:q]); else; O.new("l"); end; o.r9; end; end
++ class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; if z; a = O.new(params[:q]); a.r9; end; end; end
+- class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; if z; a = O.new(params[:q]); end; b = O.new("l"); b.r9; end; end

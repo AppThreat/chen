@@ -95,6 +95,9 @@ object Limits:
   /** The methods in which the exceptions behind one Ruby `rescue` are looked for. */
   val RubyRaisers: Int = limit("ruby-raisers", 1000)
 
+  /** The methods that are looked at for what can run on one Ruby object. Above this, any can. */
+  val RubyMethodsOfObject: Int = limit("ruby-methods-of-object", 200)
+
   /** Above this many pairs of a write and a read, a Ruby variable is linked within each file only.
     */
   val RubyPairsBetweenFiles: Int = limit("ruby-pairs-between-files", 5000)
