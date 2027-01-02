@@ -53,8 +53,10 @@ object Limits:
   /** The arguments, over all callers, that a data-flow query goes on to from a Ruby parameter. */
   val RubyAlternatives: Int = limit("ruby-alternatives", 500)
 
-  /** The functions a Ruby variable may hold. Which of more it holds says little. */
-  val RubyFunctions: Int = limit("ruby-functions", 100)
+  /** The functions a Ruby variable may hold. One that is given more is linked to none of them: the
+    * block of a method that is called all over a program would join all those places.
+    */
+  val RubyFunctions: Int = limit("ruby-functions", 25)
 
   /** How often the functions in Ruby variables are handed on. Each round goes at least one call
     * further.
