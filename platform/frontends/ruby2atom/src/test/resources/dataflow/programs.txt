@@ -5172,3 +5172,18 @@
 + class C1; R = Struct.new(:ok, :val); def go; r = R.new(1, params[:q]); system(r.ok || r.val); end; end
 + class C1; R = Struct.new(:ok, :val); def go; r = R.new(h: params[:q]); system(r.ok[:h]); end; end
 + class C1; R = Struct.new(:ok, :val); def go; r = R.new({a: params[:q]}, 2); system(r.ok[:a]); end; end
+## Blocks of tap, and methods that return several values
++ class Bd; def initialize; @p = []; end; def add(x); @p << x; self; end; def build; @p.join; end; end; class C1; def go; b = Bd.new; b.add("l"); b.add(params[:q]); system(b.build); end; end
++ class C1; def go; a, b = s9(params[:q]); system(b); end; def s9(x); ["l", x]; end; end
+- class C1; def go; a, b = s9(params[:q]); system(a); end; def s9(x); ["l", x]; end; end
++ class C1; def go; x = params[:q].dup.freeze.itself.to_s.to_sym.to_proc; system(params[:q].encode("UTF-8").scrub.b); end; end
++ class C1; def go; a, b = s9(params[:q]); system(a); end; def s9(x); r = ["l", x]; r.reverse!; r; end; end
++ class C1; def go; a, b = s9(params[:q]); system(a); end; def s9(x); return [x, 1] if z; ["l", x]; end; end
++ class C1; def go; a, b = s9(params[:q]); system(a); end; def s9(x); [*x, "l"]; end; end
++ class C1; def go; a, *b = s9(params[:q]); system(b[0]); end; def s9(x); ["l", x]; end; end
++ class C1; def go; *a, b = s9(params[:q]); system(a[0]); end; def s9(x); [x, "l"]; end; end
++ class C1; def go; *a, b = s9(params[:q]); system(b); end; def s9(x); ["l", "m", x]; end; end
+- class C1; def go; st, out = s9(params[:q]); system(st); end; def s9(x); return 1, x; end; end
++ class C1; def go; st, out = s9(params[:q]); system(out); end; def s9(x); return 1, x; end; end
++ class A; def add(x); system(x); end; end; class B; def add(x); 1; end; end; class C1; def go; A.new.tap { |zz| zz.add(params[:q]) }; end; end
+- class A; def add(x); system(x); end; end; class B; def add(x); 1; end; end; class C1; def go; B.new.tap { |yy| yy.add(params[:q]) }; end; end

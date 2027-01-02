@@ -249,11 +249,31 @@ private[queryengine] object RubyElements:
       else
         parents.filterNot { parent =>
             parent.node match
+              case e: Expression if isOtherOfList(e, node, asked) => true
               case access: Call if access.name == Operators.indexAccess =>
                   isOfOther(access, node, asked) || isOtherNamed(access, node, asked)
               case e: Expression => isOtherNamed(e, node, asked)
               case _             => false
         }.map(parent => if asked == AllKeys then keyOfWrite(parent, node) else parent)
+
+  /** `text` in `return ["ls", text]`, when the caller has `name, other = result` and the first is
+    * asked for. In a list that a variable has, an element may have been put before the others.
+    */
+  private def isOtherOfList(element: Expression, list: AstNode, asked: String): Boolean =
+    val elements = list match
+      case made: Call
+          if made.name == Operators.arrayInitializer && made._astIn.exists(
+            _.isInstanceOf[Return]
+          ) =>
+          made.argument.l.sortBy(_.argumentIndex)
+      // `return "ls", text`
+      case returned: Return =>
+          Option(returned.astChildren.collectAll[Expression].l).filter(_.sizeIs > 1).getOrElse(Nil)
+      case _ => Nil
+    elements.contains(element) && !elements.exists(_.code.startsWith("*")) &&
+    asked.stripPrefix(Mark).toIntOption.exists(number =>
+        elements.indexOf(element) != (if number < 0 then elements.size + number else number)
+    )
 
   /** Where the keys of `hash` are asked for, `key` stands for the write `hash[key] = value`. */
   private def keyOfWrite(parent: PathElement, hash: AstNode): PathElement =

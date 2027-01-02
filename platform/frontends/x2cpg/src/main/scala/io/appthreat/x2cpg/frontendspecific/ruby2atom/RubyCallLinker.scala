@@ -930,15 +930,33 @@ object RubyCallLinker:
       def grouped(made: List[((String, String), List[String])]) =
           made.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
       val direct = grouped(assigned.map((name, value) => name -> newOf(value).getOrElse(Nil)))
+      // `report` in `Report.new.tap { |report| ... }`, unless another block has such a parameter
+      val tapped = cpg.call.nameExact("tap", "then", "yield_self").flatMap { call =>
+          for
+            receiver <- call.argumentOption(0).map(valueOf).iterator
+            made <- newOf(receiver).orElse(variableName(receiver).flatMap(v =>
+                direct.get((fileOf(call), v))
+            ).filter(_.sizeIs == 1).map(_.head)).iterator
+            block <- call.argument.collectAll[MethodRef].flatMap(r => methods.get(r.methodFullName))
+            parameter <- block.parameter.filter(_.index == 1)
+          yield parameter -> made
+      }.toList
+      val ofTapped = tapped.map((p, _) => (fileOf(p), p.name)).toSet
+      val others = if tapped.isEmpty then Nil
+      else
+        cpg.parameter.filterNot(p => tapped.exists(_._1 == p))
+            .map(p => (fileOf(p), p.name)).filter(ofTapped.contains).map(_ -> Nil).l
       // `def initialize(mailer = Mailer.new); @mailer = mailer; end`
-      grouped(assigned.map { case (name @ (file, _), value) =>
-          val made = newOf(value).orElse(
-            variableName(value).flatMap(v => direct.get((file, v))).filter(_.sizeIs == 1).map(
-              _.head
-            )
-          )
-          name -> made.getOrElse(Nil)
+      grouped(tapped.map((p, made) => (fileOf(p), p.name) -> made) ++ others ++ assigned.map {
+          case (name @ (file, _), value) =>
+              val made = newOf(value).orElse(
+                variableName(value).flatMap(v => direct.get((file, v))).filter(_.sizeIs == 1).map(
+                  _.head
+                )
+              )
+              name -> made.getOrElse(Nil)
       })
+    end madeIn
 
     /** `Report` for `report_class`, a variable that is only assigned this class itself. */
     private def classIn(file: String, name: String): Option[List[String]] =
