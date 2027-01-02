@@ -4078,3 +4078,32 @@
 - module As; module KV; class Om; end; end; end; class A; def a; As::KV.dump(params[:q]); end; def b; system(As::KV.dump("1")); end; end
 - module As; module Kv; class Om; end; end; end; class A; def a; As::Kv.dump(params[:q]); end; def b; system(As::Kv.dump("1")); end; end
 + module Kv; def self.keep(x); @x = x; end; def self.get; @x; end; end; class A; def a; Kv.keep(params[:q]); end; def b; system(Kv.get); end; end
+## constants and classes of the same name
+- module Fix; class Time; def self.at(f); system(f); end; end; end; class C1; def go; Time.at(params[:q]); end; end
++ module A; class Helper; def self.r1(f); f; end; end; end; module B; class Helper; def self.r1(f); system(f); end; end; end; module B; class C1; def go; Helper.r1(params[:q]); end; end; end
++ module A; class Helper; def r1(f); f; end; end; end; module B; class Helper; def r1(f); system(f); end; end; end; module B; class C1; def initialize; @h = Helper.new; end; def go; @h.r1(params[:q]); end; end; end
++ module A; class Helper; def self.r1(f); f; end; end; end; class Base; class Helper; def self.r1(f); system(f); end; end; end; class C1 < Base; def go; Helper.r1(params[:q]); end; end
++ class Help; def self.r1(f); system(f); end; end; module A; class Help; def self.r1(f); f; end; end; class C1; def go; ::Help.r1(params[:q]); end; end; end
++ module A; class Cmd; def self.call(x); new(x).call; end; def initialize(x); @x = x; end; def call; system(@x); end; end; class C1; def go; Cmd.call(params[:q]); end; end; end; module B; class Cmd; def self.call(x); x; end; end; end
+- module A; module Help; def h1(f); system(f); end; end; end; module B; module Help; def h1(f); f; end; end; end; module B; class C1; include Help; def go; h1(params[:q]); end; end; end
++ module A; class S < StandardError; end; class H; def self.w(x); system(x); end; end; end; module B; class H; def self.w(x); x; end; end; end; class C1; include A; def go; H.w(params[:q]); end; end
+- module A; class Base; def go; @x = params[:q]; end; end; end; module B; class Base; end; class C1 < Base; def go2; system(@x); end; end; end
+- module A; class Base; attr_accessor :cmd; end; end; module B; class Base; attr_accessor :cmd; end; end; class C1; def go; a = A::Base.new; a.cmd = params[:q]; b = B::Base.new; system(b.cmd); end; end
++ class C1; def go; klass = H; klass.run(params[:q]); end; class H; def self.run(y); system(y); end; end; end
++ class C1; def initialize; @k = H; end; def go; @k.run(params[:q]); end; class H; def self.run(y); system(y); end; end; end
+- class A; def method_missing(n, *a); system(a.first); end; def self.go(q); zork(q); end; end; class C1; def go; A.go(params[:q]); end; end
++ module A; class Run; def go(c); system(c); end; end; end; module B; class Run; def go(c); c; end; end; end; module A; class C1; attr_reader :r; def initialize; @r = Run.new; end; def x; r.go(params[:q]); end; end; end
+- module A; class Top; def go(c); system(c); end; end; end; module B; class Top; def go(c); c; end; end; class Run2 < Top; def go(c); super; end; end; end; class C1; def x; B::Run2.new.go(params[:q]); end; end
+- module Fix; class File; def self.opn(f); system(f); end; end; class C1; def go; ::File.opn(params[:q]); end; end; end
++ module A; class Helper; def r1(f); f; end; end; end; module B; class Helper; def r1(f); system(f); end; end; end; module B; class C1; def go; h = Helper.new; h.r1(params[:q]); end; end; end
++ module A; class Helper; def self.r1(f); f; end; end; end; module B; class Helper; def self.r1(f); system(f); end; end; module Deep; class C1; def go; Helper.r1(params[:q]); end; end; end; end
++ class Help; def self.r1(f); system(f); end; end; module A; class Help; def self.r1(f); f; end; end; end; class C1; def go; Help.r1(params[:q]); end; end
++ module A; class Job; def perform(x); system(x); end; end; class C1; def go; Job.perform_later(params[:q]); end; end; end; module B; class Job; def perform(x); x; end; end; end
++ class A::Helper; def self.r1(f); system(f); end; end; class B::Helper; def self.r1(f); f; end; end; module A; class C1; def go; Helper.r1(params[:q]); end; end; end
+- module A; class Base; def h1(f); system(f); end; end; end; module B; class Base; def h1(f); f; end; end; end; module B; class C1 < Base; def go; h1(params[:q]); end; end; end
++ module A; class Err; def self.h1(f); system(f); end; end; class Client; class Err; def self.h1(f); f; end; end; end; class C1; def go; Err.h1(params[:q]); end; end; end
++ module A; class Client; def go; run(params[:q]); end; def run(x); end; end; end; module A; module V2; class Client < A::Client; def run(x); system(x); end; end; end; end
++ class C1; def go; k = H; k.new(params[:q]).run; end; class H; def initialize(y); @y = y; end; def run; system(@y); end; end; end
++ class C1; def go; k = H; h = k.new; h.run(params[:q]); end; class H; def run(y); system(y); end; end; end
++ module A; class Run; def go(c); system(c); end; end; end; module B; class Run; def go(c); c; end; end; end; module A; class C1; def r; @r ||= Run.new; end; def x; r.go(params[:q]); end; end; end
++ module A; module Util; extend self; def go(c); system(c); end; end; end; module B; module Util; extend self; def go(c); c; end; end; end; module A; class C1; def x; Util.go(params[:q]); end; end; end

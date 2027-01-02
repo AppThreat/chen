@@ -986,7 +986,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     val assigned = cpg.call.nameExact("assign_attributes", "attributes=").flatMap(c =>
         c.argumentOption(0).flatMap {
             case self: Identifier if self.name == "self" => Some(lastName(classOf(c.method)))
-            case base                                    => madeIn(base)
+            case base                                    => madeIn(base).map(lastName)
         }.map(c -> _)
     )
     (created ++ assigned).filter((c, _) =>
@@ -1095,8 +1095,14 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
   /** `Mailer` in `Mailer.new(x)` */
   private def newIn(value: Expression): Option[String] = value match
     case made: Block =>
-        made.astChildren.isCall.nameExact("initialize").code
-            .flatMap(New.findFirstMatchIn).map(_.group(1).split("::").last).nextOption()
+        made.astChildren.isCall.nameExact("initialize").flatMap(call =>
+            New.findFirstMatchIn(call.code).map(_.group(1).split("::").last).map(name =>
+                // `Shop.Mailer`, where the constructor tells which one it is
+                call._callOut.collectAll[Method].map(classOf).filter(lastName(_) == name).l match
+                  case single :: Nil => single
+                  case _             => name
+            )
+        ).nextOption()
     case _ => None
 
   /** What the objects are that constants name, as by `MAILER = Mailer.new`. */
@@ -1194,13 +1200,43 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
       name -> all
     }
 
+  /** The ancestors of each class, with the modules around them: `Shop.Base`. The parent of a class
+    * is looked for in the modules around the class first, as Ruby does.
+    */
+  private lazy val ancestorsByClass: Map[String, Set[String]] =
+    val named = cpg.typeDecl.isExternal(false).filterNot(_.name.endsWith("<class>")).map(t =>
+        openedName(withoutFile(t.fullName)) -> t.inheritsFromTypeFullName.map(n =>
+            withoutFile(n).replace("::", ".").stripPrefix(".")
+        ).toSet
+    ).filter(_._1.nonEmpty).toList.groupMapReduce(_._1)(_._2)(_ ++ _)
+    val byLastName = named.keysIterator.toList.groupBy(lastName)
+    def found(own: String, parent: String): Iterable[String] =
+        Iterator.iterate(own)(s => s.take(s.lastIndexOf('.').max(0))).takeWhile(_.nonEmpty)
+            .map(around => s"$around.$parent").concat(Iterator(parent))
+            .find(n => n != own && named.contains(n))
+            .map(List(_)).getOrElse(byLastName.getOrElse(lastName(parent), Nil))
+    val direct = named.map((own, parents) => own -> parents.flatMap(found(own, _)))
+    direct.map { (name, parents) =>
+      var all  = parents
+      var size = -1
+      while all.size != size && all.size < Limits.RubyAncestors do
+        size = all.size
+        all ++= all.flatMap(direct.getOrElse(_, Set.empty))
+      name -> all
+    }
+  end ancestorsByClass
+
   /** Whether the two classes can have an object in common that holds the variable. */
   private def isShared(field: String, a: String, b: String): Boolean =
       a == b || field.startsWith("@") && a.nonEmpty && b.nonEmpty && {
           val (x, y) = (lastName(a), lastName(b))
-          x == y && (a == x || b == y) ||
-          ancestorsByName.getOrElse(x, Set.empty).contains(y) ||
-          ancestorsByName.getOrElse(y, Set.empty).contains(x)
+          x == y && (a == x || b == y) || {
+              (ancestorsByClass.get(a), ancestorsByClass.get(b)) match
+                case (Some(ofA), Some(ofB)) => ofA.contains(b) || ofB.contains(a)
+                case _ =>
+                    ancestorsByName.getOrElse(x, Set.empty).contains(y) ||
+                    ancestorsByName.getOrElse(y, Set.empty).contains(x)
+          }
       }
 
   // ---- exceptions ----
@@ -1386,7 +1422,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         (call, name, receiver) <- used
         owner <- receiver.fold(Option(classOf(call.method))) {
             case self: Identifier if self.name == "self" => Some(classOf(call.method))
-            case base                                    => madeIn(base)
+            case base                                    => madeIn(base).map(lastName)
         }.map(lastName)
         names  = ancestorsByName.getOrElse(owner, Set.empty) + owner
         blocks = call.argument.collectAll[MethodRef].flatMap(_._refOut).collectAll[Method].l
