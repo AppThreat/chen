@@ -2,7 +2,9 @@ package io.appthreat.php2atom.dataflow
 
 import io.appthreat.dataflowengineoss.language.*
 import io.appthreat.php2atom.testfixtures.{PhpCode2CpgFixture, PhpTestCpg}
-import io.shiftleft.codepropertygraph.generated.nodes.Call
+import io.appthreat.x2cpg.passes.taggers.EasyTagsPass
+import io.shiftleft.codepropertygraph.Cpg
+import io.shiftleft.codepropertygraph.generated.nodes.{Call, CfgNode}
 import io.shiftleft.semanticcpg.language.*
 
 import java.util.concurrent.Executors
@@ -11,16 +13,19 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.io.Source
 import scala.util.Using
 
-/** Runs the programs of `dataflow/request-to-system.txt`, which says what each one is expected to
-  * give.
+/** Runs the programs of a text file, which says for each one whether request data reaches a sink.
   */
-class PhpRequestToSystemDataflowTests extends PhpCode2CpgFixture(runOssDataflow = true):
+abstract class PhpFlowPrograms(file: String) extends PhpCode2CpgFixture(runOssDataflow = true):
+
+  /** The places in a program that request data is not to reach. */
+  protected def sinks(cpg: Cpg): List[CfgNode]
 
   private case class Program(section: String, hasFlow: Boolean, body: String)
 
   private val programs: List[Program] =
-    val lines = Using.resource(Source.fromResource("dataflow/request-to-system.txt")(using
-    scala.io.Codec.UTF8))(_.getLines().toList)
+    val lines = Using.resource(Source.fromResource(s"dataflow/$file")(using scala.io.Codec.UTF8))(
+      _.getLines().toList
+    )
     lines.foldLeft(("", List.empty[Program])) { case ((section, found), line) =>
         if line.startsWith("## ") then (line.drop(3), found)
         else if line.startsWith("+ ") || line.startsWith("- ") then
@@ -33,7 +38,7 @@ class PhpRequestToSystemDataflowTests extends PhpCode2CpgFixture(runOssDataflow 
     try
       val sources = cpg.call.where(_.tag.nameExact("framework-input")).l ++
           cpg.identifier.where(_.tag.nameExact("framework-input")).l
-      cpg.call.name("system").reachableByFlows(sources.iterator).nonEmpty
+      sinks(cpg).iterator.reachableByFlows(sources.iterator).nonEmpty
     finally cpg.close()
 
   // Each program has a graph of its own, and a few of them are built at the same time.
@@ -53,6 +58,19 @@ class PhpRequestToSystemDataflowTests extends PhpCode2CpgFixture(runOssDataflow 
               .map(p => s"${if p.hasFlow then "missed" else "false"}: ${p.body}") shouldBe Nil
       }
   }
+end PhpFlowPrograms
+
+/** Programs that run a function by a value, which the tagger tells by its name. */
+class PhpComputedCallDataflowTests extends PhpFlowPrograms("computed-calls.txt"):
+
+  override protected def sinks(cpg: Cpg): List[CfgNode] =
+    new EasyTagsPass(cpg).createAndApply()
+    cpg.tag.name("code-execution|framework-output|reflection")._taggedByIn
+        .collect { case node: CfgNode => node }.l
+
+class PhpRequestToSystemDataflowTests extends PhpFlowPrograms("request-to-system.txt"):
+
+  override protected def sinks(cpg: Cpg): List[CfgNode] = cpg.call.name("system").l
 
   // One sink is solved before the other, and leaves it a part of the walk
   "request data that passes one function in two calls reaches every sink" in {

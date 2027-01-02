@@ -22,16 +22,33 @@ object CallSemantics:
     * may keep its value.
     */
   def blocks(callee: Method)(implicit semantics: Semantics): Boolean =
-      semantics.forMethod(callee.fullName).exists(_.mappings.forall {
+      semantics.forMethod(callee.fullName).exists(blocks)
+
+  private def blocks(semantic: FlowSemantic): Boolean =
+      semantic.mappings.forall {
           case FlowMapping(from, to) => from == to
           case _                     => false
-      })
+      }
+
+  /** The functions of PHP or a library that the call runs by a value and whose result is its own,
+    * as for `$f($x)` and `array_map($f, $a)`. None where it may also run something else.
+    */
+  def namesRun(call: Call): Option[List[String]] =
+      if !isPhp(call) ||
+        PhpCallbacks.of(call).exists(_.result != PhpCallbacks.Result.OfCallback) ||
+        call._callOut.exists {
+            case m: Method => !m.isExternal
+            case _         => false
+        }
+      then None
+      else Some(PhpCallbacks.namesRun(call)).filter(_.nonEmpty)
 
   /** Whether the call runs a function it is given by value, and that can only be a sanitizer:
     * `call_user_func("esc_html", $x)`.
     */
   def callsBackSanitizer(call: Call)(implicit semantics: Semantics): Boolean =
-      call._callOut.drop(1).hasNext && isPhp(call) &&
+      namesRun(call).exists(_.forall(name => semantics.forMethod(name).exists(blocks))) || call
+          ._callOut.drop(1).hasNext && isPhp(call) &&
           onlySanitizers(call, call._callOut.collect { case m: Method => m }.toList)
 
   // The parameters of a function called back are not the arguments of `call_user_func`, so what is

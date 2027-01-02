@@ -8,6 +8,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Block,
     Call,
     Expression,
+    FieldIdentifier,
     Identifier,
     Literal,
     Local,
@@ -1602,7 +1603,8 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
 
   /** The calls that run a function named in place, by that name: `array_map("system", $a)`,
     * `array_map(system(...), $a)`, and `$f($x)` where the function around it assigns only such
-    * names to `$f`.
+    * names to `$f`. The call linker tags those whose names are found elsewhere, in a constant or a
+    * property.
     */
   private def phpCallsByText: Map[String, List[Call]] =
     // every function it may be, and none when one of them is not known
@@ -1628,7 +1630,8 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
           if values.forall(_.nonEmpty) then values.flatten.distinct.map(_ -> call) else Nil
         }
     }
-    (calledBack ++ called).toList.distinct.groupMap(_._1)(_._2)
+    val byValue = atom.call.flatMap(call => PhpCallbacks.namesRun(call).map(_ -> call))
+    (calledBack ++ called ++ byValue).toList.distinct.groupMap(_._1)(_._2)
   end phpCallsByText
 
   /** What names a function, method or class that PHP code runs: `$f` in `$f($x)`, `$o->$f()`, `new
@@ -1658,7 +1661,9 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         atom.call.name("\\$.*").filterNot(runsOnlyKnownFunctions).filterNot(named).flatMap { call =>
             call.argumentOption(0) match
               case Some(access: Call) if access.name == Operators.fieldAccess =>
-                  access.argumentOption(2)
+                  // `$o->$f($x)`, and `($o->f)($x)` where the property holds the function
+                  access.argumentOption(2).filterNot(_.isInstanceOf[FieldIdentifier])
+                      .orElse(Some(access))
               case function => function
         }
     val made = atom.call.nameExact(Operators.alloc).flatMap(_.argumentOption(0))

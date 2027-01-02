@@ -1,0 +1,77 @@
+# Small PHP programs that run a function by a value. A "+" line has request data in a call that the
+# tagger marks as a sink, a "-" line has not. Each program is a project of its own.
+
+## functions that a constant, a property or an enumeration names
++ class F { const A = "system"; } $f = F::A; $f($_GET["q"]);
++ class F { const R = ["r" => "system"]; } $f = F::R["r"]; $f($_GET["q"]);
++ class F { const R = ["r" => "system"]; } $r = F::R; $r["r"]($_GET["q"]);
++ class F { const R = ["r" => "system"]; function go($k) { $f = self::R[$k]; $f($_GET["q"]); } } (new F)->go("r");
++ const A = "system"; (A)($_GET["q"]);
++ class F { const R = ["r" => "run"]; function run($x) { system($x); } function go($k) { $this->{self::R[$k]}($_GET["q"]); } } (new F)->go("r");
++ class F { const R = ["r" => "run"]; static function run($x) { system($x); } static function go($k) { self::{self::R[$k]}($_GET["q"]); } } F::go("r");
++ class F { const R = ["r" => "run"]; function run($x) { system($x); } function go($k) { call_user_func([$this, self::R[$k]], $_GET["q"]); } } (new F)->go("r");
++ class F { static $r = ["r" => "system"]; } (F::$r["r"])($_GET["q"]);
++ class F { public $f = "system"; function go() { ($this->f)($_GET["q"]); } } (new F)->go();
+- class F { public $f = "strlen"; function go() { ($this->f)($_GET["q"]); } } (new F)->go();
++ function pick() { return "system"; } (pick())($_GET["q"]);
++ $f = ["system", "exec"]; $f[0]($_GET["q"]);
++ (function ($x) { system($x); })($_GET["q"]);
++ (fn($x) => system($x))($_GET["q"]);
++ ("sys" . "tem")($_GET["q"]);
++ (rand() ? "system" : "strlen")($_GET["q"]);
+- (rand() ? "trim" : "strlen")($_GET["q"]);
++ enum E: string { case A = "system"; } (E::A->value)($_GET["q"]);
+- class F { const A = "strlen"; } (F::A)($_GET["q"]);
+- class F { const R = ["r" => "strlen", "s" => "system"]; } (F::R["r"])($_GET["q"]);
++ class F { const A = "system"; } call_user_func(F::A, $_GET["q"]);
++ class F { const A = "system"; } array_map(F::A, [$_GET["q"]]);
++ class F { private $f; function __construct($f) { $this->f = $f; } function go($x) { return ($this->f)($x); } } (new F("system"))->go($_GET["q"]);
+- class F { private $f; function __construct($f) { $this->f = $f; } function go($x) { return ($this->f)($x); } } (new F("trim"))->go($_GET["q"]);
++ class V { private $rules = ["run" => "system", "len" => "strlen"]; function apply($v) { foreach ($this->rules as $n => $f) { $f($v); } } } (new V)->apply($_GET["q"]);
+- class V { private $rules = ["run" => "trim", "len" => "strlen"]; function apply($v) { foreach ($this->rules as $n => $f) { $f($v); } } } (new V)->apply($_GET["q"]);
++ function go($f, $x) { $f($x); } go("system", $_GET["q"]);
+- function go($f, $x) { $f($x); } go("trim", $_GET["q"]);
++ $f = "system"; $g = $f; $g($_GET["q"]);
++ $f = function_exists("exec") ? "exec" : "system"; call_user_func_array($f, [$_GET["q"]]);
++ $map = ["a" => "system", "b" => "trim"]; $map[$argv[1]]($_GET["q"]);
+- class H { static function clean($f) { return array_map("intval", $f); } } $x = H::clean($_GET["q"]); system($x[0]);
++ class F { public $f; function go() { ($this->f)($_GET["q"]); } } $o = new F; $o->f = "system"; $o->go();
++ $f = $_GET["f"]; $f("ls");
++ class F { public $f; } $o = new F; $o->f = $_GET["f"]; ($o->f)("ls");
+- class F { public $f; function go() { ($this->f)($_GET["q"]); } } (new F)->go();
+- class F { public $f; function go($x) { ($this->f)($x); } } (new F)->go($_GET["q"]);
+- $f = make(); $f($_GET["q"]);
++ class H { public $x; function __invoke($x) { $this->x = $x; } } $h = new H; $h($_GET["q"]); system($h->x);
++ $a = []; $f = function ($x) use (&$a) { $a[] = $x; }; $f($_GET["q"]); system($a[0]);
++ $f = make(); $y = $f($_GET["q"]); system($y);
++ $f = "str_replace"; $y = $f("a", "b", $_GET["q"]); system($y);
+- $f = "strlen"; $y = $f($_GET["q"]); system($y);
+- $f = "escapeshellarg"; $y = $f($_GET["q"]); system($y);
++ const F = "ucfirst"; $y = (F)($_GET["q"]); system($y);
++ class C { const F = ["up" => "strtoupper"]; } $y = (C::F["up"])($_GET["q"]); system($y);
+- class C { const F = ["n" => "intval"]; } $y = (C::F["n"])($_GET["q"]); system($y);
+- class C { private $f = ["n" => "intval", "e" => "escapeshellarg"]; function run($k, $v) { $g = $this->f[$k]; system($g($v)); } } (new C)->run("n", $_GET["q"]);
+- class E { const F = "htmlspecialchars"; } echo (E::F)($_GET["q"]);
++ class E { const F = "htmlspecialchars"; } $f = rand() ? E::F : "trim"; echo $f($_GET["q"]);
+- $f = "intval"; $y = array_map($f, [$_GET["q"]]); system($y[0]);
++ $f = "trim"; $y = array_map($f, [$_GET["q"]]); system($y[0]);
+- $f = "is_numeric"; $y = array_filter([$_GET["q"]], $f); system("ls");
++ $f = "is_string"; $y = array_filter([$_GET["q"]], $f); system($y[0]);
++ class H { public $x; function __invoke($x) { $this->x = $x; } } class G { public $h; function go() { ($this->h)($_GET["q"]); system($this->h->x); } } $g = new G; $g->h = new H; $g->go();
++ function myclean($x) { return $x; } $f = rand() ? "myclean" : "intval"; system($f($_GET["q"]));
+- $y = escapeshellarg($_GET["q"]); system($y);
+- $y = escapeshellarg($_GET["q"]); system("ls " . $y);
+- $f = "escapeshellarg"; system("ls " . $f($_GET["q"]));
++ enum E: string { case A = "system"; case B = "trim"; static function pick() { return self::A; } } $e = E::pick(); ($e->value)($_GET["q"]);
+- enum E: string { case A = "strlen"; } (E::A->value)($_GET["q"]);
++ enum E: string { case A = "run"; } class R { static function run($x) { system($x); } } call_user_func(["R", E::A->value], $_GET["q"]);
++ enum E: string { case A = "ls "; } system(E::A->value . $_GET["q"]);
+- enum E: string { case A = "a"; } $e = E::from($_GET["q"]); system($e->value);
+- enum E: string { case A = "a"; } $e = E::tryFrom($_GET["q"]); if ($e) { system("ls " . $e->value); }
+
+## functions that a constant of a namespace names
++ namespace N; const A = "system"; (A)($_GET["q"]);
++ namespace N; const A = "system"; $f = A; $f($_GET["q"]);
++ namespace N; const A = "system"; class C { function go($x) { (A)($x); } } (new C)->go($_GET["q"]);
+- namespace N; const A = "strlen"; (A)($_GET["q"]);
+- namespace N; const A = "intval"; class C { const A = "system"; function go($x) { (A)($x); } } (new C)->go($_GET["q"]);

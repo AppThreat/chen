@@ -2,7 +2,7 @@ package io.appthreat.dataflowengineoss.queryengine
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.Operators
+import io.shiftleft.codepropertygraph.generated.{DispatchTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.utils.ArgumentBinding.isPhp
@@ -299,11 +299,12 @@ private[queryengine] object PhpPlainValues:
                 .filter(_.member.code.exists(_.startsWith("case "))).fullName.toSet
       )
 
-  /** `array_map("intval", $a)` */
+  /** `array_map("intval", $a)`, and `$f($x)` where `$f` can only be such a function. */
   private def runsPlainFunction(call: Call): Boolean =
-      PhpCallbacks.of(call).filter(_.result == PhpCallbacks.Result.OfCallback)
-          .flatMap(PhpCallbacks.functionArgument(call, _)).flatMap(PhpCallbacks.literal)
-          .exists(name => PlainFunctions.contains(name.stripPrefix("\\").toLowerCase))
+      CallSemantics.namesRun(call).exists(_.forall(PlainFunctions.contains)) ||
+          PhpCallbacks.of(call).filter(_.result == PhpCallbacks.Result.OfCallback)
+              .flatMap(PhpCallbacks.functionArgument(call, _)).flatMap(PhpCallbacks.literal)
+              .exists(name => PlainFunctions.contains(name.stripPrefix("\\").toLowerCase))
 
   /** `$a + $b` joins two arrays or is a number, and an array is no text. */
   def isSumAsText(node: StoredNode, path: SharedPath): Boolean =
@@ -322,7 +323,11 @@ private[queryengine] object PhpPlainValues:
   def isQuotedFor(sink: StoredNode, value: StoredNode): Boolean =
       (value, sink) match
         case (quoted: Call, run: Call) =>
-            quoted.name == ShellArgument && ShellFunctions.contains(run.name) && isPhp(quoted)
+            isPhp(quoted) && ShellFunctions.contains(run.name) &&
+            (quoted.name == ShellArgument ||
+                CallSemantics.namesRun(quoted).exists(_.forall(name =>
+                    name == ShellArgument || PlainFunctions.contains(name)
+                )))
         case _ => false
 
   /** The argument of `call` that is its query, where the others are only bound to it. */
@@ -358,6 +363,8 @@ private[queryengine] object PhpPlainValues:
   ): Vector[PathElement] =
     val held = node match
       case call: Call if !isSink && isPlain(call) => parents.filterNot(isArgumentOf(_, call))
+      case function: Call if function.inCall.exists(namesFunctionOf(function, _)) =>
+          parents.filterNot(p => function.inCall.exists(isArgumentOf(p, _)))
       case call: Call =>
           queryOf(call).fold(parents.filterNot(p =>
               isArgumentOf(p, call) && {
@@ -414,13 +421,18 @@ private[queryengine] object PhpPlainValues:
   /** Whether nothing of what `call` is given is in its result or is written by it. */
   def onlyTests(call: Call): Boolean = isPlain(call) && !Writers.contains(call.name)
 
-  /** Whether the variable says what function `call` runs, as in `$f($x)`. Running it leaves the
-    * variable as it is.
+  /** Whether the variable or the property says what function `call` runs, as in `$f($x)` and
+    * `($this->f)($x)`. Running it leaves the variable as it is.
     */
-  private def namesFunctionOf(variable: Expression, call: Call): Boolean =
-      variable.isInstanceOf[Identifier] && isPhp(call) && (
-        variable.argumentIndex == 0 && call.name.startsWith("$") && !call.code.contains("->") ||
-            PhpCallbacks.of(call).flatMap(PhpCallbacks.functionArgument(call, _)).contains(variable)
+  private def namesFunctionOf(value: Expression, call: Call): Boolean =
+      isPhp(call) && (value match
+        case i: Identifier =>
+            i.argumentIndex == 0 && call.name.startsWith("$") && !call.code.contains("->") ||
+            PhpCallbacks.of(call).flatMap(PhpCallbacks.functionArgument(call, _)).contains(i)
+        case access: Call =>
+            access.argumentIndex == 0 && call.dispatchType == DispatchTypes.STATIC_DISPATCH &&
+            (access.name == Operators.fieldAccess || access.name == Operators.indexAccess)
+        case _ => false
       )
 
   private def isArgumentOf(parent: PathElement, call: Call): Boolean =
