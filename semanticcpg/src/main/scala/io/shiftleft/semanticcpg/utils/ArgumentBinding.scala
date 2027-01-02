@@ -135,6 +135,15 @@ object ArgumentBinding:
     * consulted only for a named or unpacked argument.
     */
   def binds(arg: Expression, param: MethodParameterIn, signature: => Signature): Boolean =
+      bindsByPlaceOrName(arg, param, signature) &&
+          !(isRuby(arg) && param.index > 0 && RubyBlocks.isBlockGiven(arg) &&
+              !RubyBlocks.isBlockParameter(param))
+
+  private def bindsByPlaceOrName(
+    arg: Expression,
+    param: MethodParameterIn,
+    signature: => Signature
+  ): Boolean =
       arg.argumentName match
         case Some(MappingUnpackName) =>
             // any parameter a keyword can bind - not the receiver, not the `*args` collector - that
@@ -171,7 +180,7 @@ object ArgumentBinding:
       val passed = arg._argumentIn.collectFirst { case call: Call => call }.toList
           .flatMap(_._argumentOut.collect { case e: Expression => e })
           .filter(a =>
-              a.argumentIndex > 0 && a.argumentName.isEmpty && !a.isInstanceOf[MethodRef]
+              a.argumentIndex > 0 && a.argumentName.isEmpty && !RubyBlocks.isBlockGiven(a)
           )
       // what an unpacked list has in it is not known
       if passed.exists(isIterableUnpack) then
