@@ -6,7 +6,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, RubyBlocks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, RubyBlocks}
 
 import scala.collection.mutable
 
@@ -80,7 +80,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
     cls, {
         val found = mutable.LinkedHashSet(cls)
         val work  = mutable.Queue(cls)
-        while work.nonEmpty && found.size < MaxAncestors do
+        while work.nonEmpty && found.size < Limits.RubyAncestors do
           parents.getOrElse(work.dequeue(), Set.empty).foreach(p => if found.add(p) then work += p)
         found.toSet
     }
@@ -123,7 +123,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
     */
   private def knownFunctionsIn(e: Expression): Set[Method] =
     val functions = functionsIn(e)
-    if functions.sizeIs < MaxFunctions then functions else Set.empty
+    if functions.sizeIs <= Limits.RubyFunctions then functions else Set.empty
 
   private def heldBy(e: Expression): Set[Held] = e match
     case ref: MethodRef => ref._refOut.collect { case m: Method => Held(m, false) }.toSet
@@ -242,7 +242,14 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
                 ownersOf.getOrElseUpdate(name, mutable.LinkedHashSet.empty).add(owner)
             case _ =>
           val known = held.getOrElseUpdate(holder, mutable.LinkedHashSet.empty)
-          functions.count(f => known.sizeIs < MaxFunctions && known.add(f)) > 0
+          // one more than the limit shows that there are too many
+          val missing = functions.filterNot(known).toList
+          val room    = Limits.RubyFunctions + 1 - known.size
+          val kept =
+              if missing.sizeIs <= room then missing
+              else missing.sortBy(h => (h.function.fullName, h.isElement)).take(room)
+          kept.foreach(known.add)
+          kept.nonEmpty
       }
 
   override def run(builder: DiffGraphBuilder): Unit =
@@ -261,7 +268,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
 
       var changed = true
       var rounds  = 0
-      while changed && rounds < MaxRounds do
+      while changed && rounds < Limits.RubyFunctionRounds do
         rounds += 1
         changed = assignments.count(assign) > 0
         changed |= returns.count((m, e) => add(Returned(m.id()), heldBy(e))) > 0
@@ -340,10 +347,4 @@ object RubyBlockLinker:
   private case class Returned(method: Long)             extends Holder
 
   private val MadeOfBlock = """(?:::)?(?:Proc|Fiber)\.new\b""".r
-
-  private val MaxRounds    = 10
-  private val MaxAncestors = 64
-
-  /** Which of more functions than this a variable holds says little. */
-  private val MaxFunctions = 25
 end RubyBlockLinker
