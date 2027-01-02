@@ -1745,21 +1745,23 @@ class ChennaiTagsPass(atom: Cpg, externalConfig: Option[String] = None) extends 
     )
 
     railsRoutes.newTagNode(FRAMEWORK_ROUTE).store()(using dstGraph)
-    railsRoutes.parameter.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
 
     // Rails controllers
-    val railsControllers = atom.method.filename(".*controller.rb.*")
-    railsControllers.parameter.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
-    railsControllers.methodReturn.newTagNode(FRAMEWORK_OUTPUT).store()(using dstGraph)
+    atom.method.filename(".*controller.rb.*").methodReturn.newTagNode(FRAMEWORK_OUTPUT)
+        .store()(using dstGraph)
+
+    val inputs = RubyInputs(atom)
+    storeTag(inputs.requestData, FRAMEWORK_INPUT, dstGraph)
+    storeTag(inputs.requestParameters, FRAMEWORK_INPUT, dstGraph)
+    storeTag(inputs.programInput, "cli-source", dstGraph)
+    storeTag(inputs.optionParameters, "cli-source", dstGraph)
 
     // Sinatra routes
-    val sinatraRoutePrefix =
-        "(app\\.namespace|app\\.)?(get|post|delete|head|options|put)\\s('|\").*"
-
-    val sinatraRoutes = atom.method.code(sinatraRoutePrefix)
-    sinatraRoutes.newTagNode(FRAMEWORK_ROUTE).store()(using dstGraph)
-    sinatraRoutes.parameter.newTagNode(FRAMEWORK_INPUT).store()(using dstGraph)
-    sinatraRoutes.methodReturn.newTagNode(FRAMEWORK_OUTPUT).store()(using dstGraph)
+    val routes = inputs.routeBlocks
+    storeTag(routes.iterator, FRAMEWORK_ROUTE, dstGraph)
+    storeTag(inputs.routeParameters, FRAMEWORK_INPUT, dstGraph)
+    storeTag(routes.iterator.methodReturn, FRAMEWORK_OUTPUT, dstGraph)
+    storeTag(routes.iterator.flatMap(_.methodReturn.toReturn), FRAMEWORK_OUTPUT, dstGraph)
 
     tagRubyForwardedHeaders(dstGraph)
   end tagRubyRoutes

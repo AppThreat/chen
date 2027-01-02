@@ -126,15 +126,36 @@ object RubyIntermediateAst:
       extends RubyExpression(span)
       with AnonymousTypeDeclaration
 
-  final case class FieldsDeclaration(fieldNames: List[RubyExpression], accessType: String)(
+  /** `attr_accessor :name`; `isInSingletonClass` is for one written in `class << self`. */
+  final case class FieldsDeclaration(
+    fieldNames: List[RubyExpression],
+    accessType: String,
+    isInSingletonClass: Boolean = false
+  )(
     span: TextSpan
   ) extends RubyExpression(span)
       with AllowedTypeDeclarationChild:
-    def hasGetter: Boolean = text.startsWith("attr_reader") || text.startsWith("attr_accessor")
-    def hasSetter: Boolean = text.startsWith("attr_writer") || text.startsWith("attr_accessor")
+    def hasGetter: Boolean = !accessType.endsWith("writer")
+    def hasSetter: Boolean = !accessType.endsWith("reader")
+
+    /** `cattr_accessor :level` is about `@@level`. */
+    private val isOfClass = accessType.contains("attr_") && !accessType.startsWith("attr_")
+    def sigil: String     = if isOfClass then "@@" else "@"
+
+    def variable(name: String): RubyExpression =
+      val at = span.spanStart(name)
+      if isOfClass then ClassFieldIdentifier()(at) else InstanceFieldIdentifier()(at)
 
     def isSplattingFieldDecl: Boolean =
         fieldNames.length == 1 && fieldNames.head.isInstanceOf[SplattingRubyNode]
+  end FieldsDeclaration
+
+  object FieldsDeclaration:
+    /** `attr_reader` of Ruby and the attributes of a class itself in ActiveSupport */
+    private val Declares =
+        """(?:attr|[cm]attr|thread_[cm]attr)_(?:reader|writer|accessor)|class_attribute""".r
+
+    def isDeclaredBy(method: String): Boolean = Declares.matches(method)
 
   sealed trait ProcedureDeclaration extends RubyStatement:
     def methodName: String
@@ -423,10 +444,12 @@ object RubyIntermediateAst:
   )(span: TextSpan)
       extends RubyExpression(span)
 
-  final case class NextExpression()(span: TextSpan) extends RubyExpression(span)
+  final case class NextExpression(value: Option[RubyExpression] = None)(span: TextSpan)
+      extends RubyExpression(span)
       with ControlFlowStatement
 
-  final case class BreakExpression()(span: TextSpan) extends RubyExpression(span)
+  final case class BreakExpression(value: Option[RubyExpression] = None)(span: TextSpan)
+      extends RubyExpression(span)
       with ControlFlowStatement
 
   final case class ReturnExpression(expressions: List[RubyExpression])(span: TextSpan)
@@ -605,6 +628,13 @@ object RubyIntermediateAst:
       with MethodAccessModifier:
     override def toSimpleIdentifier: SimpleIdentifier =
         SimpleIdentifier(None)(span.spanStart("public_class_method"))
+
+  /** `private def name ... end`, and the same with `public` and `protected` */
+  final case class AccessModifiedMethod(modifier: String, method: RubyExpression)(span: TextSpan)
+      extends RubyExpression(span)
+      with MethodAccessModifier:
+    override def toSimpleIdentifier: SimpleIdentifier =
+        SimpleIdentifier(None)(span.spanStart(modifier))
 
   /** Represents standalone `proc { ... }` or `lambda { ... }` expressions
     */

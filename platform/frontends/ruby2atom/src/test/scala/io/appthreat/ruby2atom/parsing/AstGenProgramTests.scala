@@ -82,6 +82,46 @@ class AstGenProgramTests extends AnyWordSpec with Matchers:
           }
       }
 
+      // a version manager picks the Ruby that the `.ruby-version` of the working directory names
+      "not be read in the project, unless the generator fails elsewhere" in {
+          assume(!scala.util.Properties.isWin)
+          Seq("" -> 1, "[ -f .ruby-version ] || exit 1" -> 2).foreach { (condition, runs) =>
+              File.usingTemporaryDirectory("rbastgen") { tools =>
+                  File.usingTemporaryDirectory("project") { project =>
+                    (project / ".ruby-version").writeText("2.3.1\n")
+                    val record = tools / "runs.txt"
+                    val fake   = tools / "rbastgen"
+                    fake.writeText(
+                      s"""#!/bin/sh
+                         |if [ -f .ruby-version ]; then echo project; else echo elsewhere; fi >> '${record
+                            .pathAsString}'
+                         |$condition
+                         |""".stripMargin
+                    )
+                    fake.toJava.setExecutable(true)
+                    val out      = (tools / "out").createDirectories()
+                    val previous = Option(System.getProperty(RubyAstGenRunner.ProgramProperty))
+                    System.setProperty(RubyAstGenRunner.ProgramProperty, fake.pathAsString)
+                    try
+                      given io.appthreat.x2cpg.astgen.AstGenRunner.AstGenProgramMetaData =
+                          io.appthreat.x2cpg.astgen.AstGenRunner.AstGenProgramMetaData(
+                            "rbastgen",
+                            "ruby",
+                            false,
+                            getClass.getProtectionDomain.getCodeSource.getLocation
+                          )
+                      new RubyAstGenRunner(Config().withInputPath(project.pathAsString))
+                          .runAstGenNative(project.pathAsString, out, "", "")
+                    finally
+                      previous match
+                        case Some(p) => System.setProperty(RubyAstGenRunner.ProgramProperty, p)
+                        case None    => System.clearProperty(RubyAstGenRunner.ProgramProperty)
+                    record.lines.toSeq shouldBe Seq("elsewhere", "project").take(runs)
+                  }
+              }
+          }
+      }
+
       "leave out the exclusion when there is none" in {
           RubyAstGenRunner.generatorArgs("in", "out", "") shouldBe Seq("-i", "in", "-o", "out")
       }

@@ -76,18 +76,18 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
 
   private def astForWhileStatement(node: WhileExpression): Ast =
     val conditionAst = astForExpression(node.condition)
-    val bodyAsts     = astsForStatement(node.body)
+    val bodyAsts     = inLoop(astsForStatement(node.body))
     whileAst(Some(conditionAst), bodyAsts, Option(code(node)), line(node), column(node))
 
   private def astForDoWhileStatement(node: DoWhileExpression): Ast =
     val conditionAst = astForExpression(node.condition)
-    val bodyAsts     = astsForStatement(node.body)
+    val bodyAsts     = inLoop(astsForStatement(node.body))
     doWhileAst(Some(conditionAst), bodyAsts, Option(code(node)), line(node), column(node))
 
   // `until T do B` is lowered as `while !T do B`
   private def astForUntilStatement(node: UntilExpression): Ast =
     val notCondition = astForExpression(UnaryExpression("!", node.condition)(node.condition.span))
-    val bodyAsts     = astsForStatement(node.body)
+    val bodyAsts     = inLoop(astsForStatement(node.body))
     whileAst(Some(notCondition), bodyAsts, Option(code(node)), line(node), column(node))
 
   // Recursively lowers into a ternary conditional call
@@ -162,19 +162,10 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
     def collectionAst  = astForExpression(node.iterableVariable)
     val collectionNode = node.iterableVariable
 
-    val iterIdentifier =
-        identifierNode(
-          node = node.forVariable,
-          name = node.forVariable.span.text,
-          code = node.forVariable.span.text,
-          typeFullName = Defines.Any
-        )
-    val iterVarLocal = NewLocal().name(node.forVariable.span.text).code(node.forVariable.span.text)
-    scope.addToScope(node.forVariable.span.text, iterVarLocal)
-
-    val idxName = "_idx_"
+    val idxName = RubyJsonHelpers.ForIndexName
     val idxLocal =
         NewLocal().name(idxName).code(idxName).typeFullName(Defines.getBuiltInType(Defines.Integer))
+    scope.addToScope(idxName, idxLocal)
     val idxIdenAtAssign = identifierNode(
       node = collectionNode,
       name = idxName,
@@ -220,14 +211,8 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
     val idxLtArgs  = List(Ast(idxIdAtCond), fieldAccessAst)
     val ltCallCond = callAst(idxLt, idxLtArgs)
 
-    val idxIdAtCollAccess = idxIdenAtAssign.copy
-    val collectionIdxAccess = callNode(
-      node,
-      s"${node.iterableVariable.span.text}[$idxName++]",
-      Operators.indexAccess,
-      Operators.indexAccess,
-      DispatchTypes.STATIC_DISPATCH
-    )
+    // the body begins with the assignment of an element of the collection to the loop variable
+    val idxIdAtUpdate = idxIdenAtAssign.copy
     val postIncrAst = callAst(
       callNode(
         node,
@@ -236,32 +221,18 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
         Operators.postIncrement,
         DispatchTypes.STATIC_DISPATCH
       ),
-      Ast(idxIdAtCollAccess) :: Nil
+      Ast(idxIdAtUpdate) :: Nil
     )
-
-    val indexAccessAst = callAst(collectionIdxAccess, collectionAst :: postIncrAst :: Nil)
-    val iteratorAssignmentNode = callNode(
-      node,
-      s"${node.forVariable.span.text} = ${node.iterableVariable.span.text}[$idxName++]",
-      Operators.assignment,
-      Operators.assignment,
-      DispatchTypes.STATIC_DISPATCH
-    )
-    val iteratorAssignmentArgs = List(Ast(iterIdentifier), indexAccessAst)
-    val iteratorAssignmentAst  = callAst(iteratorAssignmentNode, iteratorAssignmentArgs)
-    val doBodyAst              = astsForStatement(node.doBlock)
+    val doBodyAst = inLoop(astsForStatement(node.doBlock))
 
     val locals = Ast(idxLocal)
         .withRefEdge(idxIdenAtAssign, idxLocal)
         .withRefEdge(idxIdAtCond, idxLocal)
-        .withRefEdge(idxIdAtCollAccess, idxLocal) :: Ast(iterVarLocal).withRefEdge(
-      iterIdentifier,
-      iterVarLocal
-    ) :: Nil
+        .withRefEdge(idxIdAtUpdate, idxLocal) :: Nil
 
     val conditionAsts = ltCallCond :: Nil
     val initAsts      = idxAssignmentAst :: Nil
-    val updateAsts    = iteratorAssignmentAst :: Nil
+    val updateAsts    = postIncrAst :: Nil
 
     forAst(
       forNode = forEachNode,
@@ -359,7 +330,8 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
   end astsForCaseExpression
 
   private def astForOperatorAssignmentExpression(node: OperatorAssignment): Ast =
-    val loweredAssignment = lowerAssignmentOperator(node.lhs, node.rhs, node.op, node.span)
+    val loweredAssignment =
+        lowerValueOfAssignmentOperator(node.lhs, node.rhs, node.op, node.span)
     astForControlStructureExpression(loweredAssignment)
 
   private def nilPatternLiteral(span: TextSpan): RubyExpression =
@@ -422,6 +394,9 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
 
     pattern match
       case mv: MatchVariable => (Nil, matchVariableAssignment(mv, target) :: Nil)
+
+      // `in (String => name)`
+      case StatementList(inner :: Nil) => destructureMatchPattern(inner, target)
 
       case ArrayPattern(children) =>
           val (conds, binds) = children.zipWithIndex
@@ -508,5 +483,8 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
           // side of the match is what matters for data flow.
           DefaultMultipleAssignment(bindings)(node.span)
         else StatementList(bindings :+ conjunction(conds, node.span))(node.span)
-    astsForStatement(lowered).headOption.getOrElse(astForUnknown(node))
+    astsForStatement(lowered).toList match
+      case Nil           => astForUnknown(node)
+      case single :: Nil => single
+      case several       => blockAst(blockNode(node), several)
 end AstForControlStructuresCreator

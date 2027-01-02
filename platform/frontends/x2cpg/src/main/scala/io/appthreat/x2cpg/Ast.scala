@@ -120,6 +120,7 @@ case class Ast(
         receiverEdges = receiverEdges ++ other.receiverEdges,
         refEdges = refEdges ++ other.refEdges,
         bindsEdges = bindsEdges ++ other.bindsEdges,
+        captureEdges = captureEdges ++ other.captureEdges,
         taggedByEdges = taggedByEdges ++ other.taggedByEdges
       )
 
@@ -132,6 +133,7 @@ case class Ast(
         receiverEdges = receiverEdges ++ other.receiverEdges,
         refEdges = refEdges ++ other.refEdges,
         bindsEdges = bindsEdges ++ other.bindsEdges,
+        captureEdges = captureEdges ++ other.captureEdges,
         taggedByEdges = taggedByEdges ++ other.taggedByEdges
       )
 

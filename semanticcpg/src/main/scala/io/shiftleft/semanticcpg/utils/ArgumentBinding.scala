@@ -8,6 +8,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Identifier,
     Method,
     MethodParameterIn,
+    MethodRef,
     StoredNode,
     Tag
 }
@@ -105,6 +106,26 @@ object ArgumentBinding:
           case Some(_) if !keywordVariadic && !params.exists(isKeywordOnly) =>
               params.filter(p => p.index > 0 && !p.code.startsWith("&")).maxByOption(_.index)
           case _ => None
+
+    private lazy val positional: Seq[MethodParameterIn] =
+        params.filter(p =>
+            p.index > 0 && !p.code.startsWith("&") && !isRubyKeyword(p) &&
+                !isKeywordVariadic(p)
+        ).sortBy(_.index)
+
+    /** Ruby: how many parameters follow an optional or variadic one and need an argument, as `c` in
+      * `def run(a, b = 1, *rest, c)`. They take the last arguments of a call.
+      */
+    lazy val requiredAtEnd: Int =
+        if !params.headOption.exists(isRuby) then 0
+        else
+          def takesMore(p: MethodParameterIn) =
+              p.isVariadic || p.code.startsWith(s"${p.name} = ") || p.code.startsWith(s"${p.name}=")
+          if positional.exists(takesMore) then
+            positional.reverseIterator.takeWhile(!takesMore(_)).size
+          else 0
+
+    def fromEnd(param: MethodParameterIn): Int = positional.size - 1 - positional.indexOf(param)
   end Signature
 
   object Signature:
@@ -127,6 +148,8 @@ object ArgumentBinding:
               name == param.name && !isPositionalOnly(param)
             else if signature.keywordVariadic then isKeywordVariadic(param)
             else signature.trailingHash.contains(param)
+        case None if signature.requiredAtEnd > 0 && !isForwardAll(arg) =>
+            bindsFromBothEnds(arg, param, signature)
         case None =>
             val index = arg.argumentIndex
             (index == param.index && !collectsKeywordsOnly(param) && !isKeywordOnly(param)) ||
@@ -134,6 +157,34 @@ object ArgumentBinding:
             (isIterableUnpack(arg) && index > 0 && param.index > index &&
                 !collectsKeywordsOnly(param) && !isKeywordOnly(param)) ||
             (isForwardAll(arg) && index > 0 && param.index >= index)
+
+  private def bindsFromBothEnds(
+    arg: Expression,
+    param: MethodParameterIn,
+    signature: Signature
+  ): Boolean =
+    val index = arg.argumentIndex
+    if index == 0 || param.index == 0 then index == param.index
+    else if isKeywordOnly(param) || isKeywordVariadic(param) || param.code.startsWith("&") then
+      false
+    else
+      val passed = arg._argumentIn.collectFirst { case call: Call => call }.toList
+          .flatMap(_._argumentOut.collect { case e: Expression => e })
+          .filter(a =>
+              a.argumentIndex > 0 && a.argumentName.isEmpty && !a.isInstanceOf[MethodRef]
+          )
+      // what an unpacked list has in it is not known
+      if passed.exists(isIterableUnpack) then
+        index == param.index || isPositionalVariadic(param) || isIterableUnpack(arg)
+      else
+        val last = passed.map(_.argumentIndex).maxOption.getOrElse(0)
+        if signature.fromEnd(param) < signature.requiredAtEnd then
+          index == last - signature.fromEnd(param)
+        else
+          index <= last - signature.requiredAtEnd &&
+          (index == param.index || param.isVariadic && index > param.index)
+    end if
+  end bindsFromBothEnds
 
   /** The arguments of `call` that bind `param`. */
   def argumentsBinding(call: Call, param: MethodParameterIn): Iterator[Expression] =
@@ -265,16 +316,27 @@ object ArgumentBinding:
   private def isRubyKeyword(param: MethodParameterIn): Boolean =
       !param.isVariadic && param.code.startsWith(s"${param.name}:")
 
-  private def isRuby(node: StoredNode): Boolean = languageOf(node) == Languages.RUBYSRC
+  def isRuby(node: StoredNode): Boolean = languageOf(node) == Languages.RUBYSRC
 
   def isPhp(node: StoredNode): Boolean = languageOf(node) == Languages.PHP
 
   private val languages =
       java.util.Collections.synchronizedMap(new java.util.WeakHashMap[overflowdb.Graph, String]())
 
+  // The language is asked for single nodes by all threads of a query, and nearly always of the
+  // same graph. The answer for the last one needs no lock.
+  @volatile private var last: (java.lang.ref.WeakReference[overflowdb.Graph], String) =
+      (new java.lang.ref.WeakReference(null), "")
+
   private def languageOf(node: StoredNode): String =
-      languages.computeIfAbsent(
-        node.graph,
+    val graph = node.graph
+    val known = last
+    if graph != null && (known._1.get() eq graph) then known._2
+    else
+      val language = languages.computeIfAbsent(
+        graph,
         graph => new Cpg(graph).metaData.language.headOption.getOrElse("")
       )
+      last = (new java.lang.ref.WeakReference(graph), language)
+      language
 end ArgumentBinding

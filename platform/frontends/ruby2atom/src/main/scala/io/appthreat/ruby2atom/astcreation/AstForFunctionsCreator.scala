@@ -33,6 +33,18 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     */
   protected val closureToRefs = mutable.Map.empty[RubyExpression, Seq[NewNode]]
 
+  /** The bindings of the variables that the method behind a reference shares with the code around.
+    */
+  private val capturedBy = new java.util.IdentityHashMap[NewNode, List[NewClosureBinding]]
+
+  protected def astForMethodReference(ref: NewNode): Ast =
+      Ast(ref).withCaptureEdges(ref, capturedBy.getOrDefault(ref, Nil))
+
+  protected def copyOfMethodReference(ref: NewNode): NewNode =
+    val copied = ref.copy
+    capturedBy.put(copied, capturedBy.getOrDefault(ref, Nil))
+    copied
+
   /** Creates method declaration related structures.
     * @param node
     *   the node to create the AST structure from.
@@ -46,7 +58,23 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     node: RubyExpression & ProcedureDeclaration,
     isClosure: Boolean = false,
     isSingletonObjectMethod: Boolean = false,
-    useSurroundingTypeFullName: Boolean = false
+    useSurroundingTypeFullName: Boolean = false,
+    isOfClassItself: Boolean = false
+  ): Seq[Ast] =
+      outsideLoops(astForMethodDeclarationOutsideLoops(
+        node,
+        isClosure,
+        isSingletonObjectMethod,
+        useSurroundingTypeFullName,
+        isOfClassItself
+      ))
+
+  private def astForMethodDeclarationOutsideLoops(
+    node: RubyExpression & ProcedureDeclaration,
+    isClosure: Boolean,
+    isSingletonObjectMethod: Boolean,
+    useSurroundingTypeFullName: Boolean,
+    isOfClassItself: Boolean
   ): Seq[Ast] =
     val isInTypeDecl  = scope.surroundingAstLabel.contains(NodeTypes.TYPE_DECL)
     val isConstructor = (node.methodName == Defines.Initialize) && isInTypeDecl
@@ -111,25 +139,28 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
 
     val methodReturn = methodReturnNode(node, Defines.Any)
 
-    val refs =
-      val typeRef =
-          if isClosure then typeRefNode(node, s"$methodName&Proc", s"$fullName&Proc")
-          else typeRefNode(node, methodName, fullName)
-      List(typeRef, methodRefNode(node, methodName, fullName, fullName)).map(Ast.apply)
+    val typeRef =
+        if isClosure then typeRefNode(node, s"$methodName&Proc", s"$fullName&Proc")
+        else typeRefNode(node, methodName, fullName)
+    val methodRef = methodRefNode(node, methodName, fullName, fullName)
 
     // Consider which variables are captured from the outer scope
-    val stmtBlockAst = if isClosure || isSingletonObjectMethod then
+    val (stmtBlockAst, capturedBindings) = if isClosure || isSingletonObjectMethod then
       val baseStmtBlockAst = astForMethodBody(node.body, optionalStatementList)
-      transformAsClosureBody(refs, baseStmtBlockAst)
+      transformAsClosureBody(baseStmtBlockAst)
     else if methodName == Defines.TypeDeclBody then
       val stmtList = node.body.asInstanceOf[StatementList]
       astForStatementList(
         StatementList(stmtList.statements ++ optionalStatementList.statements)(stmtList.span)
-      )
+      ) -> Nil
     else if methodName != Defines.Initialize then
-      astForMethodBody(node.body, optionalStatementList)
+      astForMethodBody(node.body, optionalStatementList) -> Nil
     else
-      astForConstructorMethodBody(node.body, optionalStatementList)
+      astForConstructorMethodBody(node.body, optionalStatementList) -> Nil
+
+    // The call is given the reference to the method, which carries the variables along
+    capturedBy.put(methodRef, capturedBindings)
+    val refs = List(Ast(typeRef), astForMethodReference(methodRef))
 
     // For yield statements where there isn't an explicit proc parameter
     val anonProcParam = scope.procParamName.map { p =>
@@ -176,6 +207,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     val modifiers = mutable.Buffer(ModifierTypes.VIRTUAL, accessModifier)
     if isClosure then modifiers.addOne("LAMBDA")
     if isConstructor then modifiers.addOne(ModifierTypes.CONSTRUCTOR)
+    if isOfClassItself then modifiers.addOne(ModifierTypes.STATIC)
 
     val prefixMemberAst =
         if isClosure || isSingletonObjectMethod || isSurroundedByProgramScope then
@@ -205,7 +237,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     // In the case of a closure, we expect this method to return a method ref, otherwise, we bind a pointer to a
     // method ref, e.g. self.foo = def foo(...)
     if isClosure || isSingletonObjectMethod then refs else createMethodRefPointer(method) :: Nil
-  end astForMethodDeclaration
+  end astForMethodDeclarationOutsideLoops
 
   protected def astForMethodAccessModifier(node: MethodAccessModifier): Seq[Ast] =
     val originalAccessModifier = currentAccessModifier
@@ -216,6 +248,8 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
           pushAccessModifier(ModifierTypes.PRIVATE)
       case _: PublicMethodModifier =>
           pushAccessModifier(ModifierTypes.PUBLIC)
+      case AccessModifiedMethod(modifier, _) =>
+          pushAccessModifier(modifier.toUpperCase)
 
     val methodAst = node.method match
       case m: ProcedureDeclaration => astsForStatement(m)
@@ -229,16 +263,19 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     methodAst
   end astForMethodAccessModifier
 
-  private def transformAsClosureBody(refs: List[Ast], baseStmtBlockAst: Ast) =
-    // Determine which locals are captured
+  /** The body of a closure with locals of its own for the variables it shares with the code around
+    * it, and the bindings of these.
+    */
+  private def transformAsClosureBody(baseStmtBlockAst: Ast): (Ast, List[NewClosureBinding]) =
+    // Determine which locals are captured. A parameter of the closure hides the variable of that
+    // name around it, and a variable of a nearer scope that of an outer one.
     val capturedLocalNodes = baseStmtBlockAst.nodes
         .collect {
             case x: NewIdentifier if x.name != Defines.Self => x
         } // Self identifiers are handled separately
         .distinctBy(_.name)
-        .map(i => scope.lookupVariableInOuterScope(i.name))
-        .filter(_.nonEmpty)
-        .flatten
+        .filterNot(i => scope.isInnermost(i.name))
+        .flatMap(i => scope.lookupVariableInOuterScope(i.name).headOption)
         .toSet
 
     val capturedIdentifiers = baseStmtBlockAst.nodes.collect {
@@ -250,11 +287,9 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
         case _                                              => false
     })
 
-    val typeRefOption = refs.flatMap(_.nodes).collectFirst { case x: NewTypeRef => x }
-
-    val astChildren  = mutable.Buffer.empty[NewNode]
-    val refEdges     = mutable.Buffer.empty[(NewNode, NewNode)]
-    val captureEdges = mutable.Buffer.empty[(NewNode, NewNode)]
+    val astChildren = mutable.Buffer.empty[NewNode]
+    val refEdges    = mutable.Buffer.empty[(NewNode, NewNode)]
+    val bindings    = mutable.Buffer.empty[NewClosureBinding]
     capturedLocalNodes
         .collect {
             case local: NewLocal =>
@@ -289,7 +324,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
 
             astChildren.addOne(capturingLocal)
             refEdges.addAll(_refEdges.toList)
-            captureEdges.addAll(typeRefOption.map(typeRef => typeRef -> closureBinding).toList)
+            bindings.addOne(closureBinding)
         }
 
     val astWithAstChildren = astChildren.foldLeft(capturedBlockAst) { case (ast, child) =>
@@ -298,9 +333,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     val astWithRefEdges = refEdges.foldLeft(astWithAstChildren) { case (ast, (src, dst)) =>
         ast.withRefEdge(src, dst)
     }
-    captureEdges.foldLeft(astWithRefEdges) { case (ast, (src, dst)) =>
-        ast.withCaptureEdge(src, dst)
-    }
+    astWithRefEdges -> bindings.toList
   end transformAsClosureBody
 
   /** Creates the bindings between the method and its types. This is useful for resolving function
@@ -432,6 +465,14 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
             val fullName = computeFullName(node.methodName)
 
             val (astParentType, astParentFullName, thisParamCode, addEdge) = targetNode match
+              // an argument of a call in the class body, as in `memoize def self.total ... end`
+              case _: SelfIdentifier if shouldUseSurroundingTypeFullName =>
+                  (
+                    Option(NodeTypes.TYPE_DECL),
+                    scope.surroundingTypeFullName,
+                    Defines.Self,
+                    false
+                  )
               case _: SelfIdentifier =>
                   (scope.surroundingAstLabel, scope.surroundingScopeFullName, Defines.Self, false)
               case _: SimpleIdentifier =>
@@ -521,7 +562,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
                   methodReturnNode(node, Defines.Any),
                   newModifierNode(ModifierTypes.VIRTUAL) :: newModifierNode(
                     currentAccessModifier
-                  ) :: Nil
+                  ) :: newModifierNode(ModifierTypes.STATIC) :: Nil
                 )
 
             (_methodAst :: methodTypeDeclAst :: Nil).foreach(Ast.storeInDiffGraph(_, diffGraph))

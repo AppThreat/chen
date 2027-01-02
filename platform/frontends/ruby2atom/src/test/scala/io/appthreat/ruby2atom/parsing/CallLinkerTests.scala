@@ -12,6 +12,11 @@ class CallLinkerTests extends RubyCode2CpgFixture:
 
   private def calleeOf(name: String): List[String] = cpg.call.nameExact(name).methodFullName.l
 
+  private lazy val receivers = fixture("receivers")
+
+  private def calledBy(name: String): List[String] =
+      receivers.call.nameExact(name).callee(using NoResolve).fullName.l.sorted
+
   "calls to the project's methods" should {
       "be named after a class method of a constant receiver" in {
           calleeOf("save") shouldBe List(cpg.method.nameExact("save").fullName.head)
@@ -26,6 +31,31 @@ class CallLinkerTests extends RubyCode2CpgFixture:
 
       "stay unnamed for a method the project does not declare" in {
           calleeOf("find_by") shouldBe List("<unknownFullName>")
+      }
+  }
+
+  "calls on objects" should {
+      "be named after the class of the object that a constant names" in {
+          calledBy("deliver_to") shouldBe List("receivers.rb:<main>.Mailer.deliver_to")
+      }
+
+      "be named after the method that is declared on the one object" in {
+          calledBy("show") shouldBe List("receivers.rb:<main>.show")
+      }
+
+      "lead to what subclasses override as well" in {
+          calledBy("convert") shouldBe List(
+            "receivers.rb:<main>.CsvImporter.convert",
+            "receivers.rb:<main>.Importer.convert"
+          )
+      }
+
+      "lead from a module to an attribute of the class that includes it" in {
+          calledBy("owner") shouldBe List("receivers.rb:<main>.Report.owner")
+      }
+
+      "lead nowhere when a module reads the attribute in too many places" in {
+          calledBy("place") shouldBe Nil
       }
   }
 end CallLinkerTests

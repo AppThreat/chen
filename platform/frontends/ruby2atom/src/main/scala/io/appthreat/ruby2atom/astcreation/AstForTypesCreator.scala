@@ -179,7 +179,9 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
       false
     ) {
         val bodyAsts = separateStatementsFromBody(classBody.statements)
-        if scope.shouldGenerateDefaultConstructor && this.parseLevel == AstParseLevel.FULL_AST then
+        if !classBody.statements.exists(declaresConstructor) &&
+          scope.shouldGenerateDefaultConstructor && this.parseLevel == AstParseLevel.FULL_AST
+        then
           val bodyStart = classBody.span.spanStart()
           val initBody  = StatementList(List())(bodyStart)
           val methodDecl = astForMethodDeclaration(MethodDeclaration(
@@ -241,6 +243,12 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
     baseClassExpressions.toList ++ (prefixAst :: bodyMemberCallAst :: statementsToForwardUpTheAst.toList)
   end astForSimpleNamedClassDeclaration
 
+  private def declaresConstructor(statement: RubyExpression): Boolean = statement match
+    case method: ProcedureDeclaration    => method.methodName == Defines.Initialize
+    case AccessModifiedMethod(_, method) => declaresConstructor(method)
+    case modified: MethodAccessModifier  => declaresConstructor(modified.method)
+    case _                               => false
+
   private def astForTypeDeclBodyCall(node: TypeDeclBodyCall, typeFullName: String): Ast =
     val callAst = astForMemberCall(node.toMemberCall, isStatic = true)
     callAst.nodes.collectFirst {
@@ -294,7 +302,7 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
   ): Seq[Ast] =
       nameNode match
         case nameAsSymbol: StaticLiteral if nameAsSymbol.isSymbol =>
-            val fieldName   = nameAsSymbol.innerText.prepended('@')
+            val fieldName   = nameAsSymbol.innerText.prependedAll(node.sigil)
             val memberNode_ = memberNode(nameAsSymbol, fieldName, code(node), Defines.Any)
             val memberAst   = Ast(memberNode_)
             val getterAst =
@@ -303,7 +311,7 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
                 Option.when(node.hasSetter)(astForSetterMethod(node, fieldName)).getOrElse(Nil)
             Seq(memberAst) ++ getterAst ++ setterAst
         case nameAsIdent: SimpleIdentifier =>
-            val fieldName   = nameAsIdent.span.text.prepended('@')
+            val fieldName   = nameAsIdent.span.text.prependedAll(node.sigil)
             val memberNode_ = memberNode(nameAsIdent, fieldName, code(node), Defines.Any)
             val memberAst   = Ast(memberNode_)
             val getterAst =
@@ -316,23 +324,27 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
 
   // creates a `def <name>() { return <fieldName> }` METHOD, for <fieldName> = @<name>.
   private def astForGetterMethod(node: FieldsDeclaration, fieldName: String): Seq[Ast] =
-    val name = fieldName.drop(1)
+    val name = fieldName.dropWhile(_ == '@')
     val code = s"def $name (...)"
     val methodDecl = MethodDeclaration(
       name,
       Nil,
-      StatementList(InstanceFieldIdentifier()(node.span.spanStart(fieldName)) :: Nil)(
+      StatementList(node.variable(fieldName) :: Nil)(
         node.span.spanStart(s"return $fieldName")
       )
     )(node.span.spanStart(code))
-    astForMethodDeclaration(methodDecl, useSurroundingTypeFullName = true)
+    astForMethodDeclaration(
+      methodDecl,
+      useSurroundingTypeFullName = true,
+      isOfClassItself = node.isInSingletonClass
+    )
 
   // creates a `def <name>=(x) { <fieldName> = x }` METHOD, for <fieldName> = @<name>
   private def astForSetterMethod(node: FieldsDeclaration, fieldName: String): Seq[Ast] =
-    val name = fieldName.drop(1) + "="
+    val name = fieldName.dropWhile(_ == '@') + "="
     val code = s"def $name (...)"
     val assignment = SingleAssignment(
-      InstanceFieldIdentifier()(node.span.spanStart(fieldName)),
+      node.variable(fieldName),
       "=",
       SimpleIdentifier()(node.span.spanStart("x"))
     )(node.span.spanStart(s"$fieldName = x"))
@@ -341,5 +353,9 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
       MandatoryParameter("x")(node.span.spanStart("x")) :: Nil,
       StatementList(assignment :: Nil)(node.span.spanStart(s"return $fieldName"))
     )(node.span.spanStart(code))
-    astForMethodDeclaration(methodDecl, useSurroundingTypeFullName = true)
+    astForMethodDeclaration(
+      methodDecl,
+      useSurroundingTypeFullName = true,
+      isOfClassItself = node.isInSingletonClass
+    )
 end AstForTypesCreator

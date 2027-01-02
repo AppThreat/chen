@@ -1,6 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.appthreat.dataflowengineoss.passes.reachingdef.PhpDefUse
+import io.appthreat.dataflowengineoss.passes.reachingdef.{PhpDefUse, RubyDefUse}
 import io.shiftleft.codepropertygraph.generated.{ControlStructureTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -68,14 +68,40 @@ object FieldAsked:
     context: Option[String]
   ): Option[String] =
       if rest eq end then context
-      else
-        val beyond = context.map(_.split('.').toList).getOrElse(Nil)
-        val fields = walk(node, rest, end, nameOf(node), Nil, Nil, beyond, Nil)
-            .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
-        Option.when(fields.nonEmpty)(fields.mkString("."))
+      else if ArgumentBinding.isRuby(node) then
+        RubyElements.of(node, rest, end, context)
+            .orElse(ofFields(node, rest, end, context.filterNot(isElement)).flatMap(ofRubyObject))
+      else ofFields(node, rest, end, context)
+
+  /** `user.to_json` is made of all of `user`, and `user.dup.name` is its `name`. */
+  private def ofRubyObject(fields: String): Option[String] =
+    val asked = fields.split('.').toList.dropWhile(f => RubyDefUse.isCopy(f.stripPrefix("@")))
+        .takeWhile(f => !RubyDefUse.isMadeOfWhole(f.stripPrefix("@")))
+    Option.when(asked.nonEmpty)(asked.mkString("."))
+
+  private def ofFields(
+    node: AstNode,
+    rest: SharedPath,
+    end: SharedPath,
+    context: Option[String]
+  ): Option[String] =
+    val beyond = context.map(_.split('.').toList).getOrElse(Nil)
+    val fields = walk(node, rest, end, nameOf(node), Nil, Nil, beyond, Nil)
+        .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
+    Option.when(fields.nonEmpty)(fields.mkString("."))
 
   /** Leaves out of `parents` the accesses to another field of the object `node` than `asked`. */
   def narrow(
+    node: AstNode,
+    parents: Vector[PathElement],
+    asked: Option[String]
+  ): Vector[PathElement] =
+      asked.map(_.takeWhile(_ != '.')) match
+        case Some(element) if isElement(element) && ArgumentBinding.isRuby(node) =>
+            RubyElements.narrow(node, parents, element)
+        case _ => withoutOtherParts(node, parents, asked)
+
+  private def withoutOtherParts(
     node: AstNode,
     parents: Vector[PathElement],
     asked: Option[String]
@@ -97,7 +123,7 @@ object FieldAsked:
       val depth = fields.count(_ == '.')
       kept.flatMap(keyWritten(node, _, depth))
     }
-  end narrow
+  end withoutOtherParts
 
   /** `compact("a", "b")["a"]` is the variable `$a`. */
   private def withoutOtherVariables(
@@ -179,7 +205,7 @@ object FieldAsked:
       first.drop(1).replace(DotInKey, '.')
     )
 
-  /** Whether the field is the element of an array. */
+  /** Whether the field is the element of a PHP array, or of a Ruby hash, see [[RubyElements]]. */
   def isElement(field: String): Boolean = field.headOption.contains(ElementMark)
 
   /** Leaves out the accesses in PHP to elements with another key than the one that is read. */
@@ -254,6 +280,14 @@ object FieldAsked:
                       fieldOf(access).exists(f =>
                           f != wanted && !FieldAccessors.isWholeView(f)
                       ) && !inOneCall(access, node)
+                  // `config.mail.host`, of which Ruby has a temporary for `config.mail`
+                  case access: Call
+                      if isFieldAccess(access) && access.code.startsWith("(<tmp-") &&
+                          ArgumentBinding.isRuby(access) =>
+                      !inOneCall(access, node) &&
+                      fieldsDown(access, node, Some(name)).exists(fields =>
+                          fields.zip(asked.get.split('.')).exists(_ != _)
+                      )
                   case _ => false
             }
         case _ => parents
@@ -308,7 +342,10 @@ object FieldAsked:
     else if renumbers(here) && !isCallOf(rest.head.node, here) then read
     else
       val after = rest.tail
-      rest.head.node match
+      val step = rest.head.node match
+        case held: Call if RubyDefUse.isTemporary(held) => held.argumentOption(2).getOrElse(held)
+        case other                                      => other
+      step match
         // `$this->cart` that is called on is no property of the `$this` of the method called
         case next: Expression
             if here.isInstanceOf[MethodParameterOut] && ArgumentBinding.isPhp(next) =>
@@ -322,16 +359,25 @@ object FieldAsked:
               beyond,
               stands
             )
-        case next: Call if isFieldAccess(next) && name.contains(next.code) =>
+        case next: Call if isFieldAccess(next) && name.contains(textOf(next)) =>
             walk(next, after, end, name, inside, read, beyond, stands)
         case next: Call if isFieldAccess(next) && fieldsDown(next, here, name).isDefined =>
             val fields = fieldsDown(next, here, name).get
             if leadsInto(fields, inside) then
               val added = found(fields.drop(inside.size))
               if added == read && fields.sizeIs > inside.size then read
-              else walk(next, after, end, Some(next.code), Nil, added, beyond, Nil)
+              else walk(next, after, end, Some(textOf(next)), Nil, added, beyond, Nil)
             else if inside.startsWith(fields) then
-              walk(next, after, end, Some(next.code), inside.drop(fields.size), read, beyond, Nil)
+              walk(
+                next,
+                after,
+                end,
+                Some(textOf(next)),
+                inside.drop(fields.size),
+                read,
+                beyond,
+                Nil
+              )
             else read
         case next: Call if readsKeys(next, here) =>
             if inside.isEmpty then read :+ KeysOnly else read
@@ -410,7 +456,7 @@ object FieldAsked:
               next,
               after,
               end,
-              nameOf(next).orElse(Some(next.code)),
+              nameOf(next).orElse(Some(textOf(next))),
               inside,
               read,
               beyond,
@@ -568,7 +614,7 @@ object FieldAsked:
         case identifier: Identifier                => Some(identifier.name)
         case parameter: MethodParameterIn          => Some(parameter.name)
         case parameter: MethodParameterOut         => Some(parameter.name)
-        case access: Call if isFieldAccess(access) => Some(access.code)
+        case access: Call if isFieldAccess(access) => Some(textOf(access))
         case block: Block =>
             block.astChildren.lastOption.collect { case last: Identifier => last.name }
         case _ => None
@@ -599,14 +645,21 @@ object FieldAsked:
     first.forall(f => PhpCollectedArguments.keyOf(argument, param).forall(elementCalled(_) == f))
 
   // the first argument, which bytecode numbers -1 and every other frontend 1
-  private def base(access: Call): Option[Expression] = access.argument.headOption
+  private def base(access: Call): Option[Expression] =
+      access.argument.headOption.flatMap {
+          case held: Call if RubyDefUse.isTemporary(held) => held.argumentOption(2)
+          case written                                    => Some(written)
+      }
 
   // PHP writes `$o` for the variable that is called `o`
   private def baseCode(access: Call): Option[String] =
       base(access).map {
           case i: Identifier if i.code == "$" + i.name && ArgumentBinding.isPhp(i) => i.name
-          case e                                                                   => e.code
+          case e                                                                   => textOf(e)
       }
+
+  /** The code of an expression, by which one that is written twice is told to be the same. */
+  private def textOf(expression: Expression): String = RubyDefUse.textOf(expression)
 
   /** `$o->list` for an element of it, `$o->list["a"][]`, in PHP. */
   @tailrec
@@ -642,10 +695,21 @@ object FieldAsked:
           isElement(f) || !FieldAccessors.isAccessor(access, f)
       ).flatMap { field =>
           base(access) match
-            case Some(b) if b == here || baseCode(access) == name => Some(List(field))
+            case Some(b) if b == here || baseCode(access) == name || isHeldIn(access, name) =>
+                Some(List(field))
             case Some(inner: Call) if isFieldAccess(inner) =>
                 fieldsDown(inner, here, name).map(_ :+ field)
             case _ => None
+      }
+
+  /** Whether `name` is the temporary that Ruby has for the object of `access`. */
+  private def isHeldIn(access: Call, name: Option[String]): Boolean =
+      access.argument.headOption.exists {
+          case held: Call =>
+              RubyDefUse.isTemporary(held) && held.argumentOption(1).map(_.code).exists(
+                name.contains
+              )
+          case _ => false
       }
 
   private def isAssignedFrom(target: Expression, here: AstNode): Boolean =

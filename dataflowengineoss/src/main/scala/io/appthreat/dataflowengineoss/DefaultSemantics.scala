@@ -71,6 +71,7 @@ object DefaultSemantics:
         case lang if JvmLanguages.contains(lang) =>
             javaRequestReaderFlows
         case Languages.JSSRC | Languages.JAVASCRIPT => javaScriptFlows
+        case Languages.RUBYSRC                      => rubyFlows
         case _                                      => List.empty
 
   /** JavaScript: a template literal (`<operator>.formatString(quasi, value, quasi, ...)`) is built
@@ -88,6 +89,29 @@ object DefaultSemantics:
         // chain's result comes from its receiver
         F("fetch", List((0, -1), (1, -1)))
       )
+
+  /** Ruby's operators make a new value of their operands and leave these as they are. As in
+    * [[javaScriptFlows]], parts beyond the 40th are left to the default. The index of an element is
+    * read, `Dir[path]` and `f[x]` being calls, and is not part of the element.
+    */
+  private def rubyFlows: List[FlowSemantic] =
+    val fromParts = (1 to 40).toList.map(i => (i, -1))
+    F(Operators.indexAccess, List((1, -1), (2, 2))) ::
+        List(
+          Operators.formatString,
+          Operators.formattedValue,
+          Operators.arrayInitializer,
+          Operators.logicalOr,
+          Operators.logicalAnd,
+          Operators.modulo,
+          Operators.multiplication,
+          Operators.subtraction,
+          Operators.or,
+          Operators.and,
+          Operators.range,
+          "<operator>.association",
+          "<operator>.splat"
+        ).map(F(_, fromParts))
 
   private def F = (x: String, y: List[(Int, Int)]) => FlowSemantic.from(x, y)
 

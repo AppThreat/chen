@@ -1,6 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.appthreat.dataflowengineoss.passes.reachingdef.PhpDefUse
+import io.appthreat.dataflowengineoss.passes.reachingdef.{PhpDefUse, RubyDefUse}
 import io.appthreat.dataflowengineoss.queryengine.Engine.{argToOutputParams, methodsForCall}
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
@@ -15,6 +15,8 @@ import scala.collection.mutable
 private[queryengine] object PassedObjects:
 
   val PhpConstructor = "__construct"
+
+  private val RubyConstructor = "initialize"
 
   /** The properties of an object that a method may change or read, each with a place where it does,
     * or `all` of what it was given.
@@ -68,10 +70,17 @@ private[queryengine] object PassedObjects:
           ).l
       case _ if ArgumentBinding.isPhp(arg) =>
           argToOutputParams(arg).filter(isChanged(_, property)).l
+      // A Ruby factory often calls another one. What makes the object says what it holds.
+      case _ if ArgumentBinding.isRuby(arg) && !ImplicitReceiver.matches(arg) =>
+          argToOutputParams(arg).filter(p =>
+              isWritten(p) || p.method.name == RubyConstructor
+          ).l
       case _ => Nil
+    end match
   end followed
 
-  /** The property that is read next. What a method does to the elements of an array is not known.
+  /** The property that is read next. What a method does to the elements of an array or a hash is
+    * not known.
     */
   private def firstOf(asked: Option[String]): Option[String] =
       asked.map(_.takeWhile(_ != '.')).filterNot(FieldAsked.isElement)
@@ -135,10 +144,12 @@ private[queryengine] object PassedObjects:
 
   /** Whether the method itself assigns to the parameter or to a part of it. */
   private def isWritten(param: MethodParameterOut): Boolean =
-      param._reachingDefIn.exists {
-          case written: Expression => isAssigned(written)
-          case _                   => false
-      }
+      if ArgumentBinding.isRuby(param) then RubyDefUse.isChanged(param)
+      else
+        param._reachingDefIn.exists {
+            case written: Expression => isAssigned(written)
+            case _                   => false
+        }
 
   private def isAssigned(target: Expression): Boolean =
       target.argumentIndex == 1 && target.inCall.exists(c =>

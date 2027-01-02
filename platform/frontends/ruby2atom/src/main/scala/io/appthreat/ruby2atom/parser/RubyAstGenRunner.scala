@@ -131,20 +131,38 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
   override def runAstGenNative(in: String, out: File, exclude: String, include: String)(implicit
     metaData: AstGenProgramMetaData
   ): AstGenRunnerResult =
-      ExternalCommand.runTool(
-        rbastgen,
-        RubyAstGenRunner.generatorArgs(in, out.pathAsString, exclude),
+      runGenerator(
+        RubyAstGenRunner.generatorArgs(
+          Paths.get(in).toAbsolutePath.toString,
+          out.path.toAbsolutePath.toString,
+          exclude
+        ),
         in,
-        separateStdErr = true,
-        excluded = Seq(Paths.get(in))
+        out.pathAsString
       ) match
         case Success(result) =>
             val collected = collectResult(out)
             logRunSummary(out)
             collected
         case Failure(f) =>
-            logger.debug(s"rbastgen did not run: ${f.getMessage}")
+            logger.warn(s"rbastgen did not run, the CPG will be empty: ${f.getMessage}")
             DefaultAstGenRunnerResult()
+
+  /** Runs the generator in `directory`, away from the project at `in`. Version managers such as
+    * rbenv choose the Ruby from a `.ruby-version` file in the working directory, and in the project
+    * that file names the version the project runs on, which need not be installed or be able to run
+    * the generator. Where only the project names a version at all, its directory is tried next.
+    */
+  private def runGenerator(args: Seq[String], in: String, directory: String): Try[Seq[String]] =
+    def runIn(cwd: String) =
+        ExternalCommand.runTool(
+          rbastgen,
+          args,
+          cwd,
+          separateStdErr = true,
+          excluded = Seq(Paths.get(in))
+        )
+    runIn(directory).orElse(runIn(in))
 
   /** Surfaces the generator's own accounting once per run, from the manifest it writes
     * (ruby_ast_gen 2.x). A generator that parses nothing still exits 0, so "0 parsed" is the only
@@ -185,13 +203,7 @@ class RubyAstGenRunner(config: Config) extends AstGenRunnerBase(config):
     */
   private lazy val astGenVersion: String =
       Seq("--version", "--parser-info").map { option =>
-          ExternalCommand
-              .runTool(
-                rbastgen,
-                Seq(option),
-                config.inputPath,
-                excluded = Seq(Paths.get(config.inputPath))
-              )
+          runGenerator(Seq(option), config.inputPath, System.getProperty("java.io.tmpdir"))
               .toOption
               .filter(_.nonEmpty)
               .map(_.map(_.trim).mkString("\n"))
