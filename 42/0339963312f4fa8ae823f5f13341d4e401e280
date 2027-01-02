@@ -1,0 +1,25 @@
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_0cb376f166bfad::t_61fcf6de6b7684 135,721,1492,1554,2702,2868-3213
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_0cb376f166bfad::t_5e978426668eb9 3460,3634-4001
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/dataflow/RubyFlowProgramsTests.scala
+  s_0cb376f166bfad::t_c0f965b290f3a7 11,104-106
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubySinks.scala
+  s_0cb376f166bfad::t_310d89f022e3fd 83-84,87-96,532-535,701-702,770-774,814-815
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "420339963312f4fa8ae823f5f13341d4e401e280",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
