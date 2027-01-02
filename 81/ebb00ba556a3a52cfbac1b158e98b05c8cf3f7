@@ -1,0 +1,29 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_49d41eca547e8b 354-358,371-375,381-382
+  s_0cb376f166bfad::t_f86faf27f416e0 383
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpUnusedParameters.scala
+  s_0cb376f166bfad::t_49d41eca547e8b 1-63
+  s_0cb376f166bfad::t_f8d556b390bba1 64-73
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/EasyTagsPass.scala
+  s_0cb376f166bfad::t_49d41eca547e8b 2006-2009
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_49d41eca547e8b 187-189,269-272
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_d566272215df4a 1744-1786
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "81ebb00ba556a3a52cfbac1b158e98b05c8cf3f7",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
