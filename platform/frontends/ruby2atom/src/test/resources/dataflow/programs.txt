@@ -5200,3 +5200,31 @@
 - class C1; def go; m = :system; log(m, params[:q]); end; end
 - class C1; def go; m = :system; o.send(m, 1); params[:q]; end; end
 - class D; def system(x) = x; end; class C1; def go; m = :system; D.new.send(m, params[:q]); end; end
+## Own methods that are named like a sink
+- class C1; def eval(x) = x; def go; eval(params[:q]); end; end
+- class C1; def redirect_to(x) = x; def go; redirect_to(params[:q]); end; end
++ class C1; def redirect_to(x) = super; def go; redirect_to(params[:q]); end; end
++ class C1; def redirect_to(x, **o); log(x); super(x, **o); end; def go; redirect_to(params[:q]); end; end
++ class C1; def eval(x) = Kernel.eval(x); def go; eval(params[:q]); end; end
+- class Ev; def eval(x) = x.size; end; class C1; def go; Ev.new.eval(params[:q]); end; end
++ class C1; def eval(x) = x; end; class D1; def go; eval(params[:q]); end; end
+- class C1; def render(x) = x; def go; render(inline: params[:q]); end; end
+- class C1; def system(x); puts x.size; end; def go; system(params[:q]); end; end
+- class C1; def open(x); 1; end; def go; self.open(params[:q]); end; end
++ class C1; def system(x); `#{x}`; end; def go; system(params[:q]); end; end
++ class C1; def system(*a); Kernel.system(*a); end; def go; system(params[:q]); end; end
++ class C1; def system(*); super; end; def go; system(params[:q]); end; end
++ class P; def system(x); super(x); end; end; class C1 < P; def system(x); super; end; def go; system(params[:q]); end; end
++ class C1; def execute(s); @db.execute(s); end; def go; execute("a #{params[:q]}"); end; end
+- class C1; def execute(s); s.size; end; def go; execute("a #{params[:q]}"); end; end
++ class C1; def html_safe(x); x; end; def go; raw(params[:q]); end; end
++ class C1; alias old_system system; def system(x); old_system(x); end; def go; system(params[:q]); end; end
++ module Wrap; def system(x); super(x); end; end; class C1; include Wrap; def go; system(params[:q]); end; end
++ class C1; def redirect_to(u); response.redirect(u); end; def go; redirect_to(params[:q]); end; end
++ class C1; def redirect_to(u); @location = u; end; def go; redirect_to(params[:q]); end; end
++ class C1; def sh(*c); rake_sys(*c); end; def go; sh("a #{params[:q]}"); end; end
++ class C1; def sh(*c); system(*c); end; def go; sh("a #{params[:q]}"); end; end
+- class Node; def initialize(l); @l = l; end; def eval(env); @l.eval(env); end; end; class C1; def go; Node.new(1).eval(params[:q]); end; end
++ class Node; def eval(s); binding.eval(s); end; end; class C1; def go; Node.new.eval(params[:q]); end; end
++ class Node; def eval(s); TOPLEVEL_BINDING.eval(s); end; end; class C1; def go; Node.new.eval(params[:q]); end; end
++ class C1; def eval(s); @binding.eval(s); end; def go; eval(params[:q]); end; end

@@ -116,6 +116,17 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
         }
     }
 
+    // `super` in a method `system` that no class above has is the method of Kernel
+    cpg.call.nameExact("super").filter(c => RunsText.contains(c.method.name)).foreach { call =>
+        if index.calleesOf(Called(call, call.name, call.argument.l)).isEmpty then
+          builder.setNodeProperty(call, PropertyNames.NAME, call.method.name)
+          builder.setNodeProperty(
+            call,
+            PropertyNames.METHOD_FULL_NAME,
+            s"$KernelPrefix${call.method.name}"
+          )
+    }
+
     // `User.new(attributes)` of a class that leaves its constructor to `ActiveRecord::Base`
     cpg.call.nameExact("initialize").foreach { call =>
         index.libraryConstructorOf(call).foreach(
@@ -257,8 +268,17 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
   private def callsNamedLikeKernel(index: MethodIndex): Iterator[Call] =
       cpg.call.filter(call =>
           isOfKernel(call) && index.declares(call.name) && index.isOnSelf(call) &&
-              index.isMethodAround(call)
+              index.isMethodAround(call) && !isAliasBefore(call)
       )
+
+  /** `alias run_program system` in front of `def system(x)` is still the method of Kernel. */
+  private def isAliasBefore(call: Call): Boolean =
+    val method = call.method
+    method.name != call.name && method.code.endsWith("(*args, &block)") &&
+    method.code.startsWith("def ") && call.code.startsWith(s"${call.name}(") &&
+    cpg.method.nameExact(call.name).filter(m =>
+        m.astParentFullName == method.astParentFullName && m.filename == method.filename
+    ).forall(_.lineNumber.exists(line => method.lineNumber.exists(line.intValue >= _.intValue)))
 end RubyCallLinker
 
 object RubyCallLinker:

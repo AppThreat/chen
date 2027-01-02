@@ -36,7 +36,34 @@ class RubySinks(atom: Cpg):
         xml,
         directories,
         patterns
-      ).flatten
+      ).flatten.filterNot(sink => isOwnMethod(sink.call))
+
+  /** `eval(tree)` in a class with a method `eval` of its own. The methods of Kernel that the own
+    * one calls are sinks themselves. What a library does with a value is not always seen, so that a
+    * `redirect_to` of the project is left out only when it hands the value to nothing.
+    */
+  private def isOwnMethod(call: Call): Boolean =
+      isOnPart(call) || call.name != "initialize" && !call.name.startsWith("<operator>") && {
+          val own = call._callOut.collect { case m: Method if !m.isExternal => m }.toList
+          own.nonEmpty &&
+          RubyReceiver.textOf(call, call.name).matches("|self|[A-Z]\\w*\\.new.*") &&
+          own.forall { m =>
+            val calls = m.ast.isCall.l
+            m.name == call.name && !calls.exists(_.name == "super") &&
+            (OfKernel.contains(call.name) ||
+                !calls.exists(c =>
+                    c.name == Operators.assignment || c.argument.exists(_.argumentIndex > 0) &&
+                        !c.name.startsWith("<operator>")
+                ))
+          }
+      }
+
+  /** `@left.eval(scope)` in the `eval` of a tree, which the parts of the tree have as well */
+  private def isOnPart(call: Call): Boolean =
+      call.name == "eval" && call.method.name == call.name && call.method.parameter.size > 1 &&
+          !RubyReceiver.textOf(call, call.name).matches("|self|Kernel|(?i).*(binding|context|vm).*")
+
+  private val OfKernel = Set("eval", "system", "exec", "spawn", "open", "load", "require")
 
   private def whole(calls: Iterator[Call], tags: String*): Iterator[Sink] =
       calls.map(Sink(_, Nil, tags))
