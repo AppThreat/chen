@@ -83,14 +83,10 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
     cpg.call.nameExact(SendCalls.toSeq*).foreach { call =>
         call.argumentOption(1).filterNot(_.isInstanceOf[Literal]).foreach { name =>
           val passed = call.argument.filterNot(_ == name).l
-          val callees = namesHeld.in(name).toList.sorted.flatMap(n =>
-              index.calleesOf(Called(call, n, passed)) match
-                case single :: Nil => index.method(single)
-                case _             => None
-          ).distinct
-          callees.headOption.foreach { first =>
-            builder.setNodeProperty(call, PropertyNames.NAME, first.name)
-            builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, first.fullName)
+          val names  = namesHeld.in(name).toList.sorted
+          def becomes(calledName: String, fullName: String): Unit =
+            builder.setNodeProperty(call, PropertyNames.NAME, calledName)
+            builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, fullName)
             builder.setNodeProperty(name, PropertyNames.ARGUMENT_INDEX, -1: Integer)
             passed.filter(_.argumentIndex > 1).foreach(a =>
                 builder.setNodeProperty(
@@ -99,8 +95,24 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
                   (a.argumentIndex - 1): Integer
                 )
             )
-            callees.tail.foreach(builder.addEdge(call, _, EdgeTypes.CALL))
-          }
+          val callees = names.flatMap(n =>
+              index.calleesOf(Called(call, n, passed)) match
+                case single :: Nil => index.method(single)
+                case _             => None
+          ).distinct
+          callees match
+            case first :: others =>
+                becomes(first.name, first.fullName)
+                others.foreach(builder.addEdge(call, _, EdgeTypes.CALL))
+            case Nil =>
+                // `name = :system; send(name, x)`. Of several methods the call is named after the
+                // one that runs what it is given.
+                val onKernel = index.isOnSelf(call) || call.code.contains("Kernel")
+                names.find(n => onKernel && RunsText.contains(n)) match
+                  case Some(n) => becomes(n, s"$KernelPrefix$n")
+                  case _ if names.sizeIs == 1 =>
+                      becomes(names.head, XDefines.DynamicCallUnknownFullName)
+                  case _ =>
         }
     }
 
@@ -251,7 +263,12 @@ end RubyCallLinker
 
 object RubyCallLinker:
 
-  private def isOfKernel(call: Call): Boolean = call.methodFullName.startsWith("__core.Kernel.")
+  private val KernelPrefix = "__core.Kernel."
+
+  private def isOfKernel(call: Call): Boolean = call.methodFullName.startsWith(KernelPrefix)
+
+  /** The methods of Kernel that run what they are given as a program or as code. */
+  private val RunsText = Set("system", "exec", "spawn", "eval")
 
   private val SendCalls = Set("send", "public_send", "__send__")
 

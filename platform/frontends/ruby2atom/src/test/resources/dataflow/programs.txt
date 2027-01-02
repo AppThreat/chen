@@ -5187,3 +5187,16 @@
 + class C1; def go; st, out = s9(params[:q]); system(out); end; def s9(x); return 1, x; end; end
 + class A; def add(x); system(x); end; end; class B; def add(x); 1; end; end; class C1; def go; A.new.tap { |zz| zz.add(params[:q]) }; end; end
 - class A; def add(x); system(x); end; end; class B; def add(x); 1; end; end; class C1; def go; B.new.tap { |yy| yy.add(params[:q]) }; end; end
+## send with a name of Kernel that a variable holds
++ class C1; def go; m = :system; send(m, params[:q]); end; end
++ class C1; def go; m = z ? :system : :puts; send(m, params[:q]); end; end
++ class C1; M = {a: :eval}; def go; send(M[:a], params[:q]); end; end
++ class C1; def go; m = :exec; Kernel.public_send(m, params[:q]); end; end
+- class C1; def go; m = :puts; send(m, params[:q]); end; end
+- class C1; def go; m = :system; send(m, "ls", 1); params[:q]; end; end
++ class C1; def go; m = :system; public_send(m, *params[:q]); end; end
++ class C1; def go; %i[system exec].each { |m| send(m, params[:q]) }; end; end
++ class C1; def go; m = :instance_eval; send(m, params[:q]); end; end
+- class C1; def go; m = :system; log(m, params[:q]); end; end
+- class C1; def go; m = :system; o.send(m, 1); params[:q]; end; end
+- class D; def system(x) = x; end; class C1; def go; m = :system; D.new.send(m, params[:q]); end; end
