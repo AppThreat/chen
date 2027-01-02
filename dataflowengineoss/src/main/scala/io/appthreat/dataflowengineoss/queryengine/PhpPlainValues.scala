@@ -341,11 +341,14 @@ private[queryengine] object PhpPlainValues:
     *
     * @param isSink
     *   whether the query begins at `node`
+    * @param asked
+    *   the element of `node` that is read next, see [[FieldAsked]]
     */
   def without(
     node: StoredNode,
     parents: Vector[PathElement],
-    isSink: Boolean
+    isSink: Boolean,
+    asked: Option[String]
   ): Vector[PathElement] =
     val held = node match
       case call: Call if !isSink && isPlain(call) => parents.filterNot(isArgumentOf(_, call))
@@ -361,6 +364,9 @@ private[queryengine] object PhpPlainValues:
                   isArgumentOf(p, call) && p.node.asInstanceOf[Expression].argumentIndex != query
               )
           )
+      case variable: Identifier if !isSink && becomesPlain(variable) => Vector.empty
+      case matches: Identifier if asked.exists(isNumberMatched(matches, _)) =>
+          parents.filterNot(p => matches.inCall.exists(isArgumentOf(p, _)))
       // what a function does not write holds nothing of its other arguments
       case argument: Expression =>
           argument.inCall.nextOption().fold(parents) { call =>
@@ -377,6 +383,27 @@ private[queryengine] object PhpPlainValues:
       case _ => parents
     held.filterNot(p => isUnset(p.node, node))
   end without
+
+  /** `settype($x, "integer")` */
+  private def becomesPlain(variable: Identifier): Boolean =
+      variable.argumentIndex == 1 && variable.inCall.exists(call =>
+          call.name == "settype" && call.methodFullName == call.name && isPhp(call) &&
+              call.argumentOption(2).flatMap(PhpCallbacks.literal).exists(t =>
+                  PlainTypes.contains(t.toLowerCase)
+              )
+      )
+
+  /** Whether the part of `$m` that is read was matched by `(\d+)`, as `$m[1]` is after
+    * `preg_match('/id=(\d+)/', $x, $m)`.
+    */
+  private def isNumberMatched(matches: Identifier, asked: String): Boolean =
+      matches.argumentIndex == 3 && matches.inCall.exists(call =>
+          (call.name == "preg_match" || call.name == "preg_match_all" && call.argument.size == 3) &&
+              call.methodFullName == call.name && isPhp(call) &&
+              call.argumentOption(1).flatMap(PhpCallbacks.literal).exists(pattern =>
+                  FieldAsked.elementName(asked).exists(PhpPatterns.isNumberGroup(pattern, _))
+              )
+      )
 
   /** Whether nothing of what `call` is given is in its result or is written by it. */
   def onlyTests(call: Call): Boolean = isPlain(call) && !Writers.contains(call.name)

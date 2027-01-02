@@ -134,7 +134,8 @@ class TaskSolver(
             withoutFunctionCalledBack(FieldAsked.narrow(curNode, parents, asked)),
             asked
           ),
-          isSink
+          isSink,
+          asked
         )
 
     /** Whether the query, and not only this task of it, begins at the node. */

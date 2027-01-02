@@ -38,7 +38,10 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
   // The class a variable holds, by declaration alone (see VariableTypes), and the class each
   // property of the enclosing class declares, for naming `$x->m()` and `$this->p->m()` calls.
   private var variableTypes: Map[String, String] = Map.empty
-  private var propertyTypes: Map[String, String] = Map.empty
+
+  /** The parameters of the function whose body is being read, none outside of functions. */
+  private var enclosingParams: Option[List[PhpParam]] = None
+  private var propertyTypes: Map[String, String]      = Map.empty
 
   /** The methods of the class being lowered that are called on an object. */
   private var objectMethods: Set[String] = Set.empty
@@ -273,8 +276,9 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val signature = s"$UnresolvedSignature(${decl.params.size})"
 
-    val parameters = thisParam.toList ++ decl.params.zipWithIndex.map { case (param, idx) =>
-        astForParam(param, idx + 1)
+    val undeclared = undeclaredParam(decl)
+    val parameters = thisParam.toList ++ (decl.params ++ undeclared).zipWithIndex.map {
+        case (param, idx) => astForParam(param, idx + 1)
     }
 
     val constructorModifier = Option.when(isConstructor)(ModifierTypes.CONSTRUCTOR)
@@ -288,7 +292,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       case Nil  => ""
       case mods => s"${mods.mkString(" ")} "
     val methodCode =
-        s"${modifierString}function $methodName(${parameters.map(_.rootCodeOrEmpty).mkString(",")})"
+        s"${modifierString}function $methodName(${parameters.dropRight(undeclared.size).map(_.rootCodeOrEmpty).mkString(",")})"
 
     val method = methodNode(decl, methodName, methodCode, fullName, Some(signature), filename)
 
@@ -297,8 +301,13 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val returnType = decl.returnType.map(_.name).getOrElse(TypeConstants.Any)
 
+    val outerParams = enclosingParams
+    enclosingParams = Option.unless(methodName == NamespaceTraversal.globalNamespaceName)(
+      (decl.params ++ undeclared).toList
+    )
     val methodBodyStmts = bodyPrefixAsts ++ decl.stmts.flatMap(astsForStmt)
-    val methodReturn    = newMethodReturnNode(returnType, line = line(decl), column = column(decl))
+    enclosingParams = outerParams
+    val methodReturn = newMethodReturnNode(returnType, line = line(decl), column = column(decl))
     decl.returnType.foreach(t => tagWrittenNames(methodReturn, t.members, "decltype"))
 
     val methodBody = blockAst(blockNode(decl), methodBodyStmts)
@@ -318,6 +327,68 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       annotationAsts
     )
   end astForMethodDecl
+
+  /** The parameter that takes the arguments no declared one does, for a function that reads them
+    * with `func_get_args()` or `func_get_arg()`.
+    */
+  private def undeclaredParam(decl: PhpMethodDecl): Option[PhpParam] =
+    def reads(value: Any): Boolean = value match
+      case call: PhpCallExpr if readsPassedArguments(call)            => true
+      case _: PhpClosureExpr | _: PhpMethodDecl | _: PhpClassLikeStmt => false
+      case it: Iterable[?]                                            => it.exists(reads)
+      case p: Product => p.productIterator.exists(reads)
+      case _          => false
+    Option.when(
+      decl.name.name != NamespaceTraversal.globalNamespaceName &&
+          !decl.params.exists(_.isVariadic) && reads(decl.stmts)
+    )(
+      PhpParam(
+        NameConstants.UndeclaredArguments,
+        paramType = None,
+        byRef = false,
+        isVariadic = true,
+        default = None,
+        flags = 0,
+        attributes = decl.attributes
+      )
+    )
+  end undeclaredParam
+
+  private def readsPassedArguments(call: PhpCallExpr): Boolean =
+      call.target.isEmpty && (call.methodName match
+        case PhpNameExpr("func_get_args", _, _) => call.args.isEmpty
+        case PhpNameExpr("func_get_arg", _, _)  => call.args.size == 1
+        case _                                  => false
+      )
+
+  /** `func_get_args()` is the array of the parameters' values followed by the arguments that no
+    * parameter takes, and `func_get_arg(n)` is its element `n`.
+    */
+  private def passedArguments(call: PhpCallExpr): Option[PhpExpr] =
+      enclosingParams.filter(_ => readsPassedArguments(call)).map { params =>
+        val at                              = call.attributes
+        def variable(p: PhpParam)           = PhpVariable(PhpNameExpr(p.name, at), at)
+        val (variadic, declared)            = params.partition(_.isVariadic)
+        def element(a: PhpExpr, i: PhpExpr) = PhpArrayDimFetchExpr(a, Option(i), at)
+        def all: PhpExpr = (declared, variadic) match
+          case (Nil, rest :: _) => variable(rest)
+          case _ =>
+              PhpArrayExpr(
+                params.map(p =>
+                    Option(PhpArrayItem(None, variable(p), byRef = false, p.isVariadic, at))
+                ),
+                at
+              )
+        call.args.headOption match
+          case Some(PhpArg(PhpInt(index, _), _, _, _, _)) if index.toIntOption.isDefined =>
+              declared.lift(index.toInt).map(variable).getOrElse(
+                variadic.headOption.fold(all)(rest =>
+                    element(variable(rest), PhpInt((index.toInt - declared.size).toString, at))
+                )
+              )
+          case Some(PhpArg(index, _, _, _, _)) => element(all, index)
+          case _                               => all
+      }
 
   /** The variables of `decl` whose class is declared: parameters with a single class type and
     * locals only ever assigned `new` of one class, none written otherwise, plus the variables a
@@ -405,7 +476,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
   private def astForExpr(expr: PhpExpr): Ast =
       expr match
-        case funcCallExpr: PhpCallExpr       => astForCall(funcCallExpr)
+        case funcCallExpr: PhpCallExpr =>
+            passedArguments(funcCallExpr).fold(astForCall(funcCallExpr))(astForExpr)
         case variableExpr: PhpVariable       => astForVariableExpr(variableExpr)
         case nameExpr: PhpNameExpr           => astForNameExpr(nameExpr)
         case assignExpr: PhpAssignment       => astForAssignment(assignExpr)
@@ -2602,15 +2674,16 @@ object AstCreator:
     val VariadicPlaceholder: String = "PhpVariadicPlaceholder"
 
   object NameConstants:
-    val Default: String      = "default"
-    val HaltCompiler: String = "__halt_compiler"
-    val This: String         = "this"
-    val Unknown: String      = "UNKNOWN"
-    val Closure: String      = "__closure"
-    val Class: String        = "class"
-    val True: String         = "true";
-    val False: String        = "false";
-    val NullName: String     = "null";
+    val Default: String             = "default"
+    val HaltCompiler: String        = "__halt_compiler"
+    val This: String                = "this"
+    val Unknown: String             = "UNKNOWN"
+    val Closure: String             = "__closure"
+    val Class: String               = "class"
+    val True: String                = "true";
+    val False: String               = "false";
+    val NullName: String            = "null";
+    val UndeclaredArguments: String = "func_get_args"
 
     def isBoolean(name: String): Boolean =
         List(True, False).contains(name)

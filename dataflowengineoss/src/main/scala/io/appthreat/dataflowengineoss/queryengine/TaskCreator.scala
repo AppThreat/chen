@@ -80,11 +80,13 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
           ArgumentBinding.isKeywordVariadic(param) &&
               !inCallee.exists(_.isInstanceOf[MethodParameterOut])
         )(inCallee.headOption.flatMap(ArgumentBinding.keyRead(_, inCallee.lift(1)))).flatten
+        lazy val element = fieldAskedOf(param, result.path.tail)
         def readByKey(args: List[Expression]): List[Expression] =
             args.filter(arg =>
                 key.forall(k =>
                     arg.argumentName.forall(n => n == k || n == ArgumentBinding.MappingUnpackName)
-                )
+                ) && (!PhpCollectedArguments.collects(arg, param) ||
+                    FieldAsked.mayBeElement(arg, param, element))
             )
         result.callSiteStack match
           case callSite :: tail if !isReachedBySharing(param, callSite) =>
@@ -158,7 +160,12 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                     withinExpansionLimit(args.toVector.map { arg =>
                         ReachableByTask(
                           result.taskStack :+
-                              TaskFingerprint(arg, result.callSiteStack, callDepth),
+                              TaskFingerprint(
+                                arg,
+                                result.callSiteStack,
+                                callDepth,
+                                if ArgumentBinding.isPhp(arg) then fieldAskedOf(arg, path) else None
+                              ),
                           path
                         )
                     })

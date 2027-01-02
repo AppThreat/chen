@@ -226,6 +226,43 @@ object PhpCallbacks:
       }.distinct
   end argumentsBinding
 
+  /** What a parameter of the function called back is, of the argument that binds it. */
+  enum Part:
+    case Whole, AnElement, AKey
+
+  private val OverElements =
+      Set("array_map", "array_walk", "usort", "uasort", "array_reduce") ++
+          Set("array_find", "array_find_key", "array_any", "array_all")
+  private val PassesKeySecond =
+      Set("array_walk", "array_find", "array_find_key", "array_any", "array_all")
+
+  /** What `param` holds of `argument`, an argument of `call` that binds it: a row of `$rows` in
+    * `array_map(fn($row) => ..., $rows)`. None when it is not known.
+    */
+  def partOf(call: Call, argument: Expression, param: MethodParameterIn): Option[Part] =
+    val name = lower(call.name)
+    name match
+      case "array_filter" =>
+          argumentOf(call, 3).map(_.code.stripPrefix("\\")) match
+            case None                         => Some(Part.AnElement)
+            case Some("ARRAY_FILTER_USE_KEY") => Some(Part.AKey)
+            case Some("ARRAY_FILTER_USE_BOTH") =>
+                Some(if param.index == 1 then Part.AnElement else Part.AKey)
+            case _ => None
+      case "uksort"                                                     => Some(Part.AKey)
+      case "array_walk" | "array_reduce" if argument.argumentIndex == 3 => Some(Part.Whole)
+      case _ if PassesKeySecond.contains(name) && param.index == 2      => Some(Part.AKey)
+      case _ if OverElements.contains(name)                             => Some(Part.AnElement)
+      case _ =>
+          of(call).filter(_ => !param.isVariadic).map(_.passes(param.index)).collect {
+              case passed if passed.forall(p => p.isInstanceOf[Shifted] || p == PreviousResult) =>
+                  Part.Whole
+          }
+  end partOf
+
+  private def argumentOf(call: Call, index: Int): Option[Expression] =
+      call._argumentOut.collectFirst { case e: Expression if e.argumentIndex == index => e }
+
   /** The elements an array written in place passes to `param`, or the whole of any other array. */
   private def elementsFor(array: Expression, param: MethodParameterIn): List[Expression] =
       elementsOf(array) match

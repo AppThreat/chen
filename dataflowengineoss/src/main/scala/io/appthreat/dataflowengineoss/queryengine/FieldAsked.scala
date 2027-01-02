@@ -4,7 +4,7 @@ import io.appthreat.dataflowengineoss.passes.reachingdef.PhpDefUse
 import io.shiftleft.codepropertygraph.generated.{ControlStructureTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.ArgumentBinding
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks}
 
 import scala.annotation.tailrec
 
@@ -40,8 +40,19 @@ object FieldAsked:
     "array_unique"
   )
   private val JoinsArrays = Set("array_replace")
-  private val AnyName     = "\u0003"
-  private val AnyElement  = s"$ElementMark$AnyName"
+  // these give the elements other numbers, in the array that they are passed
+  private val Renumbers = Set(
+    "array_multisort",
+    "array_shift",
+    "array_splice",
+    "array_unshift",
+    "rsort",
+    "shuffle",
+    "sort",
+    "usort"
+  )
+  private val AnyName    = "\u0003"
+  private val AnyElement = s"$ElementMark$AnyName"
   private val ElementFunctions =
       Set("array_pop", "array_shift", "current", "end", "next", "prev", "reset")
   private val Transparent = Set(Operators.cast, Operators.notNullAssert, "<operator>.await")
@@ -143,6 +154,13 @@ object FieldAsked:
         case Some(base: Call) => partsOf(base, array, access :: inner)
         case _                => Nil
 
+  /** The key of the first element of `asked`, if it is a known one. */
+  def elementName(asked: String): Option[String] =
+    val first = asked.takeWhile(_ != '.')
+    Option.when(isElement(first) && first != KeysOnly && first != AnyElement)(
+      first.drop(1).replace(DotInKey, '.')
+    )
+
   /** Whether the field is the element of an array. */
   def isElement(field: String): Boolean = field.headOption.contains(ElementMark)
 
@@ -185,10 +203,17 @@ object FieldAsked:
           path.keys.drop(of.keys.size).zip(wanted).dropWhile((key, name) =>
               if name == AnyName then !key.exists(_.startsWith("->"))
               else key.exists(k => k.stripPrefix("->").replace('.', DotInKey) == name)
-          ).headOption.flatMap(_._1).exists(!_.startsWith("->")) && !isUnpacked(access)
+          ).headOption.exists((key, name) =>
+              key.exists(k =>
+                  !k.startsWith("->") && (!isUnpacked(access) || isNumberBelow(name, k))
+              )
+          )
       }
 
-  /** `[...$b]` has every element of `$b`, whatever position it is written at. */
+  private def isNumberBelow(name: String, position: String): Boolean =
+      name.toIntOption.exists(n => position.toIntOption.exists(n < _))
+
+  /** `["x", ...$b]` has every element of `$b`, those with a number from that position on. */
   private def isUnpacked(element: Call): Boolean =
       element.argumentIndex == 1 && element.inCall.flatMap(_.argumentOption(2)).exists {
           case value: Call => ArgumentBinding.IterableUnpackCalls.contains(value.name)
@@ -261,7 +286,8 @@ object FieldAsked:
         else read ++ fields
     if read.sizeIs >= MaxFields then read
     else if rest eq end then
-      if beyond.startsWith(inside) then found(beyond.drop(inside.size)) else read
+      if leadsInto(beyond, inside) then found(beyond.drop(inside.size)) else read
+    else if renumbers(here) && !isCallOf(rest.head.node, here) then read
     else
       val after = rest.tail
       rest.head.node match
@@ -282,7 +308,7 @@ object FieldAsked:
             walk(next, after, end, name, inside, read, beyond, stands)
         case next: Call if isFieldAccess(next) && fieldsDown(next, here, name).isDefined =>
             val fields = fieldsDown(next, here, name).get
-            if fields.startsWith(inside) then
+            if leadsInto(fields, inside) then
               val added = found(fields.drop(inside.size))
               if added == read && fields.sizeIs > inside.size then read
               else walk(next, after, end, Some(next.code), Nil, added, beyond, Nil)
@@ -302,6 +328,12 @@ object FieldAsked:
             else if isElement(inside.head) then
               walk(next, after, end, None, inside.tail, read, beyond, Nil)
             else read
+        case next: Call if columnOf(next, here).isDefined =>
+            val column = columnOf(next, here).get
+            inside match
+              case Nil                         => read :+ AnyElement :+ column
+              case List(row) if isElement(row) => read :+ column
+              case _                           => read
         case next: Call if keepsKeys(next, here) =>
             walk(next, after, end, None, inside, read, beyond, stands)
         // an element with a number gets another one
@@ -315,6 +347,14 @@ object FieldAsked:
             walk(next, after, end, nameOf(next), AnyElement :: inside, read, beyond, stands)
         case next: Expression if isAssignedFrom(next, here) && nameOf(next).isDefined =>
             walk(next, after, end, nameOf(next), inside, read, beyond, stands)
+        case next: Call if sameElement(next, here).isDefined =>
+            val fields = sameElement(next, here).get
+            if leadsInto(fields, inside) then
+              val added = read ++ fields.drop(inside.size)
+              walk(next, after, end, Some(next.code), Nil, added, beyond, Nil)
+            else if inside.startsWith(fields) then
+              walk(next, after, end, Some(next.code), inside.drop(fields.size), read, beyond, Nil)
+            else read
         case next: Identifier if name.contains(next.name) =>
             walk(next, after, end, name, inside, read, beyond, stands)
         case next if holds(next, here) =>
@@ -325,8 +365,26 @@ object FieldAsked:
             walk(next, after, end, Some(next.name), inside, read, beyond, stands)
         // `call_user_func([$o, "get"])` has the object in an array
         case next: MethodParameterIn if isObjectOfCallback(next, here) => read
+        case next: MethodParameterIn if calledBackWith(here, next).isDefined =>
+            val (call, argument) = calledBackWith(here, next).get
+            PhpCallbacks.partOf(call, argument, next) match
+              case Some(PhpCallbacks.Part.Whole) =>
+                  walk(next, after, end, Some(next.name), inside, read, beyond, stands)
+              case Some(PhpCallbacks.Part.AKey) if inside.isEmpty => read :+ KeysOnly
+              case Some(PhpCallbacks.Part.AnElement) if inside.isEmpty =>
+                  walk(next, after, end, Some(next.name), Nil, read :+ AnyElement, beyond, Nil)
+              case Some(PhpCallbacks.Part.AnElement) if isElement(inside.head) =>
+                  walk(next, after, end, Some(next.name), inside.tail, read, beyond, Nil)
+              case _ => read
         case next: MethodParameterIn if here.isInstanceOf[Expression] =>
-            walk(next, after, end, Some(next.name), inside, read, beyond, stands)
+            val argument = here.asInstanceOf[Expression]
+            if PhpCollectedArguments.collects(argument, next) then
+              PhpCollectedArguments.keyOf(argument, next) match
+                case Some(key) =>
+                    val members = elementCalled(key) :: inside
+                    walk(next, after, end, Some(next.name), members, read, beyond, stands)
+                case None => read
+            else walk(next, after, end, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterOut if name.contains(next.name) =>
             walk(next, after, end, name, inside, read, beyond, stands)
         case next: Expression if here.isInstanceOf[MethodParameterOut] =>
@@ -342,12 +400,26 @@ object FieldAsked:
             )
         case next: Block if name.isDefined && nameOf(next) == name =>
             walk(next, after, end, name, inside, read, beyond, stands)
+        // what the function called back returns is an element of the result
+        case next: Call
+            if here.isInstanceOf[MethodReturn] && next.name == "array_map" &&
+                ArgumentBinding.isPhp(next) && PhpCallbacks.of(next).isDefined =>
+            walk(next, after, end, None, AnyElement :: inside, read, beyond, Nil)
         case next if standsFor(next, here) =>
             walk(next, after, end, None, inside, read, beyond, stands)
         case _ => read
       end match
     end if
   end walk
+
+  /** Whether the read of `fields` goes through the place `inside`. Any element may be the one with
+    * a known key.
+    */
+  private def leadsInto(fields: List[String], inside: List[String]): Boolean =
+      fields.sizeCompare(inside) >= 0 && fields.zip(inside).forall((read, held) =>
+          read == held || read == AnyElement && isElement(held) && held != KeysOnly ||
+              held == AnyElement && isElement(read) && read != KeysOnly
+      )
 
   private def walkOn(
     here: Call,
@@ -372,6 +444,58 @@ object FieldAsked:
   private def numbersAnew(call: Call, array: AstNode): Boolean =
       call.name == "array_merge" && call.methodFullName == call.name &&
           ArgumentBinding.isPhp(call) && call.argument.exists(_ == array)
+
+  /** The elements that lead from `written` to `access`, where the one is read under another name of
+    * the array than it was written with: none from `$a["x"]` to `$b["x"]`, and `y` from there to
+    * `$b["x"]["y"]`, after `$b = $a`.
+    */
+  private def sameElement(access: Call, written: AstNode): Option[List[String]] =
+      written match
+        case from: Call
+            if access.name == Operators.indexAccess && from.name == Operators.indexAccess &&
+                ArgumentBinding.isPhp(access) =>
+            for
+              a <- PhpDefUse.pathOf(from)
+              b <- PhpDefUse.pathOf(access)
+              if a.variable != b.variable && b.keys.startsWith(a.keys)
+              keys = b.keys.drop(a.keys.size)
+              if (a.keys ++ keys).forall(_.exists(k => k.nonEmpty && !k.startsWith("->")))
+            yield keys.flatten.map(elementCalled)
+        case _ => None
+
+  /** Whether `array` is given to a function that numbers its elements anew. */
+  private def renumbers(array: AstNode): Boolean =
+      array match
+        case i: Identifier if ArgumentBinding.isPhp(i) =>
+            i.inCall.exists(c =>
+                Renumbers.contains(c.name) && c.methodFullName == c.name &&
+                    (i.argumentIndex == 1 || c.name == "array_multisort")
+            )
+        case _ => false
+
+  private def isCallOf(node: AstNode, argument: AstNode): Boolean =
+      argument match
+        case e: Expression => e.inCall.contains(node)
+        case _             => false
+
+  /** The call that hands `argument` to the function it calls back, the one of `param`. */
+  private def calledBackWith(
+    argument: AstNode,
+    param: MethodParameterIn
+  ): Option[(Call, Expression)] =
+      argument match
+        case e: Expression if param.index > 0 && ArgumentBinding.isPhp(param) =>
+            e.inCall.find(PhpCallbacks.of(_, param.method).isDefined).map(_ -> e)
+        case _ => None
+
+  /** `array_column($rows, "id")` */
+  private def columnOf(call: Call, array: AstNode): Option[String] =
+      Option.when(
+        call.name == "array_column" && call.methodFullName == call.name &&
+            call.argument.size == 2 && ArgumentBinding.isPhp(call) &&
+            call.argumentOption(1).contains(array)
+      )(call.argumentOption(2).collect { case key: Literal => key }.flatMap(PhpCallbacks.literal))
+          .flatten.filter(_.nonEmpty).map(elementCalled)
 
   /** `array_keys($a)`, and the `$k` of `foreach ($a as $k => $v)`. */
   private def readsKeys(call: Call, array: AstNode): Boolean =
@@ -438,7 +562,18 @@ object FieldAsked:
   /** The element that `$o["a"]` or `$o[0]` reads. */
   private def elementKey(access: Call): Option[String] =
       access.argumentOption(2).flatMap(PhpDefUse.literalValue).filter(_.nonEmpty)
-          .map(key => s"$ElementMark${key.replace('.', DotInKey)}")
+          .map(elementCalled)
+
+  private def elementCalled(key: String): String = s"$ElementMark${key.replace('.', DotInKey)}"
+
+  /** Whether a PHP array holds `argument`, one of those it collects in the parameter `param`, under
+    * the key that is `asked` for, or may hold it there.
+    */
+  def mayBeElement(argument: Expression, param: MethodParameterIn, asked: Option[String]): Boolean =
+    val first = asked.map(_.takeWhile(_ != '.')).filter(f =>
+        isElement(f) && f != KeysOnly && f != AnyElement
+    )
+    first.forall(f => PhpCollectedArguments.keyOf(argument, param).forall(elementCalled(_) == f))
 
   // the first argument, which bytecode numbers -1 and every other frontend 1
   private def base(access: Call): Option[Expression] = access.argument.headOption
