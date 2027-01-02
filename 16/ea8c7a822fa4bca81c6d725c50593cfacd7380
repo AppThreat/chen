@@ -1,0 +1,23 @@
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonToNodeCreator.scala
+  s_e2efdd49f2b559::t_58fff7211252c7 1425,1429-1446
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_e2efdd49f2b559::t_5678ecc98b3277 4183-4190
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_e2efdd49f2b559::t_89433030aed7ae 5058-5066
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "16ea8c7a822fa4bca81c6d725c50593cfacd7380",
+  "prompts": {},
+  "sessions": {
+    "s_e2efdd49f2b559": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37b9288b-9568-4149-9642-87554adec5cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
