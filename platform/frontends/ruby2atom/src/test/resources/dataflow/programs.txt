@@ -5332,3 +5332,9 @@
 - class U5 < ActiveRecord::Base; after_save { system(nme) }; end; class C1; def go; U5.create { |u| u.nmf = params[:q] }; end; end
 - class U6 < ActiveRecord::Base; after_save { system(nmg) }; end; class V6 < ActiveRecord::Base; end; class C1; def go; V6.create { |u| u.nmg = params[:q] }; end; end
 - class U7 < ActiveRecord::Base; after_save { system(nmh) }; end; class C1; def go; [OpenStruct.new].each { |u| u.nmh = params[:q] }; U7.create { |u| u.x = 1 }; end; end
+## Instance variables of a class itself
++ class C1; def a; self.class.instance_variable_set(:@x, params[:q]); end; def b; system(self.class.instance_variable_get(:@x)); end; end
++ class C1; def self.a(x); instance_variable_set(:@x, x); end; def self.b; system(@x); end; end; class D1; def go; C1.a(params[:q]); C1.b; end; end
++ class C1; class << self; attr_accessor :x; end; end; class D1; def a; C1.instance_variable_set(:@x, params[:q]); end; def b; system(C1.x); end; end
+- class C1; def a; self.class.instance_variable_set(:@x, params[:q]); end; def b; system(self.class.instance_variable_get(:@y)); end; end
+- class C1; def a; self.class.instance_variable_set(:@x, params[:q]); end; def b; system(instance_variable_get(:@x)); end; end

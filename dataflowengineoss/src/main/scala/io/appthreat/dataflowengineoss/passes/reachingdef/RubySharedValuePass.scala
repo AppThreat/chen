@@ -729,6 +729,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               read  <- reads.iterator
               if write.at != read.at && near(write, read) && write.overlaps(read)
               if !isOfClass(write) || read.at != read.variable
+              if !areOfClassAndObject(write, read) && !areOfClassAndObject(read, write)
               if write.key.isDefined || !read.variable.isInstanceOf[TypeRef]
               // what `@user.tags << x` changes is read through an element of `@user`
               if !isInside(write) || read.at != read.variable
@@ -1415,6 +1416,14 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     case c: Call => c.argumentOption(1).exists(_.code == "self")
     case _       => false
 
+  /** `self.class.instance_variable_get(:@x)` and the `@x` of an object of the class. A method that
+    * `attr_accessor` declares may be one of the class.
+    */
+  private def areOfClassAndObject(one: Occurrence, other: Occurrence): Boolean =
+      withoutTemporaries(one.variable.code).startsWith("self.class.@") &&
+          other.variable.code.startsWith("self.@") && !isOfClassItself(other.method) &&
+          !other.method.code.endsWith("(...)")
+
   /** `def self.run` and `class << self; def run` */
   private def isOfClassItself(method: Method): Boolean =
     val outer = methodsAround(method).last._1
@@ -1489,6 +1498,8 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             else if name.startsWith("@") then
               base match
                 case i: Identifier if i.name == "self" || name.startsWith("@@") =>
+                    Some(classOf(access.method))
+                case own if withoutTemporaries(own.code) == "self.class" =>
                     Some(classOf(access.method))
                 case _ => constantIn(base)
             else None
