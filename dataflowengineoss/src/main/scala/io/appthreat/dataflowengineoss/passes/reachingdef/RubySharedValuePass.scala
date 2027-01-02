@@ -836,8 +836,15 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             changed <-
                 call.argumentOption(0).collect { case i: Identifier if i.name == tmp.name => i }
             if !RubyDefUse.isUnchangedByCall(changed)
+            if holdsData(field.name) || RubyDefUse.changesReceiver(call)
           yield field -> changed
       }
+
+  /** A global variable, or a constant that the program assigns. Any other constant is a class,
+    * which keeps nothing of what it is called with: `YAML.load(x)`.
+    */
+  private def holdsData(name: String): Boolean =
+      name.startsWith("$") || classesOfConstants.contains(name)
 
   /** `@user.address.street = x` and `@user.tags << x` change an object that `@user` holds. */
   private def changedInside: Iterator[(Field, Occurrence)] =

@@ -4050,3 +4050,31 @@
 - class A; SAFE = %w[a b] unless defined?(SAFE); def a; x = params[:q]; return unless SAFE.include?(x); system(x); end; end
 - class A; MAP ||= {"a" => "ls"}; def a; system(MAP[params[:q]]); end; end
 + class A; Run ||= Struct.new(:c); def a; r = Run.new(params[:q]); system(r.c); end; end
+## classes keep nothing of what they are called with
+- class A; def a; YAML.dump(params[:q]); end; end; class B; def b; system(YAML.dump("ls")); end; end
+- class A; def a; JSON.parse(params[:q]); end; end; class B; def b; system(JSON.parse("{}")["a"]); end; end
+- class A; def a; CSV.parse(params[:q]); end; end; class B; def b; system(CSV.parse("ls").first); end; end
+- class A; def a; ::YAML.dump(params[:q]); end; end; class B; def b; system(::YAML.dump("ls")); end; end
+- class A; def a; ActiveSupport::JSON.decode(params[:q]); end; end; class B; def b; system(ActiveSupport::JSON.decode("1")); end; end
+- module Fx; module YAML; class Om; end; end; end; class A; def a; YAML.dump(params[:q]); end; end; class B; def b; system(YAML.dump("ls")); end; end
+- class A; def a; YAML.dump(params[:q]); system(YAML.dump("ls")); end; end
+- class A; def a; URI.join("http://a", params[:q]); end; end; class B; def b; system(URI.join("ls", "b").to_s); end; end
+- class A; def a; ERB.escape(params[:q]); end; end; class B; def b; system(ERB.escape("ls")); end; end
++ LIST = []; class A; def a; LIST << params[:q]; end; end; class B; def b; system(LIST.first); end; end
++ LIST = Queue.new; class A; def a; LIST.enq(params[:q]); end; end; class B; def b; system(LIST.pop); end; end
++ STORE = Store.new; class A; def a; STORE.keep(params[:q]); end; end; class B; def b; system(STORE.get); end; end
++ module M; STORE = Store.new; end; class A; def a; M::STORE.keep(params[:q]); end; end; class B; def b; system(M::STORE.get); end; end
++ class A; def a; $storexn = Store.new; $storexn.keep(params[:q]); end; end; class B; def b; system($storexn.get); end; end
++ class A; BUF = +""; def a; BUF.concat(params[:q]); end; def b; system(BUF); end; end
++ class Rg; def self.add(x); (@i ||= []) << x; end; def self.all; @i; end; end; class A; def a; Rg.add(params[:q]); end; def b; system(Rg.all.first); end; end
++ class A; L = [].freeze; M = Set.new; def a; M.add(params[:q]); end; def b; system(M.first); end; end
++ class A; CACHE = {}; def a; CACHE.store(:x, params[:q]); end; def b; system(CACHE[:x]); end; end
++ class A; CACHE = {}; def a; CACHE.store("x", params[:q]); end; def b; system(CACHE["x"]); end; end
++ class A; def a; h = {}; h.store(:x, params[:q]); system(h[:x]); end; end
+- module As; module JSON; def self.enc(x); "1"; end; end; end; class A; def a; As::JSON.decode(params[:q]); end; def b; system(As::JSON.decode("1")); end; end
+- module As; module JSON; end; end; class A; def a; As::JSON.decode(params[:q]); end; def b; system(As::JSON.decode("1")); end; end
+- module KV; class Om; end; end; class A; def a; KV::dump(params[:q]); end; def b; system(KV.dump("1")); end; end
+- module KV; class Om; end; end; class A; def a; KV.dump(params[:q]); end; def b; system(KV.dump("1")); end; end
+- module As; module KV; class Om; end; end; end; class A; def a; As::KV.dump(params[:q]); end; def b; system(As::KV.dump("1")); end; end
+- module As; module Kv; class Om; end; end; end; class A; def a; As::Kv.dump(params[:q]); end; def b; system(As::Kv.dump("1")); end; end
++ module Kv; def self.keep(x); @x = x; end; def self.get; @x; end; end; class A; def a; Kv.keep(params[:q]); end; def b; system(Kv.get); end; end
