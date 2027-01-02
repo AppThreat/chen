@@ -4,7 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EvaluationStrategies, ModifierTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, PhpCallbacks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, PhpCallbacks, PhpConstants}
 
 import java.util.Locale
 import scala.collection.mutable
@@ -609,7 +609,9 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     */
   private def ofConstant(access: Call, depth: Int, in: In): Values =
     def valuesOf(cls: String, name: String): Option[Values] =
-        constants.get((cls, name)).map(_.toList.flatMap(of(_, depth)).toSet)
+        constants.get((cls, name)).map(written =>
+            PhpConstants.readBy(access, written.toList).flatMap(of(_, depth)).toSet
+        )
 
     def inherited(td: TypeDecl, name: String, seen: Set[TypeDecl]): Values =
         if seen.contains(td) then Nothing

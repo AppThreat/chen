@@ -13,7 +13,7 @@ import io.shiftleft.codepropertygraph.generated.{
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{Limits, PhpCallbacks}
+import io.shiftleft.semanticcpg.utils.{Limits, PhpCallbacks, PhpConstants}
 
 import scala.annotation.tailrec
 import scala.collection.mutable
@@ -880,7 +880,7 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     val defined = cpg.call.nameExact("define").flatMap { call =>
         for
           name  <- call.argumentOption(1).flatMap(PhpDefUse.literalValue)
-          value <- call.argumentOption(2) if !value.isInstanceOf[Literal]
+          value <- call.argumentOption(2)
         yield name.stripPrefix("\\") -> value
     }.l.groupMap(_._1)(_._2)
     if defined.nonEmpty then
@@ -894,15 +894,16 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           c.argumentOption(1).flatMap(PhpDefUse.literalValue).map(_ -> c)
       )
       (byAccess ++ byName).foreach { (name, read) =>
-          defined.getOrElse(name.stripPrefix("\\"), Nil).foreach(value =>
-              dstGraph.addEdge(
-                value,
-                read,
-                EdgeTypes.REACHING_DEF,
-                PropertyNames.VARIABLE,
-                name
-              )
-          )
+        val values = defined.getOrElse(name.stripPrefix("\\"), Nil)
+        PhpConstants.readBy(read, values).filterNot(_.isInstanceOf[Literal]).foreach(value =>
+            dstGraph.addEdge(
+              value,
+              read,
+              EdgeTypes.REACHING_DEF,
+              PropertyNames.VARIABLE,
+              name
+            )
+        )
       }
     end if
   end linkConstants
