@@ -5360,3 +5360,21 @@
 + class C1 < ApplicationController; before_action :s9, only: [:no]; def no; end; def go; x = params[:q]; system(x); end; def s9; @x = params[:q]; end; end
 + class C1 < ApplicationController; before_action :s9, except: :go; def go; system(session[:o]); end; def s9; session[:o] = params[:q]; end; end
 + class C1 < ApplicationController; before_action :s9, except: :go; def go; system(cookies[:p]); end; def s9; cookies[:p] = params[:q]; end; end
+## Calls that are no query, and sessions that are not of the request
+- class C1; def go; cols = params[:q].split(",").map { |x| x.strip }; d = cols.count(params[:z]); end; end
+- class C1; def go; cols = params[:q].split(","); d = cols.find { |c| cols.count(c) > 1 }; end; end
++ class C1; def go; cols = U.where(a: 1); cols.count(params[:z]); end; end
++ class C1; def go; cols = z.map { |x| x }; cols = U.all; cols.where(params[:z]); end; end
+- class Cur < ActiveSupport::CurrentAttributes; attribute :session, :user; def a; system(session[:x]); end; end
+- class Tok < ApplicationRecord; belongs_to :session; def a; system(session.x); end; end
++ class C1 < ApplicationController; def a; system(session[:x]); end; end
++ class Tok < ApplicationRecord; belongs_to :session; end; class C1 < ApplicationController; def a; system(session[:x]); end; end
+- class C1 < ApplicationController; def a; u = U.new(params[:q]); U.active.exists?(u.id); end; end
++ class C1 < ApplicationController; def a; U.active.exists?(params[:id]); end; end
+- class C1 < ApplicationController; def a; U.find_by(u_params); end; def u_params; params.require(:u).permit(:x, :y); end; end
+- class C1 < ApplicationController; def a; U.where(params.permit(:x)); end; end
++ class C1 < ApplicationController; def a; U.where(u_params); end; def u_params; params[:u]; end; end
++ class C1 < ApplicationController; def a; U.where(params.permit(:x)[:x]); end; end
+- class C1 < ApplicationController; def a; m = U.create(params[:q]); head :created, location: user_url(m); end; end
++ class C1 < ApplicationController; def a; head :created, location: params[:q]; end; end
+- class C1 < ApplicationController; def a; m = U.create(params[:q]); head :created, location: m; end; end
