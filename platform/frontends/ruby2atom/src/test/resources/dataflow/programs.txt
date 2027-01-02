@@ -5055,3 +5055,12 @@
 + class C1; def go1; case params; in {q:, z:} if q && z; system(z); end; end; end
 + class C1; def go1; case params; in {q:} if q.nil?; 1; in {z:}; system(z); end; end; end
 + class C1; def go1; case {a: params[:q]}; in {a:} if (b = a); system(b); end; end; end
+## Calls in the class list of a rescue
++ class C1; def go; begin; foo; rescue *system(params[:q]); 1; end; end; end
+- class C1; def go; begin; foo; rescue ArgumentError, TypeError => e; params[:q]; end; end; end
++ class C1; def go; begin; foo; rescue errs(params[:q]) => e; 1; end; end; def errs(x); system(x); StandardError; end; end
++ class C1; def go; foo; rescue *errs(params[:q]); 1; end; def errs(x); system(x); [StandardError]; end; end
++ class C1; def go; x = params[:q]; begin; foo; rescue *errs(x), TypeError; system(x); end; end; end
+- class C1; def go; x = params[:q]; begin; foo; rescue errs(1); x = "ls"; end; system("ls"); end; end
++ class C1; def go; x = begin; foo; rescue errs(1); params[:q]; end; system(x); end; end
+- class C1; def go; x = begin; "a"; rescue errs(params[:q]); "b"; end; system(x); end; end
