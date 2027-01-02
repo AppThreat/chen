@@ -351,7 +351,11 @@ private[queryengine] object PhpPlainValues:
       case call: Call if !isSink && isPlain(call) => parents.filterNot(isArgumentOf(_, call))
       case call: Call =>
           queryOf(call).fold(parents.filterNot(p =>
-              isArgumentOf(p, call) && isLeftOut(p.node.asInstanceOf[Expression], call)
+              isArgumentOf(p, call) && {
+                  val argument = p.node.asInstanceOf[Expression]
+                  isLeftOut(argument, call) ||
+                  !isSink && PhpUnusedParameters.isUnused(argument, call)
+              }
           ))(query =>
               parents.filterNot(p =>
                   isArgumentOf(p, call) && p.node.asInstanceOf[Expression].argumentIndex != query
@@ -364,11 +368,18 @@ private[queryengine] object PhpPlainValues:
                 namesFunctionOf(argument, call)
               then
                 parents.filterNot(isArgumentOf(_, call))
-              else parents
+              else
+                parents.filterNot(p =>
+                    isArgumentOf(p, call) && p.node != argument &&
+                        PhpUnusedParameters.isUnused(p.node.asInstanceOf[Expression], call)
+                )
           }
       case _ => parents
     held.filterNot(p => isUnset(p.node, node))
   end without
+
+  /** Whether nothing of what `call` is given is in its result or is written by it. */
+  def onlyTests(call: Call): Boolean = isPlain(call) && !Writers.contains(call.name)
 
   /** Whether the variable says what function `call` runs, as in `$f($x)`. Running it leaves the
     * variable as it is.
