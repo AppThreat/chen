@@ -2003,9 +2003,10 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
         .newTagNode("framework-output")
         .store()(using dstGraph)
 
-    // WordPress patterns
-    atom.method.name("add_action").parameter.newTagNode("framework-input").store()(using dstGraph)
-    atom.method.name("add_filter").parameter.newTagNode("framework-input").store()(using dstGraph)
+    // WordPress patterns. A method of a class with such a name is not the function.
+    atom.method.name("add_action", "add_filter")
+        .filterNot(m => m.fullName.contains("->") || m.fullName.contains("::"))
+        .parameter.newTagNode("framework-input").store()(using dstGraph)
 
     // Other PHP patterns
     atom.method.name("wp_cron").newTagNode("cron").store()(using dstGraph)

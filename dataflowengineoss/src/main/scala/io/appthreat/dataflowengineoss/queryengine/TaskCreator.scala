@@ -184,8 +184,9 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                       // The body of this callee is out of reach, so the call counts as one that
                       // is not resolved. Of a hook, only the value it filters is returned.
                       resultOrigin.valueOfHook.map(handedOn(_)).getOrElse {
-                          val (receivers, others) =
-                              everyArgument.partition(PassedObjects.isReceiverOf(_, call))
+                          val (receivers, others) = everyArgument
+                              .filterNot(PhpUnusedParameters.isUnused(_, call))
+                              .partition(PassedObjects.isReceiverOf(_, call))
                           handedOn(others) ++ receivers.distinct.flatMap(receiver =>
                               propertiesReadBy(method, receiver) match
                                 case None => handedOn(List(receiver))
@@ -265,7 +266,10 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                   ArgumentBinding.isPhp(arg) && isTooDeep(callDepth + 1) && outParams.nonEmpty &&
                       arg.argumentIndex == 0
                 )(withinExpansionLimit(
-                  arg.inCall.headOption.toVector.flatMap(_.argument.filter(_.argumentIndex > 0))
+                  arg.inCall.headOption.toVector.flatMap(call =>
+                      call.argument.filter(_.argumentIndex > 0)
+                          .filterNot(PhpUnusedParameters.isUnused(_, call))
+                  )
                       .map(passed =>
                           ReachableByTask(
                             result.taskStack :+
