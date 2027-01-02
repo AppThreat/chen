@@ -403,7 +403,10 @@ private[dataflowengineoss] object RubyDefUse:
         ) ||
         // a date, whatever text it is read from
         name != Operators.fieldAccess && ReadsDate.findPrefixOf(call.code).isDefined ||
-        writesNumbers(call, name) ||
+        writesNumbers(call, name) && !isResolved(call) ||
+        // `post.created_at.strftime("%d.%m.%Y")`
+        name == "strftime" && call.argumentOption(1).exists(_.isInstanceOf[Literal]) &&
+        !isResolved(call) ||
         // the response of a Rack application
         name == "call" && call.argument.exists(a => a.argumentIndex == 1 && a.code == "env") &&
         !isResolved(call) ||
@@ -515,6 +518,10 @@ private[dataflowengineoss] object RubyDefUse:
       // `a && b` is `b`, or else nothing
       case first: Expression
           if to == call && call.name == Operators.logicalAnd && first.argumentIndex == 1 => false
+      // `a ? b : c` is `b` or `c`
+      case condition: Expression
+          if to == call && call.name == Operators.conditional && condition.argumentIndex == 1 =>
+          false
       // a record comes from the database, whoever chose its key
       case key: Expression
           if to == call && key.argumentIndex != 0 &&

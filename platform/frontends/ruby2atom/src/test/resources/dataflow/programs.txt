@@ -4963,3 +4963,57 @@
 + class C1; def gets = params[:q]; def go1; system(gets); end; end
 - class C1; def gets = "ls"; def go1; system(gets); end; end
 - class C1; def params = {q: "ls"}; def go1; system(params[:q]); end; end
+## dates and error messages in views
+- class Post < ActiveRecord::Base; end
+  class C1; def a; x = Post.new(params[:p]); system(x.created_at.strftime("%d.%m")); end; end
++ class C1; def a; x = Time.now.strftime(params[:f]); system(x); end; end
++ class C1; def a; x = Time.now.strftime("%d #{params[:f]}"); system(x); end; end
+## choices and values of statements
+- class C1; def go1; system(foo(params[:q]) ? "z" : "y"); end; end
+- class C1; def go1; system(params[:q] ? "z" : "y"); end; end
+- class C1; def b1(x) = x; def go1; y = b1(params[:q]) ? "z" : "y"; system(y); end; end
+- class C1; def b1(x) = x; def go1; eval(b1(params[:q]) ? "z" : "y"); end; end
+- class C1; def go1; x = params[:q]; system(x ? "z" : "y"); end; end
+- class C1; def b1 = params[:q]; def go1; system(b1 ? "z" : "y"); end; end
+- class C1; def b1(x) = x; def go1; x = b1(params[:q]); system(x ? "z" : "y"); end; end
+- class C1; def b1(x) = x; def go1; c1(b1(params[:q]) ? "z" : "y"); end; def c1(x) = system(x); end
+- class C1; def go1; system("a" + (foo(params[:q]) ? "z" : "y")); end; end
++ class C1; def b1(x) = x; def go1; system(b1(1) ? params[:q] : "y"); end; end
++ class C1; def b1(x) = x; def go1; system(foo ? b1(params[:q]) : "y"); end; end
+- class C1; def go1; x = params[:q] ? "a" : "b"; system(x); end; end
++ class C1; def go1; x = params[:q] ? params[:q] : "b"; system(x); end; end
++ class C1; def go1; x = params[:q].nil? ? "a" : params[:q]; system(x); end; end
++ class C1; def go1; system(params[:q].empty? ? "a" : params[:q]); end; end
++ class C1; def go1; system((x = params[:q]) ? x : "b"); end; end
++ class C1; def go1; (x = params[:q]) ? system(x) : 1; end; end
+- class C1; def go1; system([params[:q] ? "a" : "b"].join); end; end
+- class C1; def go1; system({a: params[:q] ? "a" : "b"}[:a]); end; end
+- class C1; def go1; system("x #{params[:q] ? "a" : "b"}"); end; end
+- class C1; def go1; system("x #{"a" if params[:q]}"); end; end
++ class C1; def go1; system("x #{params[:q] if foo}"); end; end
+- class C1; def go1; x = if params[:q] then "a" else "b" end; system(x); end; end
+- class C1; def go1; x = unless params[:q] then "a" end; system(x); end; end
+- class C1; def go1; x = case when params[:q] then "a" end; system(x); end; end
+- class C1; def go1; x = case params[:q] when /a/ then "a" else "b" end; system(x); end; end
++ class C1; def go1; x = case params[:q] when /(a)/ then $1 end; system(x); end; end
+- class C1; def go1; x = while params[:q] do break "a" end; system(x); end; end
++ class C1; def go1; x = while foo do break params[:q] end; system(x); end; end
++ class C1; def go1; x = loop { break params[:q] }; system(x); end; end
++ class C1; def go1; x = catch(:a) { throw :a, params[:q] }; system(x); end; end
+- class C1; def go1; x = params[:q] && "a"; system(x); end; end
++ class C1; def go1; x = foo && params[:q]; system(x); end; end
++ class C1; def go1; x = params[:q] || "a"; system(x); end; end
++ class C1; def go1; x = params[:q].presence || "a"; system(x); end; end
+- class C1; def b1; return "a" if params[:q]; "b"; end; def go1; system(b1); end; end
++ class C1; def b1; return params[:q] if foo; "b"; end; def go1; system(b1); end; end
++ class C1; def b1(x) = foo ? x : "a"; def go1; system(b1(params[:q])); end; end
+- class C1; def b1(x) = x ? "b" : "a"; def go1; system(b1(params[:q])); end; end
+- class C1; def b1(x:) = x ? "b" : "a"; def go1; system(b1(x: params[:q])); end; end
+- class C1; def go1; l = params[:q] ? ["a"] : []; l.each { |z| system(z) }; end; end
+- class C1; def go1; l = [1].map { |z| params[:q] ? "a" : "b" }; system(l.first); end; end
++ class C1; def go1; l = [1].map { |z| foo ? params[:q] : "b" }; system(l.first); end; end
+- class C1; def go1; @x = params[:q] ? "a" : "b"; h1; end; def h1; system(@x); end; end
+- class C1; def go1; @x ||= params[:q] ? "a" : "b"; system(@x); end; end
++ class C1; def go1; m = {a: :x}; x = params.fetch(m[:a]) { "a" }; system(x); end; end
+- class C1; def go1; m = {"a" => "x"}; x = m.fetch(params[:q]) { "a" }; system(x); end; end
++ class C1; def go1; m = {"a" => "x"}; x = m.fetch(params[:q]) { |k| k }; system(x); end; end

@@ -433,8 +433,11 @@ class RubySinks(atom: Cpg):
               (target.code == "__" || !escapes && !isEscaped(file))
       )
     }.filterNot(_.argumentOption(2).exists {
-        case made: Call => EscapingHelper.matches(made.name)
-        case _          => false
+        case made: Call =>
+            EscapingHelper.matches(made.name) ||
+            // `f.error_messages` is written like the read of an attribute
+            made.name == Operators.fieldAccess && made.code.endsWith(".error_messages")
+        case _ => false
     }).toList.partition(_.argumentOption(2).exists {
         case made: Call => made.name == "link_to"
         case _          => false
