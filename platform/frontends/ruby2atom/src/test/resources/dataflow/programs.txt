@@ -4346,3 +4346,203 @@
 - class Sv; def g9(x, y); system(y); end; end; class C1; def a; m = :g9; Sv.new.send(m, params[:q], "ls"); end; end
 + class Sv; def g9(x, y); system(y); end; end; class C1; def a; m = :g9; Sv.new.send(m, "ls", params[:q]); end; end
 + module Ma; A = {a: :g9}.freeze; end; class C1; def g9(x); system(x); end; def a; send(Ma::A[params[:z]], params[:q]); end; end
+## hostile: twenty-eighth pass
++ class C1; def a; x = params[:q]; define_singleton_method(:zz) { system(x) }; zz; end; end
++ class C1; def a; x = params[:q]; Thread.new { system(x) }.join; end; end
++ class C1; def a; t = Thread.new { params[:q] }; system(t.value); end; end
++ class C1; def a; f = Fiber.new { Fiber.yield params[:q] }; system(f.resume); end; end
++ class C1; def a; e = Enumerator.new { |y| y << params[:q] }; system(e.next); end; end
++ class C1; def a; [params[:q], "b"].each_slice(2) { |x, y| system(x) }; end; end
++ class C1; def a; [[1, params[:q]]].each { |(a, b)| system(b) }; end; end
++ class C1; def a; {a: params[:q]}.each_pair { |k, v| system(v) }; end; end
++ class C1; def a; {a: params[:q]}.map { |k, v| v }.each { |z| system(z) }; end; end
++ class C1; def a; {a: params[:q]}.to_a.flatten.each { |z| system(z) }; end; end
++ class C1; def a; {a: params[:q]}.invert.each_key { |z| system(z) }; end; end
++ class C1; def a; x = [params[:q]].inject("") { |a, b| a + b }; system(x); end; end
++ class C1; def a; x = [params[:q]].reduce(:+); system(x); end; end
++ class C1; def a; x = [params[:q]].sum(""); system(x); end; end
++ class C1; def a; x = [params[:q]].zip([1]).first.first; system(x); end; end
++ class C1; def a; x = [params[:q]].group_by(&:size).values.first.first; system(x); end; end
++ class C1; def a; x = [params[:q]].partition { |z| z }.first.first; system(x); end; end
++ class C1; def a; x, y = [params[:q]].minmax; system(x); end; end
++ class C1; def a; x = [params[:q]].max_by(&:size); system(x); end; end
++ class C1; def a; x = [1].map { params[:q] }.first; system(x); end; end
++ class C1; def a; x = [params[:q]].filter_map { |z| z if z }.first; system(x); end; end
++ class C1; def a; x = [params[:q]].each_with_index.map { |z, i| z }.first; system(x); end; end
++ class C1; def a; x = [params[:q]].each.with_index(1).to_a; system(x[0][0]); end; end
++ class C1; def a; x = params.to_unsafe_h.slice(:a)[:a]; system(x); end; end
++ class C1; def a; x = params.permit(:a)[:a]; system(x); end; end
++ class C1; def a; x = params.require(:a).permit(:b)[:b]; system(x); end; end
++ class C1; def a; x = "%{a}" % {a: params[:q]}; system(x); end; end
++ class C1; def a; x = "a %s" % params[:q]; system(x); end; end
++ class C1; def a; x = [*params[:q]]; system(*x); end; end
++ class C1; def a; h = {**{a: params[:q]}}; system(h[:a]); end; end
++ class C1; def a; h = {a: 1}.merge(a: params[:q]); system(h[:a]); end; end
++ class C1; def a; q = params[:q]; h = {q:}; system(h[:q]); end; end
++ class C1; def a; h = Hash[[[:a, params[:q]]]]; system(h[:a]); end; end
++ class C1; def a; h = [[:a, params[:q]]].to_h; system(h[:a]); end; end
++ class C1; def a; o = OpenStruct.new(x: params[:q]); system(o.x); end; end
++ class C1; def a; o = OpenStruct.new; o.x = params[:q]; system(o.x); end; end
++ class C1; D = Data.define(:x); def a; d = D.new(x: params[:q]); system(d.x); end; end
++ class C1; D = Data.define(:x); def a; d = D.new(x: "a").with(x: params[:q]); system(d.x); end; end
++ class C1; D = Data.define(:x) do def run1; system(x); end; end; def a; D.new(params[:q]).run1; end; end
++ class C1; attr_accessor :z; def a; self.z = params[:q]; b; end; def b; system(z); end; end
++ class C1; def a; @z ||= params[:q]; b; end; def b; system(@z); end; end
++ class C1; def z; @z ||= params[:q]; end; def b; system(z); end; end
++ class C1; def a; yield params[:q]; end; def b; a { |x| system(x) }; end; end
++ class C1; def a(&b); b.call(params[:q]); end; def b; a { |x| system(x) }; end; end
++ class C1; def a(&b); instance_exec(params[:q], &b); end; def b; a { |x| system(x) }; end; end
++ class C1; def a; m = method(:run1); m.(params[:q]); end; def run1(x); system(x); end; end
++ class C1; def a; [params[:q]].each(&method(:run1)); end; def run1(x); system(x); end; end
++ class C1; def a; public_send(:run1, params[:q]); end; def run1(x); system(x); end; end
++ class C1; def a; self.class.run1(params[:q]); end; def self.run1(x); system(x); end; end
++ class C1; before_action { @x = params[:q] }; def a; system(@x); end; end
++ class C1; before_action :set; def a; system(@x); end; private; def set = @x = params[:q]; end
++ class C1; rescue_from(StandardError) { |e| system(e.message) }; def a; raise StandardError, params[:q]; end; end
++ class C1; def a; raise "x#{params[:q]}"; rescue => e; system(e.message); end; end
++ class C1; def a; x = params[:q]; x = x.presence || "ls"; system(x); end; end
++ class C1; def a; x = params[:q]&.strip&.downcase; system(x); end; end
+- class C1; def a; x = params[:q].present?; system(x); end; end
+- class C1; def a; x = params[:q] ? "a" : "b"; system(x); end; end
+- class C1; def a; x = params[:q].to_i.to_s; system(x); end; end
+- class C1; def a; x = Integer(params[:q]); system("kill #{x}"); end; end
+- class C1; def a; x = params[:q]; x = "ls"; system(x); end; end
+- class C1; def a; x = Shellwords.escape(params[:q]); system("ls #{x}"); end; end
+- class C1; def a; x = {"a" => "ls"}.fetch(params[:q]); system(x); end; end
+- class C1; def a; x = params[:q]; return head(:bad) unless %w[a b].include?(x); system(x); end; end
++ class C1; def a; x = params[:q]; head(:bad) unless %w[a b].include?(x); system(x); end; end
++ class C1; def a; User.where("name = '#{params[:q]}'"); end; end
+- class C1; def a; User.where("name = ?", params[:q]); end; end
+- class C1; def a; User.where(name: params[:q]); end; end
++ class C1; def a; User.order(params[:q]); end; end
++ class C1; def a; User.joins("a #{params[:q]}").pluck(:a); end; end
++ class C1; def a; User.find_by_sql(["select #{params[:q]}"]); end; end
++ class C1; def a; ActiveRecord::Base.connection.select_all("x #{params[:q]}"); end; end
++ class C1; def a; Object.const_get(params[:q]).new; end; end
++ class C1; def a; IO.popen([params[:q]]); end; end
++ class C1; def a; Open3.capture2e("sh", "-c", params[:q]); end; end
++ class C1; def a; spawn({}, params[:q]); end; end
++ class C1; def a; send_file(Rails.root.join("x", params[:q])); end; end
+- class C1; def a; send_file(Rails.root.join("x", File.basename(params[:q]))); end; end
++ class C1; def a; URI.open(params[:q]); end; end
++ class C1; def a; Net::HTTP.get(URI(params[:q])); end; end
++ class C1; def a; Faraday.get(params[:q]); end; end
++ class C1; def a; redirect_to params[:q]; end; end
++ class C1; def a; redirect_to params[:q], allow_other_host: true; end; end
++ class C1 < Sinatra::Base; get("/a") { system(params[:q]) }; end
++ class C1 < Sinatra::Base; get("/a/:id") { |id| system(id) }; end
++ class C1 < Sinatra::Base; before { @x = params[:q] }; get("/a") { system(@x) }; end
++ class C1 < Sinatra::Base; helpers { def q; params[:q]; end }; get("/a") { system(q) }; end
++ class C1 < Grape::API; get(:a) { system(params[:q]) }; end
++ class C1 < ActionCable::Channel::Base; def receive(data); system(data["a"]); end; end
++ class C1 < ApplicationJob; def perform(x); system(x); end; end; class D1 < ApplicationController; def a; C1.perform_later(params[:q]); end; end
++ class C1; include Sidekiq::Worker; def perform(x); system(x); end; end; class D1 < ApplicationController; def a; C1.perform_async(params[:q]); end; end
++ class C1 < ActionMailer::Base; def hi(x); mail(subject: x); end; end; class D1 < ApplicationController; def a; C1.hi(params[:q]).deliver_later; end; end
++ class C1 < ApplicationController; def a; cookies[:a]; system(cookies.signed[:b]); end; end
++ class C1 < ApplicationController; def a; system(request.query_string); end; end
++ class C1 < ApplicationController; def a; system(request.env["HTTP_A"]); end; end
++ class C1 < ApplicationController; def a; f = params[:f]; File.write("x/#{f.original_filename}", "a"); end; end
++ class C1 < ApplicationController; def a; f = params[:f].tempfile.read; system(f); end; end
++ class Sv; def self.call(...) = new(...).call; def initialize(x:) = @x = x; def call = system(@x); end; class C1 < ApplicationController; def a; Sv.call(x: params[:q]); end; end
++ class Sv; def initialize(x); @x = x; end; def call; yield @x; end; end; class C1; def a; Sv.new(params[:q]).call { |z| system(z) }; end; end
++ class Sv; class << self; attr_accessor :x; end; end; class C1; def a; Sv.x = params[:q]; system(Sv.x); end; end
++ class Sv; class << self; def configure; yield self; end; attr_accessor :x; end; end; class C1; def a; Sv.configure { |c| c.x = params[:q] }; system(Sv.x); end; end
++ module Mx; extend ActiveSupport::Concern; included { before_action :pq }; def pq; @x = params[:q]; end; end; class C1 < ApplicationController; include Mx; def a; system(@x); end; end
++ module Mx; def self.included(b); b.extend(CM); end; module CM; def run9(x); system(x); end; end; end; class C1; include Mx; def a; self.class.run9(params[:q]); end; end
++ class Bs; def a; run9(params[:q]); end; end; class C1 < Bs; def run9(x); system(x); end; end
++ class Bs; def run9(x); system(x); end; end; class C1 < Bs; def run9(x); super; end; def a; run9(params[:q]); end; end
++ class Bs; def run9(x); system(x); end; end; class C1 < Bs; def run9(x); super(x + "a"); end; def a; run9(params[:q]); end; end
++ module Pr; def run9(x); super("a#{x}"); end; end; class C1; prepend Pr; def run9(x); system(x); end; def a; run9(params[:q]); end; end
++ class C1; alias_method :zz9, :run9; def run9(x); system(x); end; def a; zz9(params[:q]); end; end
++ class C1; alias zz9 run9; def run9(x); system(x); end; def a; zz9(params[:q]); end; end
++ class C1; %w[aa bb].each { |n| define_method("#{n}") { |x| system(x) } }; def a; aa(params[:q]); end; end
++ class C1; def method_missing(n, *args); system(args.first); end; def a; foo9(params[:q]); end; end
++ class C1; def [](x); system(x); end; def a; self[params[:q]]; end; end
++ class C1; def []=(k, x); system(x); end; def a; self[1] = params[:q]; end; end
++ class C1; def +(x); system(x); end; def a; self + params[:q]; end; end
++ class C1; def call(x); system(x); end; def a; self.(params[:q]); end; end
++ class C1; include Comparable; include Enumerable; def each; yield params[:q]; end; def a; map { |x| system(x) }; end; end
++ class C1; include Enumerable; def each; yield params[:q]; end; end; class D1; def a; C1.new.first.then { system(_1) }; end; end
++ class C1; scope :x, ->(q) { where("a #{q}") }; def a; C1.x(params[:q]); end; end
++ class C1; def a(x = params[:q]); system(x); end; end
++ class C1; def a(x: params[:q]); system(x); end; end
++ class C1; def a; b(*[1, params[:q]]); end; def b(x, y); system(y); end; end
++ class C1; def a; b(**{x: params[:q]}); end; def b(x:); system(x); end; end
++ class C1; def a; b(x: params[:q]); end; def b(**o); system(o[:x]); end; end
+- class C1; def a; b(x: params[:q], y: "ls"); end; def b(**o); system(o[:y]); end; end
++ class C1; def a; b(x: params[:q]); end; def b(o = {}); system(o.fetch(:x)); end; end
++ class C1; def a; b(1, params[:q]); end; def b(f, *r); system(r.join); end; end
++ class C1; def a; b(1, 2, params[:q]); end; def b(f, *r, z); system(z); end; end
+- class C1; def a; b(1, params[:q], "ls"); end; def b(f, *r, z); system(z); end; end
++ class C1; X = ->(x) { system(x) }; def a; X.(params[:q]); end; end
++ class C1; X = {run: ->(x) { system(x) }}.freeze; def a; X[:run].(params[:q]); end; end
++ class C1; X = {run: :go9}.freeze; def go9(x); system(x); end; def a; send(X[:run], params[:q]); end; end
++ class C1; def a; x = params[:q]; eval("system(x)"); eval(x); end; end
++ class C1; def a; x = params[:q]; binding.local_variable_set(:y, x); instance_eval(x); end; end
++ class C1; def a; x = ERB.new(params[:q]).result(binding); end; end
++ class C1; def a; x = YAML.load(params[:q]); end; end
+- class C1; def a; x = YAML.safe_load(params[:q]); end; end
++ class C1; def a; x = Marshal.load(Base64.decode64(params[:q])); end; end
++ class C1; def a; x = Regexp.new(params[:q]); end; end
+- class C1; def a; x = Regexp.new(Regexp.escape(params[:q])); end; end
++ class C1; def a; File.open(params[:q], &:read); end; end
++ class C1; def a; open(params[:q]); end; end
++ class C1; def a; Pathname.new("a").join(params[:q]).read; end; end
++ class C1; def a; Dir[params[:q]]; end; end
++ class C1; def a; load params[:q]; end; end
++ class C1; def a; exec(*["sh", "-c", params[:q]]); end; end
++ class C1; def a; x = params[:q].split(",").map(&:strip).reject(&:empty?).sort.uniq.last; system(x); end; end
++ class C1; def a; x = params[:q]; x.each_line { |l| system(l) }; end; end
++ class C1; def a; x = params[:q]; x.lines.each { |l| system(l) }; end; end
++ class C1; def a; x = params[:q]; StringIO.new(x).each_line { |l| system(l) }; end; end
++ class C1; def a; x = StringIO.new; x << params[:q]; system(x.string); end; end
++ class C1; def a; x = StringIO.new; x.puts params[:q]; x.rewind; system(x.read); end; end
++ class C1; def a; x = CSV.parse(params[:q], headers: true); x.each { |r| system(r["a"]) }; end; end
++ class C1; def a; x = CSV.parse_line(params[:q]); system(x[0]); end; end
++ class C1; def a; x = Nokogiri::XML(params[:q]).at("a").text; system(x); end; end
++ class C1; def a; x = URI.parse(params[:q]).query; system(x); end; end
++ class C1; def a; x = CGI.parse(request.query_string)["a"].first; system(x); end; end
++ class C1; def a; x = Rack::Utils.parse_query(params[:q])["a"]; system(x); end; end
++ class C1; def a; x = Base64.strict_decode64(params[:q]); system(x); end; end
++ class C1; def a; x = params[:q].encode("UTF-8").force_encoding("X").scrub; system(x); end; end
++ class C1; def a; x = params[:q].tr("a", "b").squeeze.succ; system(x); end; end
++ class C1; def a; x = params[:q][0..3]; system(x); end; end
++ class C1; def a; x = params[:q][/a(.*)/, 1]; system(x); end; end
++ class C1; def a; x = params[:q].slice(0, 4); system(x); end; end
++ class C1; def a; x = params[:q].partition(":").last; system(x); end; end
++ class C1; def a; x = params[:q].scan(/\w+/).join(" "); system(x); end; end
++ class C1; def a; x = params[:q] * 2; system(x); end; end
++ class C1; def a; x = "a".dup; x[0] = params[:q]; system(x); end; end
++ class C1; def a; x = "a".dup; x.insert(1, params[:q]); system(x); end; end
++ class C1; def a; x = "a %s"; x = x.sub("%s", params[:q]); system(x); end; end
++ class C1; def a; x = "a".sub("a") { params[:q] }; system(x); end; end
++ class C1; def a; x = ["a", params[:q]] * " "; system(x); end; end
++ class C1; def a; x = []; x[3] = params[:q]; system(x.compact.first); end; end
++ class C1; def a; x = [1] | [params[:q]]; system(x.last); end; end
++ class C1; def a; x = [1]; x.concat([params[:q]]); system(x.last); end; end
++ class C1; def a; x = [[params[:q]]]; x => [[y]]; system(y); end; end
++ class C1; def a; x = params[:q]; y = x.frozen? ? x : x.dup; system(y); end; end
++ class C1; def a; x = params[:q]; until x.empty?; system(x); x = ""; end; end; end
++ class C1; def a; for x in params[:l] do system(x) end; end; end
++ class C1; def a; for k, v in params do system(v) end; end; end
++ class C1; def a; x = params[:q]; 3.times { |i| x = x + "a" }; system(x); end; end
++ class C1; def a; x = ""; params.each { |k, v| x += v }; system(x); end; end
++ class C1; def a; x = params.values.join; system(x); end; end
++ class C1; def a; x = params.keys.first; system(x); end; end
++ class C1; def a; x = params.to_json; system(x); end; end
++ class C1; def a; x = $stdin.read; system(x); end; end
++ class C1; def a; x = gets.chomp; system(x); end; end
++ class C1; def a; x = STDIN.each_line.first; system(x); end; end
++ class C1; def a; x = ARGF.read; system(x); end; end
+- class C1; def a; x = params[:q].length; system("a" * x); end; end
+- class C1; def a; x = params[:q].hash.to_s; system(x); end; end
+- class C1; def a; x = Digest::SHA256.hexdigest(params[:q]); system(x); end; end
+- class C1; def a; x = params[:q].is_a?(String).to_s; system(x); end; end
+- class C1; def a; x = params[:q] == "a"; system(x); end; end
+- class C1; def a; x = params[:q].nil? ? "a" : "b"; system(x); end; end
+- class C1; def a; x = [params[:q]].size.to_s; system(x); end; end
+- class C1; def a; x = params[:q].match?(/a/); system(x.to_s); end; end
+- class C1; def a; case params[:q]; when "a" then system("a"); else system("b"); end; end; end
+- class C1; def a; y = params[:q]; x = Time.now.to_s; system(x); end; end
+- class C1; def a; x = params[:q].class.name; system(x); end; end
+- class C1; def a; x = Date.parse(params[:q]).iso8601; system(x); end; end
