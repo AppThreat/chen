@@ -778,7 +778,12 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       case name if name.startsWith("<operator") => NotKnown
       case _ if call.argument.isIdentifier.exists(isPlaceholder) =>
           classes.callees(call, depth).map(Function(_)).toSet
-      case "fromCallable" => classes.functions(argument(1)).map(Function(_)).toSet
+      case "fromCallable" =>
+          val named = argument(1)
+          // the name of a function that the project does not have stays a name
+          classes.functions(named).map(Function(_)).toSet ++ named.filter(v =>
+              v.isInstanceOf[Text] && classes.functions(List(v)).isEmpty
+          )
       case "bind" if call.code.contains("Closure::") => argument(1)
       case "bindTo"                                  => argument(0)
       case "current" if call.methodFullName == "Iterator.current" =>

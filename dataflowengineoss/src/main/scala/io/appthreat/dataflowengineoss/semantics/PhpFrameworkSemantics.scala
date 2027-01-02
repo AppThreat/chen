@@ -268,22 +268,32 @@ object PhpFrameworkSemantics:
     val sanitizerNames: Set[String] = Set("htmlspecialchars", "htmlentities")
 
     /** Functions whose result is made of some of their arguments, by position. The others are a
-      * size, an offset or a count, and say only how much of them.
+      * size, an offset, a separator or what to compare with, and say only which part of them.
       */
-    val partsOfArguments: Map[String, List[Int]] = Map(
-      "array_chunk"   -> List(1),
-      "array_pad"     -> List(1, 3),
-      "array_slice"   -> List(1),
-      "date"          -> List(1),
-      "gmdate"        -> List(1),
-      "mb_strimwidth" -> List(1, 4),
-      "mb_substr"     -> List(1),
-      "number_format" -> List(3, 4),
-      "str_pad"       -> List(1, 3),
-      "str_repeat"    -> List(1),
-      "substr"        -> List(1),
-      "wordwrap"      -> List(1, 3)
-    )
+    val partsOfArguments: Map[String, List[Int]] =
+        """
+        array_chunk array_column array_diff array_diff_assoc array_diff_key
+        array_intersect array_intersect_assoc array_intersect_key array_keys array_rand
+        array_slice basename date dirname gmdate html_entity_decode
+        htmlspecialchars_decode json_decode json_encode ltrim mb_convert_case
+        mb_convert_encoding mb_str_split mb_strstr mb_substr nl2br parse_url rtrim
+        str_getcsv str_repeat str_split strip_tags stristr strpbrk strrchr strstr substr
+        trim
+        """.split("\\s+").filter(_.nonEmpty).map(_ -> List(1)).toMap ++ Map(
+          "array_fill"     -> List(3),
+          "array_pad"      -> List(1, 3),
+          "array_search"   -> List(2),
+          "chunk_split"    -> List(1, 3),
+          "explode"        -> List(2),
+          "iconv"          -> List(3),
+          "mb_strimwidth"  -> List(1, 4),
+          "number_format"  -> List(3, 4),
+          "preg_grep"      -> List(2),
+          "preg_split"     -> List(2),
+          "str_pad"        -> List(1, 3),
+          "substr_replace" -> List(1, 2),
+          "wordwrap"       -> List(1, 3)
+        )
 
     /** Functions that are given strings, numbers and arrays, all by value: the result may hold any
       * of the arguments, and no argument is changed. Those that work on a handle or an object

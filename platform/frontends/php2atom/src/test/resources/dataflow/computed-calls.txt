@@ -75,3 +75,6 @@
 + namespace N; const A = "system"; class C { function go($x) { (A)($x); } } (new C)->go($_GET["q"]);
 - namespace N; const A = "strlen"; (A)($_GET["q"]);
 - namespace N; const A = "intval"; class C { const A = "system"; function go($x) { (A)($x); } } (new C)->go($_GET["q"]);
+
+## functions that are made into closures
++ $f = Closure::fromCallable("system"); $f($_GET["q"]); system("ls");

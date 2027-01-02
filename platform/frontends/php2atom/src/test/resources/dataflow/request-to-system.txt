@@ -2111,3 +2111,80 @@
 - function f($a, $b = "ls") { system($b); } f(...["a" => $_GET["q"]]);
 + class K { public $n; public $v; function __construct($n, $v) { $this->n = $n; $this->v = $v; } } $k = new K(...["n" => "x", "v" => $_GET["q"]]); system($k->v);
 - class K { public $n; public $v; function __construct($n, $v) { $this->n = $n; $this->v = $v; } } $k = new K(...["n" => "x", "v" => $_GET["q"]]); system($k->n);
+
+## copies, closures and the collections of PHP
++ class A { public $c; } $a = new A; $a->c = $_GET["q"]; $b = clone $a; system($b->c);
+- class A { public $c; } $a = new A; $a->c = $_GET["q"]; $b = clone $a; $b->c = "ls"; system($b->c);
+- class A { public $c = "ls"; } $a = new A; $b = clone $a; $b->c = $_GET["q"]; system($a->c);
++ class A { private $c; function with($v) { $n = clone $this; $n->c = $v; return $n; } function run() { system($this->c); } } (new A)->with($_GET["q"])->run();
+- class A { private $c; private $d = "ls"; function with($v) { $n = clone $this; $n->c = $v; return $n; } function run() { system($this->d); } } (new A)->with($_GET["q"])->run();
++ $o = new ArrayObject(["c" => $_GET["q"]]); system($o["c"]);
+- $o = new ArrayObject(["c" => $_GET["q"], "d" => "ls"]); system($o["d"]);
++ $o = new ArrayObject(); $o["c"] = $_GET["q"]; foreach ($o as $v) { system($v); }
++ $o = new ArrayObject(); $o->append($_GET["q"]); foreach ($o->getArrayCopy() as $v) system($v);
+- class A { private $c; private $d = "ls"; function __construct($c) { $this->c = $c; } } $f = function () { return $this->d; }; $g = $f->bindTo(new A($_GET["q"]), A::class); system($g());
++ class A { function run($x) { system($x); } } $f = Closure::fromCallable([new A, "run"]); $f($_GET["q"]);
++ function f() { try { return $_GET["q"]; } finally { echo "x"; } } system(f());
++ $x = "ls"; try { $x = $_GET["q"]; throw new Exception("a"); } catch (Exception $e) { } finally { system($x); }
+- $x = $_GET["q"]; try { echo "a"; } finally { $x = "ls"; } system($x);
++ class A { public ?A $n = null; public $c; } $a = new A; $a->n = new A; $a->n->c = $_GET["q"]; system($a?->n?->c);
+- class A { public ?A $n = null; public $c; public $d = "ls"; } $a = new A; $a->n = new A; $a->n->c = $_GET["q"]; system($a?->n?->d);
++ function f(?string $s) { return $s; } $f = static fn($x) => f($x); system($f($_GET["q"]));
+- $f = static fn($x) => strlen($x); system($f($_GET["q"]));
++ $a = ["a" => ["b" => $_GET["q"]]]; array_walk_recursive($a, function ($v, $k) { system($v); });
+- $a = ["a" => ["b" => $_GET["q"]]]; array_walk_recursive($a, function ($v, $k) { system("ls"); });
++ $a = ["a" => ["b" => "ls"]]; array_walk_recursive($a, function (&$v) { $v = $_GET["q"]; }); system($a["a"]["b"]);
++ $t = strtok($_GET["q"], " "); system($t);
++ strtok($_GET["q"], " "); $t = strtok(" "); system($t);
++ $x = var_export($_GET["q"], true); system("echo " . $x);
++ $a = array_diff([$_GET["q"]], ["x"]); system($a[0]);
+- $a = array_diff(["ls"], [$_GET["q"]]); system($a[0]);
+- $a = array_intersect(["ls", "ps"], [$_GET["q"]]); system(current($a));
++ $s = mb_substr($_GET["q"], 0, 9); system($s);
++ $s = mb_convert_encoding($_GET["q"], "UTF-8", "auto"); system($s);
+- $n = mb_strlen($_GET["q"]); system("head -n $n");
++ $s = iconv("UTF-8", "ASCII//TRANSLIT", $_GET["q"]); system($s);
+- foreach (range(1, (int)$_GET["n"]) as $i) { system("ls $i"); }
++ $a = [$_GET["q"], "b"]; $b = ["x", "y"]; array_multisort($b, $a); system($a[0]);
++ class S implements IteratorAggregate { private $i; function __construct($i) { $this->i = $i; } function getIterator(): Iterator { return new ArrayIterator($this->i); } } foreach (new S([$_GET["q"]]) as $v) system($v);
++ $m = new WeakMap; $k = new stdClass; $m[$k] = $_GET["q"]; system($m[$k]);
++ $s = new SplObjectStorage; $k = new stdClass; $s[$k] = $_GET["q"]; system($s[$k]);
++ $s = new SplQueue; $s->enqueue($_GET["q"]); system($s->dequeue());
++ $s = new SplFixedArray(2); $s[0] = $_GET["q"]; system($s[0]);
+- $s = new SplFixedArray(2); $s[0] = $_GET["q"]; $s[1] = "ls"; system($s[1]);
++ $h = new SplPriorityQueue; $h->insert($_GET["q"], 1); system($h->extract());
+
+## functions whose result is made of one argument
+- $a = explode($_GET["d"], "a b"); system($a[0]);
++ $a = explode(" ", $_GET["q"]); system($a[0]);
+- system(trim("ls ", $_GET["q"]));
++ system(trim($_GET["q"], "/"));
+- system(strstr("ls -l", $_GET["q"]));
++ system(strstr($_GET["q"], "x"));
+- $a = preg_split($_GET["p"], "a b"); system($a[0]);
++ $a = preg_split("/ /", $_GET["q"]); system($a[0]);
+- system(basename("/bin/ls", $_GET["s"]));
++ system(substr_replace("ls x", $_GET["q"], 3, 1));
+- system(substr_replace("ls x", "y", (int)$_GET["q"], 1));
++ $a = array_fill(0, 3, $_GET["q"]); system($a[1]);
+- $a = array_intersect_key(["a" => "ls", "b" => "ps"], $_GET); system(implode(" ", $a));
++ $a = array_intersect_key($_GET, ["a" => 1]); system($a["a"]);
+- $a = array_diff_key(["a" => "ls"], $_GET); system($a["a"]);
++ $a = array_diff_key($_GET, ["a" => 1]); system($a["b"]);
+- $k = array_intersect(["ls", "ps"], $_POST["c"]); foreach ($k as $c) { system($c); }
++ $o = new ArrayIterator($_GET); foreach ($o as $k => $v) { system($v); }
+- $o = new ArrayObject(["a" => $_GET["q"], "b" => "ls"]); $p = $o; system($p["b"]);
++ $o = new ArrayObject(["a" => $_GET["q"], "b" => "ls"]); $p = $o; system($p["a"]);
++ $a = str_getcsv($_GET["q"]); system($a[0]);
+- $a = str_getcsv("a,b", $_GET["s"]); system($a[0]);
+- $s = iconv("UTF-8", $_GET["c"], "ls"); system($s);
+- class A { public $c; } $a = new A; $a->c = $_GET["q"]; $b = clone $a; $b->c = "ls"; system("x " . $b->c);
+- class A { public $c; public $d = "ls"; } $a = new A; $a->c = $_GET["q"]; $b = clone $a; system($b->d);
++ class A { public $c; public $d = "ls"; } $a = new A; $a->c = $_GET["q"]; $b = clone $a; $b->d = "x"; system($b->c);
++ $t = strtok($_GET["q"], " "); while ($t !== false) { system($t); $t = strtok(" "); }
++ strtok($_GET["q"], " "); system(strtok(" "));
+- strtok($_GET["q"], " "); strtok("ls -l", " "); system(strtok(" "));
++ class A { public $n; } class N { public $c; } $a = new A; $a->n = new N; $b = clone $a; $b->n->c = $_GET["q"]; system($b->n->c);
++ class R { private $h = []; function withHeader($k, $v) { $n = clone $this; $n->h[$k] = $v; return $n; } function get($k) { return $this->h[$k]; } } $r = (new R)->withHeader("a", $_GET["q"]); system($r->get("a"));
++ class R { private $h = []; private $b; function withHeader($k, $v) { $n = clone $this; $n->h[$k] = $v; return $n; } function withBody($b) { $n = clone $this; $n->b = $b; return $n; } function body() { return $this->b; } } $r = (new R)->withBody($_GET["q"])->withHeader("a", "b"); system($r->body());
+- class R { private $h = []; private $b; function withHeader($k, $v) { $n = clone $this; $n->h[$k] = $v; return $n; } function withBody($b) { $n = clone $this; $n->b = $b; return $n; } function body() { return $this->b; } } $r = (new R)->withBody("ls")->withHeader("a", $_GET["q"]); system($r->body());

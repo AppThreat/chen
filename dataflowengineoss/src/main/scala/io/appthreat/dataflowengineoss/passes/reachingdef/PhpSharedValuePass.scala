@@ -62,6 +62,7 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkExceptions(dstGraph)
         linkSentValues(dstGraph)
         linkOutputBuffers(dstGraph)
+        linkTokens(dstGraph)
 
   /** One place that names a shared variable: the element or property of it that is read or written
     * there, as the outermost expression and the path from the variable.
@@ -185,6 +186,28 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               ).nextOption()
         }
     search(cls, 0).getOrElse(cls)
+
+  // ---- tokens ----
+
+  /** `strtok(" ")` goes on with the text that `strtok($text, " ")` was given before. */
+  private def linkTokens(dstGraph: DiffGraphBuilder): Unit =
+      cpg.call.nameExact("strtok").filter(_.method != null).l.groupBy(_.method).valuesIterator
+          .foreach { calls =>
+            val (starts, next) = calls.partition(_.argumentOption(2).isDefined)
+            for
+              call  <- next
+              start <- starts.filter(_.id() < call.id()).sortBy(_.id()).lastOption
+              text  <- start.argumentOption(1)
+              rest  <- call.argumentOption(1)
+            do
+              dstGraph.addEdge(
+                text,
+                rest,
+                EdgeTypes.REACHING_DEF,
+                PropertyNames.VARIABLE,
+                text.code
+              )
+          }
 
   // ---- static variables ----
 

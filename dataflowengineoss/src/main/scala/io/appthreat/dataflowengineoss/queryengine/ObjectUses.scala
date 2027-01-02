@@ -93,6 +93,7 @@ private[queryengine] object ObjectUses:
     "is_callable",
     "is_iterable",
     "is_a",
+    "clone",
     "is_subclass_of",
     "isset",
     "gettype",

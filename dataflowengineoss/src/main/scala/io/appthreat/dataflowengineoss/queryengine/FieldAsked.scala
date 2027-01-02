@@ -39,7 +39,8 @@ object FieldAsked:
     "array_intersect_key",
     "array_unique"
   )
-  private val JoinsArrays = Set("array_replace")
+  private val JoinsArrays  = Set("array_replace")
+  private val ArrayObjects = Set("ArrayObject", "ArrayIterator")
   // these give the elements other numbers, in the array that they are passed
   private val Renumbers = Set(
     "array_multisort",
@@ -421,6 +422,8 @@ object FieldAsked:
             else read
         case next: Identifier if name.contains(next.name) =>
             walk(next, after, end, name, inside, read, beyond, stands)
+        case next: Identifier if isArrayObjectOf(next, here) =>
+            walk(next, after, end, Some(next.name), inside, read, beyond, Nil)
         case next if holds(next, here) =>
             val members = memberOf(here).toList ++ inside
             walk(next, after, end, nameOf(next), members, read, beyond, stands)
@@ -465,6 +468,9 @@ object FieldAsked:
               beyond,
               stands
             )
+        // what is written to the copy is not written to the object, nor the other way round
+        case next: Call if isCloneOf(next, here) =>
+            walk(next, after, end, None, inside, read, beyond, Nil)
         case next: Block if name.isDefined && nameOf(next) == name =>
             walk(next, after, end, name, inside, read, beyond, stands)
         // an object used as text is what its `__toString` makes of it
@@ -553,6 +559,21 @@ object FieldAsked:
               if (a.keys ++ keys).forall(_.exists(k => k.nonEmpty && !k.startsWith("->")))
             yield keys.flatten.map(elementCalled)
         case _ => None
+
+  /** Whether the object is the one of `new ArrayObject($array)`, which has the elements of the
+    * array.
+    */
+  private def isArrayObjectOf(made: Identifier, array: AstNode): Boolean =
+      made.argumentIndex == 0 && ArgumentBinding.isPhp(made) && made.inCall.exists(c =>
+          c.name == "__construct" && c.argumentOption(1).contains(array) &&
+              ArrayObjects.contains(
+                c.methodFullName.stripSuffix("->__construct").split('\\').last
+              )
+      )
+
+  private def isCloneOf(call: Call, copied: AstNode): Boolean =
+      call.name == "clone" && ArgumentBinding.isPhp(call) &&
+          call.argumentOption(1).contains(copied)
 
   /** Whether `array` is given to a function that numbers its elements anew. */
   private def renumbers(array: AstNode): Boolean =
