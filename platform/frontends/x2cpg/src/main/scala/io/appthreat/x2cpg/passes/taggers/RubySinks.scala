@@ -80,7 +80,19 @@ class RubySinks(atom: Cpg):
           called(methods).filter(c =>
               c.methodFullName == "<unknownFullName>" &&
                   KernelByName.findPrefixOf(c.code).isDefined
+          ) ++ called(Seq("call")).filter(c =>
+              heldMethod(c).exists(methods.contains)
           )
+
+  /** `system` of `run.call(x)` and `run.(x)` after `run = method(:system)` */
+  private def heldMethod(c: Call): Option[String] =
+    // `run.(x)` is a call of `call`, too
+    val receiver = RubyReceiver.textOf(c, if c.code.contains(".call") then "call" else "(")
+    (receiver :: valuesOf(c, receiver).map(codeOf)) match
+      case texts if texts.sizeIs <= 2 =>
+          texts.flatMap(MethodObject.findPrefixMatchOf(_))
+              .map(_.group(1)).headOption
+      case _ => None
 
   /** Calls on an object made by what `origin` matches: on a variable that holds one, or on the
     * expression itself.
@@ -517,7 +529,10 @@ class RubySinks(atom: Cpg):
   /** `url_for(action: :show, id: id)` is an address of the application, unless it is told another
     * host.
     */
-  private def isOwnAddress(e: Expression): Boolean = e match
+  private def isOwnAddress(e: Expression): Boolean = FixedOrigin.findPrefixOf(e.code).isDefined ||
+      isMadeByRoutes(e)
+
+  private def isMadeByRoutes(e: Expression): Boolean = e match
     case c: Call if c.name == "url_for" =>
         val options = c.argument.filter(_.argumentIndex != 0).l
         options.nonEmpty && options.forall(o =>
@@ -683,6 +698,8 @@ object RubySinks:
 
   private val HashInitializer = "<operator>.hashInitializer"
 
+  private val MethodObject = """^(?:Kernel\.)?method\(:(\w+)\)""".r
+
   private val Evaluators = Seq(
     "eval",
     "instance_eval",
@@ -750,6 +767,11 @@ object RubySinks:
     "maximum"
   )
 
+  /** A text that names the site before anything is put in: `"/posts/#{id}"` and
+    * `"https://example.com/#{path}"`. In `"/#{path}"` a path `/example.com` names another one.
+    */
+  private val FixedOrigin = """["'](?:/[\w.-]|https?://[\w.:-]+[/?])""".r
+
   /** The methods that took a statement in pieces before Rails 4. */
   private val Finders = Seq("find", "all", "first", "last", "count", "exists?", "paginate", "sum")
   private val SqlOptions =
@@ -789,7 +811,8 @@ object RubySinks:
       """(?:"#\{)?(?:self\.)?(?:params|cookies|request)\b[^\s({"]*(?:\}")?""".r
 
   /** `self.system(x)` and `Kernel.send(:system, x)` */
-  private val KernelByName = """self\.(?!\w+send)|(?:self|Kernel)\.(?:__send__|send)\(""".r
+  private val KernelByName =
+      """self\.(?!\w+send)|(?:self|Kernel)\.(?:__send__|send)\(|Kernel\.public_send\(""".r
   private val GivesRequest = """(?:self\.)?@?\w+\.(?:get|post|put|patch|delete|head)\b""".r
   private val FtpClient    = """(?:::)?Net::(?:FTP|SFTP)\)?\.\w+""".r
   private val OpenedFile   = """(?:::)?File\)?\.(?:open|new)\b|open\(""".r

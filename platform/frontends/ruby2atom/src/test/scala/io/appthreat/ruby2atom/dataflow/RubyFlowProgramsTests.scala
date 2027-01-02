@@ -8,7 +8,7 @@ import io.appthreat.dataflowengineoss.semanticsloader.Semantics
 import io.appthreat.ruby2atom.testfixtures.Ruby2AtomFixture
 import io.appthreat.x2cpg.passes.taggers.{ChennaiTagsPass, EasyTagsPass}
 import io.shiftleft.codepropertygraph.Cpg
-import io.shiftleft.codepropertygraph.generated.Languages
+import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.layers.LayerCreatorContext
@@ -101,7 +101,9 @@ object RubyFlowProgramsTests:
         cpg.tag.name(SourceTags).identifier.l ++ cpg.typeRef.where(_.tag.name(SourceTags)).l
     // a sink that acts on some of its arguments only has these tagged
     val sinks = cpg.tag.name(SinkTags).call.l.distinct.flatMap { call =>
-        call.argument.where(_.tag.nameExact("sink-argument")).l match
+        // or the statement in the list that `User.exists?(["name = '#{name}'"])` is given
+        (call.argument ++ call.argument.isCall.nameExact(Operators.arrayInitializer).argument)
+            .where(_.tag.nameExact("sink-argument")).l match
           case Nil if hasOwnResult(call) =>
               call.argument.filterNot(a =>
                   a.isInstanceOf[MethodRef] || a.argumentIndex == 0 && a.code == "self"
