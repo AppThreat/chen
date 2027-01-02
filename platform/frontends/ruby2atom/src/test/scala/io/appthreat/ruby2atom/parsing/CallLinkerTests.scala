@@ -49,5 +49,13 @@ class CallLinkerTests extends RubyCode2CpgFixture:
             "receivers.rb:<main>.Importer.convert"
           )
       }
+
+      "lead from a module to an attribute of the class that includes it" in {
+          calledBy("owner") shouldBe List("receivers.rb:<main>.Report.owner")
+      }
+
+      "lead nowhere when a module reads the attribute in too many places" in {
+          calledBy("place") shouldBe Nil
+      }
   }
 end CallLinkerTests

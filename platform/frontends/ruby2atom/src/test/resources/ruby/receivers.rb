@@ -39,3 +39,20 @@ class Convert
     row
   end
 end
+
+module Summary
+  def title = owner.upcase
+
+  def lines
+    [place, place, place, place, place, place(), place(), place(), place()]
+  end
+end
+
+class Report
+  include Summary
+  attr_reader :owner, :place
+end
+
+class Parcel
+  attr_reader :owner, :place
+end

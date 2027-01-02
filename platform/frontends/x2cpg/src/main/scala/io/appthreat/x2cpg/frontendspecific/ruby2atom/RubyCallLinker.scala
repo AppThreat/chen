@@ -55,6 +55,7 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
     // `Resque.enqueue` is named after the constant it is called on
     val unresolved = cpg.call.methodFullNameExact(XDefines.DynamicCallUnknownFullName) ++
         cpg.call.nameExact(QueueCalls.toSeq*).methodFullNameNot(XDefines.DynamicCallUnknownFullName)
+    val leftToIncluders = mutable.ArrayBuffer.empty[(Call, Method)]
     unresolved.foreach { call =>
       val hinted = call.possibleTypes.filter(index.isMethod).distinct.toList
       def found  = index.calleesOf(Called(call, call.name, call.argument.l))
@@ -64,8 +65,9 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
             index.calledThrough(call, single).foreach(builder.addEdge(call, _, EdgeTypes.CALL))
             if index.isOnSelf(call) then addOverrides(call, call.name, single)
         // `step(x)` in a module that leaves `step` to the classes that include it
-        case Nil if index.isOnSelf(call) => addOverrides(call, call.name, "")
-        case _                           =>
+        case Nil if index.isOnSelf(call) =>
+            leftToIncluders ++= index.overridesOf(call, call.name).map(call -> _)
+        case _ =>
     }
 
     // `User.new(attributes)` of a class that leaves its constructor to `ActiveRecord::Base`
@@ -138,30 +140,44 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
               case _ =>
           }
 
-    cpg.call.nameExact(Operators.fieldAccess).filter(isCallWithoutArguments).foreach { access =>
+    val accesses =
         for
+          access   <- cpg.call.nameExact(Operators.fieldAccess).filter(isCallWithoutArguments).l
           field    <- access.argumentOption(2).collect { case f: FieldIdentifier => f }
           receiver <- access.argumentOption(1)
-        do
-          val name = field.code
-          val callees = index.calleesOf(Called(access, name, receiver :: Nil)) match
-            case Nil if isSelf(receiver) => index.overridesOf(access, name).map(_.fullName)
-            case found                   => found
-          if callees.sizeIs == 1 || name == ProcCall then
-            builder.setNodeProperty(access, PropertyNames.NAME, name)
-            builder.setNodeProperty(
-              access,
-              PropertyNames.METHOD_FULL_NAME,
-              callees.headOption.getOrElse(XDefines.DynamicCallUnknownFullName)
-            )
-            builder.setNodeProperty(
-              access,
-              PropertyNames.DISPATCH_TYPE,
-              DispatchTypes.DYNAMIC_DISPATCH
-            )
-            builder.setNodeProperty(receiver, PropertyNames.ARGUMENT_INDEX, 0: Integer)
-            builder.removeNode(field)
-            if isSelf(receiver) then callees.headOption.foreach(addOverrides(access, name, _))
+        yield
+          val callees = index.calleesOf(Called(access, field.code, receiver :: Nil))
+          val overrides =
+              if callees.isEmpty && isSelf(receiver) then index.overridesOf(access, field.code)
+              else Nil
+          (access, field, receiver, callees, overrides)
+
+    // An attribute that modules read all over a library, as `klass` in ActiveRecord, leads from
+    // each of these places to all that make such an object, and says little about any of them.
+    val readOften: Set[Long] =
+        (leftToIncluders.map(_._2) ++ accesses.flatMap(_._5)).groupBy(_.id()).valuesIterator
+            .filter(reads => reads.sizeIs > MaxReads && isReader(reads.head)).map(_.head.id()).toSet
+    leftToIncluders.filterNot((_, method) => readOften(method.id()))
+        .foreach(builder.addEdge(_, _, EdgeTypes.CALL))
+
+    accesses.foreach { (access, field, receiver, known, overrides) =>
+      val name    = field.code
+      val callees = known ++ overrides.filterNot(m => readOften(m.id())).map(_.fullName)
+      if callees.sizeIs == 1 || name == ProcCall then
+        builder.setNodeProperty(access, PropertyNames.NAME, name)
+        builder.setNodeProperty(
+          access,
+          PropertyNames.METHOD_FULL_NAME,
+          callees.headOption.getOrElse(XDefines.DynamicCallUnknownFullName)
+        )
+        builder.setNodeProperty(
+          access,
+          PropertyNames.DISPATCH_TYPE,
+          DispatchTypes.DYNAMIC_DISPATCH
+        )
+        builder.setNodeProperty(receiver, PropertyNames.ARGUMENT_INDEX, 0: Integer)
+        builder.removeNode(field)
+        if isSelf(receiver) then callees.headOption.foreach(addOverrides(access, name, _))
     }
 
     cpg.call.nameExact("method", "instance_method").foreach { call =>
@@ -905,6 +921,14 @@ object RubyCallLinker:
   private val MaxAncestors   = 64
   private val MaxDelegations = 4
   private val MaxOverrides   = 8
+  private val MaxReads       = 8
+
+  /** Whether the method does nothing but return an attribute, as those of `attr_reader` do. */
+  private def isReader(method: Method): Boolean =
+      // the control flow is not known yet
+      method.ast.isReturn.l match
+        case List(returned) => returned.code.startsWith("@") && method.ast.isCall.size == 1
+        case _              => false
 
   /** Methods of every object that return the object, or one like it. */
   private val GivesSelf     = Set("tap", "freeze", "dup", "clone", "itself")
