@@ -295,6 +295,12 @@ object PhpFrameworkSemantics:
           "wordwrap"       -> List(1, 3)
         )
 
+    /** The constructors of objects that hold a date and nothing of the text it was read from. */
+    val dateConstructors: Set[String] =
+        Set("DateTime", "DateTimeImmutable", "DateInterval", "DateTimeZone").map(
+          _ + "->__construct"
+        )
+
     /** Functions that are given strings, numbers and arrays, all by value: the result may hold any
       * of the arguments, and no argument is changed. Those that work on a handle or an object
       * (`curl_setopt`, `mysqli_stmt_bind_param`) or call a function back are not among them.

@@ -44,6 +44,8 @@ private[queryengine] object PhpPlainValues:
     "ctype_space",
     "ctype_upper",
     "ctype_xdigit",
+    "date_create",
+    "date_create_immutable",
     "decbin",
     "dechex",
     "decoct",
@@ -153,6 +155,7 @@ private[queryengine] object PhpPlainValues:
       Set("int", "integer", "float", "double", "real", "bool", "boolean", "unset")
 
   private val PlainOperators = Set(
+    "<operator>.spaceship",
     Operators.subtraction,
     Operators.minus,
     Operators.shiftLeft,

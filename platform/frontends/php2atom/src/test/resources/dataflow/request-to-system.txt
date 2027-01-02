@@ -2212,3 +2212,76 @@
 + class A { public $c; } $a = new A; $a->c = ""; $a->c .= $_GET["q"]; system($a->c);
 + class A { public $c; } $a = new A; $a->c = ""; foreach ($_GET as $k => $v) { $a->$k = $v; } system($a->c);
 - class A { public $c; } $a = new A; $a->c = $_GET["q"]; unset($a->c); $a->c = "ls"; system($a->c);
+
+## assignments, choices and values that hold no text
+- class T { private $r; private $total; function __construct() { $this->r = $_GET["r"]; } function go() { $this->total = 5; system("ls " . $this->total); } } (new T)->go();
++ class T { private $r; function __construct() { $this->r = $_GET["r"]; } function go() { $this->init(); system($this->r); } function init() { $this->r = $this->r ?: "x"; } } (new T)->go();
++ class T { private $r = ""; function go() { $this->r = ""; foreach ($_GET as $v) { $this->r .= $v; } system($this->r); } } (new T)->go();
+- class T { private $r = ""; function go() { $this->r = $_GET["q"]; try { $this->r = "ls"; } catch (Exception $e) { } system($this->r); } } (new T)->go();
++ class T { private $r = ""; function go() { $this->r = $_GET["q"]; try { f(); $this->r = "ls"; } catch (Exception $e) { } system($this->r); } } (new T)->go();
++ class T { private $r = ""; function go() { $this->r = $_GET["q"]; if (!f()) { $this->r = "ls"; } elseif (g()) { $this->r = "ps"; } system($this->r); } } (new T)->go();
+- class T { private $r = ""; function go() { $this->r = $_GET["q"]; if (f()) { $this->r = "ls"; } else { $this->r = "ps"; } system($this->r); } } (new T)->go();
+- class T { private $r = ""; function go() { $this->r = $_GET["q"]; switch (f()) { case 1: $this->r = "ls"; break; default: $this->r = "ps"; } system($this->r); } } (new T)->go();
++ class T { private $r = ""; function go() { $this->r = $_GET["q"]; switch (f()) { case 1: $this->r = "ls"; break; case 2: $this->r = "ps"; } system($this->r); } } (new T)->go();
+- class T { static $r; function go() { self::$r = $_GET["q"]; self::$r = "ls"; system(self::$r); } } (new T)->go();
++ class T { static $r; function go() { self::$r = "ls"; self::$r = $_GET["q"]; system(self::$r); } } (new T)->go();
+- class T { public $a; } $t = new T; $t->a = $_GET["q"]; $t = new T; system($t->a);
++ class T { public $a; } $t = new T; $u = $t; $t->a = $_GET["q"]; $t = new T; system($u->a);
++ class T { public $a; } function f(T $t) { if (g()) $t->a = "ls"; return $t; } $t = new T; $t->a = $_GET["q"]; system(f($t)->a);
+- class T { public $a; function clear() { $this->a = null; } } $t = new T; $t->a = $_GET["q"]; $t->clear(); system($t->a);
+- class T { private $a; function set($x) { $this->a = $x; return $this; } function get() { return $this->a; } } $t = new T; $t->set($_GET["q"]); $t->set("ls"); system($t->get());
++ class T { private $a; function add($x) { $this->a[] = $x; return $this; } function get() { return implode(" ", $this->a); } } $t = new T; $t->add($_GET["q"]); $t->add("ls"); system($t->get());
+- class T { private $a; function run() { extract(["a" => "ls"]); system($a); } } (new T)->run($_GET);
++ function f() { extract($_GET, EXTR_SKIP); system($cmd); } f();
++ function f() { $cmd = "ls"; extract($_GET); system($cmd); } f();
++ $c = "ls"; $n = "c"; $$n = $_GET["q"]; system($c);
+- [$a, [$b, $c]] = ["ls", [$_GET["q"], "ps"]]; system($c);
++ [$a, [$b, $c]] = ["ls", [$_GET["q"], "ps"]]; system($b);
+- ["x" => $a, "y" => $b] = ["x" => "ls", "y" => $_GET["q"]]; system($a);
++ foreach ([[1, $_GET["q"]], [2, "x"]] as [$i, $v]) { system($v); }
+- foreach ([[1, $_GET["q"]], [2, "x"]] as [$i, $v]) { system("kill " . $i); }
++ $a = $_GET["q"] ?? throw new Exception("x"); system($a);
+- $a = isset($_GET["q"]) ? "ls" : "ps"; system($a);
+- $a = match (true) { $_GET["q"] === "a" => "ls", default => "ps" }; system($a);
++ $a = match (true) { f() => $_GET["q"], default => "ps" }; system($a);
+- $a = match ($_GET["q"]) { "ls", "ps" => $_GET["q"], default => "x" }; system($a);
+- $m = ["a" => "ls", "b" => "ps"]; system($m[$_GET["q"]] ?? "ls");
++ $m = ["a" => "ls"]; system($m[$_GET["q"]] ?? $_GET["q"]);
+- if (!in_array($_GET["q"], ["ls", "ps"], true)) { die(); } system($_GET["q"]);
++ if (in_array($_GET["q"], ["ls", "ps"], true)) { die(); } system($_GET["q"]);
++ $q = $_GET["q"]; if (!preg_match('/[a-z]+/', $q)) { return; } system("x " . $q);
+- $q = filter_input(INPUT_GET, "q", FILTER_VALIDATE_INT); system("x " . $q);
+- $q = sprintf("%d", $_GET["q"]); system("x " . $q);
++ $q = sprintf("%s %d", $_GET["q"], 3); system("x " . $q);
+- $q = sprintf("%05.2f", $_GET["q"]); system("x " . $q);
+- $q = date("Y", strtotime($_GET["q"])); system("x " . $q);
+- $q = (new DateTime($_GET["q"]))->format("Y-m-d"); system("x " . $q);
+- $q = md5($_GET["q"]); system("x " . $q);
+- $q = strlen($_GET["q"]) > 3 ? "ls" : "ps"; system($q);
+- $q = intdiv($_GET["a"], 2); system("x $q");
+- $q = $_GET["a"] * 2; system("x $q");
+- $q = $_GET["a"] <=> "b"; system("x $q");
+- $q = count($_GET); system("x $q");
+- $q = array_sum($_GET["a"]); system("x $q");
+- $q = -$_GET["a"]; system("x $q");
+- $q = $_GET["a"]; $q++; system("x " . (int) $q);
+
+## exceptions in the middle of a try
++ function k() { $r = $_GET["q"]; try { f(); $r = "ls"; } catch (Exception $e) { } system($r); } k();
+- function k() { $r = $_GET["q"]; try { f(); } catch (Exception $e) { $r = "x"; } $r = "ls"; system($r); } k();
+- function k() { $r = $_GET["q"]; try { $r = "ls"; } catch (Exception $e) { $r = "ps"; } system($r); } k();
+- function k() { $r = $_GET["q"]; try { $r = (int)$r; f($r); } catch (Exception $e) { exit; } system("x " . $r); } k();
++ function k() { $r = "ls"; try { $r = $_GET["q"]; f(); $r = "ps"; } catch (Exception $e) { } system($r); } k();
+- function k() { $r = $_GET["q"]; try { f(); $r = "ls"; } catch (Exception $e) { return; } system($r); } k();
++ function k() { try { $r = $_GET["q"]; f($r); } catch (A $e) { } catch (B $e) { system($r); } } k();
++ function k() { try { f(); $r = $_GET["q"]; g(); } finally { system($r); } } k();
++ class T { public $a; public $b; } $t = new T; $t->b = "ls"; $u = $t; $u->b = $_GET["q"]; system($t->b);
+- $q = (new DateTime($_GET["q"]))->format("Y-m-d"); system("x " . $q);
++ $q = (new DateTime("now"))->format($_GET["q"]); system("x " . $q);
+- $d = date_create($_GET["q"]); system("x " . date_format($d, "Y"));
+- $q = $_GET["a"] <=> "b"; system("x $q");
+- function k() { $r = $_GET["q"]; try { f(); } catch (Exception $e) { return f($r); } $r = "x"; system($r); } k();
+- function k() { $r = "ls"; try { f(); } catch (Exception $e) { $r = $_GET["q"]; return $r; } system($r); } k();
++ function k() { $r = "ls"; try { $r = $_GET["q"]; return f(); } catch (Exception $e) { } system($r); } k();
++ function k() { $r = "ls"; try { $r = $_GET["q"]; return 1; } finally { system($r); } } k();
+- class T { private $r = ""; function go() { $this->r = $_GET["q"]; try { $this->r = "ls"; } catch (Exception $e) { } system($this->r); } } (new T)->go();

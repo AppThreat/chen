@@ -579,7 +579,8 @@ object DefaultSemantics:
     * added per graph by [[flowsForLanguage]].
     */
   def phpFlows: List[FlowSemantic] =
-      PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, keptArguments)) ++
+      (PhpFrameworkSemantics.allSanitizerNames ++ PhpFrameworkSemantics.Php.dateConstructors)
+          .toList.sorted.map(F(_, keptArguments)) ++
           PhpFrameworkSemantics.Php.partsOfArguments.toList.sortBy(_._1).map { (name, from) =>
               F(name, keptArguments ++ from.map(_ -> -1))
           } ++ phpOperatorFlows ++ phpFunctionFlows
