@@ -17,7 +17,7 @@ object Versions {
     val scalaParallel         = "1.3.0"
     val ZeroturnaroundVersion = "1.17"
     val osLib                 = "0.11.10"
-    val logback               = "1.5.38"
+    val logback               = "1.6.10"
 
     private def parseVersion(key: String): String = {
         val versionRegexp = s""".*val $key[ ]+=[ ]?"(.*?)"""".r

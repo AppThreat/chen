@@ -4,7 +4,7 @@ BareBuildSyntax.dependsOn(Projects.dataflowengineoss, Projects.x2cpg % "compile-
 
 libraryDependencies ++= Seq(
   "io.appthreat"           %% "cpg2"                          % Versions.cpg,
-  "com.github.javaparser"   % "javaparser-symbol-solver-core" % "3.28.2",
+  "com.github.javaparser"   % "javaparser-symbol-solver-core" % "3.29.0",
   "org.scalatest"          %% "scalatest"                     % Versions.scalatest % Test,
   "org.projectlombok"       % "lombok"                        % "1.18.48",
   "org.scala-lang.modules" %% "scala-parallel-collections"    % Versions.scalaParallel,

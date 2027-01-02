@@ -156,7 +156,7 @@ c2cpg now parses each file the way its build compiles it.
   explicit object parameter, which CDT cannot parse, are rewritten before parsing. More file
   extensions are recognised: `.cxx`, `.c++` and `.C` as C++ sources, and `.hxx`, `.h++`, `.H`,
   `.ipp`, `.inl` and `.tcc` as C++ headers (`.hh` was parsed as C). UTF-16 sources are read by
-  their byte-order mark. The bundled CDT is 9.3.200.
+  their byte-order mark. The bundled CDT is 9.4.0.
 - **Robustness.** A question CDT cannot answer, or a stack overflow, now affects one node instead
   of the file: all 9,780 files of EDG's C/C++ test suite parse. The input root is always walked,
   even when its name matches an ignore pattern.
