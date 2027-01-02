@@ -4156,3 +4156,86 @@
 + class C1; def go; r = Foo.new(params[:q]); system(r["x"]); end; end
 + class C1; def go; r = Foo.new(params[:q]); system(r.data.first["x"]); end; end
 ## hostile: twenty-seventh pass
++ class C1; include Enumerable; def go; params.each { |k, v| system(v) }; end; end
++ class C1; def go; params.each_pair { |k, v| system(k) }; end; end
++ class C1; def go; params[:ids].each_slice(2) { |a, b| system(b) }; end; end
++ class C1; def go; params[:ids].each_cons(2).map { |a, b| system(a) }; end; end
++ class C1; def go; params[:ids].inject { |a, b| system(a + b) }; end; end
++ class C1; def go; x = params[:ids].reduce("") { |a, b| a + b }; system(x); end; end
++ class C1; def go; x = params[:ids].sum(""); system(x); end; end
+- class C1; def go; x = params[:ids].count; system("ls #{x}"); end; end
++ class C1; def go; x = params[:ids].zip(["a"]).flatten.first; system(x); end; end
++ class C1; def go; x = params[:ids].partition { |a| a > 1 }.last.first; system(x); end; end
++ class C1; def go; x = params[:ids].group_by(&:size).values.flatten.first; system(x); end; end
++ class C1; def go; x = params[:ids].each_with_object([]) { |a, m| m << a }; system(x.first); end; end
++ class C1; def go; x = params[:ids].each_with_index.map { |a, i| "#{a}#{i}" }; system(x.first); end; end
+- class C1; def go; params[:ids].each_with_index { |a, i| system("ls #{i}") }; end; end
++ class C1; def go; x = params[:ids].lazy.map { |a| a + "z" }.first(2); system(x[0]); end; end
++ class C1; def go; x = params[:ids].to_h { |a| [a, 1] }; system(x.keys.first); end; end
++ class C1; def go; x = params[:ids].filter_map { |a| a if a }; system(x.first); end; end
++ class C1; def go; x = params[:ids].flat_map { |a| [a, 1] }; system(x.first); end; end
+- class C1; def go; x = params[:ids].map { |a| 1 }; system("ls #{x.first}"); end; end
+- class C1; def go; x = params[:ids].map { |a| Integer(a) }; system("ls #{x.first}"); end; end
++ class C1; def go; x = params[:h].transform_values { |a| a + "z" }; system(x[:a]); end; end
++ class C1; def go; x = params[:h].sort_by { |k, v| v }.first.last; system(x); end; end
++ class C1; def go; x = params[:h].min_by { |k, v| v }; system(x[1]); end; end
++ class C1; def go; x = params[:q].scan(/a/) { |m| system(m) }; end; end
++ class C1; def go; params[:q] =~ /(a.*)/; system($1); end; end
++ class C1; def go; m = params[:q].match(/(?<n>a.*)/); system(m[:n]); end; end
++ class C1; def go; if /(?<n>a.*)/ =~ params[:q]; system(n); end; end; end
++ class C1; def go; x = params[:q].gsub(/a/) { |m| m.upcase }; system(x); end; end
++ class C1; def go; x = params[:q].tr("a", "b").squeeze.center(9); system(x); end; end
++ class C1; def go; x = params[:q].unpack("a*").first; system(x); end; end
++ class C1; def go; x = [params[:q]].pack("m"); system(x); end; end
++ class C1; def go; x = params[:q].each_char.to_a.join; system(x); end; end
++ class C1; def go; x = "%s %s" % ["a", params[:q]]; system(x); end; end
++ class C1; def go; x = params[:q] * 2; system(x); end; end
++ class C1; def go; x = Struct.new(:a).new(params[:q]); system(x.a); end; end
++ class C1; def go; f = Fiber.new { Fiber.yield params[:q] }; system(f.resume); end; end
++ class C1; def go; e = Enumerator.new { |y| y << params[:q] }; system(e.next); end; end
++ class C1; def go; x = ObjectSpace; x = params[:q].dup.taint; system(x); end; end
++ class C1; def go; x = params[:q].to_sym; system(x.to_s); end; end
++ class C1; def go; x = Set.new([params[:q]]); system(x.first); end; end
++ class C1; def go; x = params[:q].to_json; system(x); end; end
++ class C1; def go; x = params[:q]; x += "a" while x.size < 3; system(x); end; end
++ class C1; def go; x = nil; loop do; x = params[:q]; break; end; system(x); end; end
++ class C1; def go; 3.times { @x = params[:q] }; system(@x); end; end
+- class C1; def go; x = params[:q]; loop do; x = "ls"; break; end; system(x); end; end
++ class C1; def go; x = "a"; begin; x = params[:q]; ensure; system(x); end; end; end
++ class C1; def go; x = params[:q]; begin; y; rescue; x = "a"; end; system(x); end; end
++ class C1; def go; x = params[:q]; begin; raise "a"; rescue => e; retry if x.nil?; end; system(x); end; end
++ class C1; def go; return system(params[:q]) if y; end; end
++ class C1; def go; x = y ? "a" : params[:q]; system(x) unless z; end; end
++ class C1; def go; x = params[:q] and system(x); end; end
++ class C1; def go; (x = params[:q]) && system(x); end; end
+- class C1; def go; x = params[:q] && "ls"; system(x); end; end
++ class C1; def go; x = "ls" && params[:q]; system(x); end; end
++ class C1; def go; x = params.fetch(:q) { "a" }; system(x); end; end
++ class C1; def go; x = {}.fetch(:q) { params[:q] }; system(x); end; end
++ class C1; def go; x = params.values_at(:a, :b); system(x[1]); end; end
++ class C1; def go; x = params.slice(:a).to_h; system(x["a"]); end; end
++ class C1; def go; x = params.to_unsafe_h.symbolize_keys; system(x[:a]); end; end
+- class C1; def go; x = params.except(:a).key?(:b); system("ls #{x}"); end; end
++ class C1; def go(x = params[:q]); system(x); end; end
++ class C1; def go; f(x: params[:q]); end; def f(x:, y: "a"); system(x); end; end
+- class C1; def go; f(x: params[:q]); end; def f(x:, y: "a"); system(y); end; end
++ class C1; def go; f(1, 2, params[:q]); end; def f(a, *b); system(b.last); end; end
++ class C1; def go; f(1, 2, params[:q]); end; def f(a, *b, c); system(c); end; end
+- class C1; def go; f(1, 2, params[:q]); end; def f(a, *b, c); system(a); end; end
++ class C1; def go; f(a: 1, b: params[:q]); end; def f(a:, **r); system(r[:b]); end; end
++ class C1; def go; f(**{b: params[:q]}); end; def f(b:); system(b); end; end
++ class C1; def go; x = params[:q]; f(x:); end; def f(x:); system(x); end; end
++ class C1; def go; f(params[:q]); end; def f(...) = g(...); def g(x); system(x); end; end
++ class C1; def go; f(params[:q]); end; def f(*) = g(*); def g(x); system(x); end; end
++ class C1; def go; f(x: params[:q]); end; def f(**) = g(**); def g(x:); system(x); end; end
++ class C1; def go; f { params[:q] }; end; def f(&) = g(&); def g; system(yield); end; end
++ class C1; def go; [params[:q]].each { system(_1) }; end; end
++ class C1; def go; {a: params[:q]}.each { system(_2) }; end; end
+- class C1; def go; {a: params[:q]}.each { system(_1.to_s + _2.size.to_s) }; end; end
++ class C1; attr_writer :a; def go; self.a = params[:q]; system(@a); end; end
++ class C1; def a=(v); @a = v; end; def go; self.a = params[:q]; system(@a); end; end
++ class C1; def []=(k, v); @a = v; end; def go; self[:x] = params[:q]; system(@a); end; end
++ class C1; def [](k); system(k); end; def go; self[params[:q]]; end; end
++ class C1; def +(o); system(o); end; def go; C1.new + params[:q]; end; end
++ class C1; def call(x); system(x); end; def go; C1.new.(params[:q]); end; end
++ class C1; def to_proc; ->(x) { system(x) }; end; def go; f = ->(x) { system(x) }; [params[:q]].each(&f); end; end
