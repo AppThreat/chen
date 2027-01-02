@@ -4643,3 +4643,63 @@
 + class C1; def a; x = params[:q]; y = foo(x) ? x : "b"; system(y); end; end
 - class C1; def a; x = params[:q]; y = x ? system("a") : system("b"); end; end
 + class C1; def a; x = params[:q]; y = (system(x) ? 1 : 2) ? 3 : 4; end; end
+## hostile: twenty-ninth pass
++ class C1; H = {a: ->(x) { system(x) }, b: ->(x) { x }}; def a; H[params[:k].to_sym].call(params[:q]); end; end
++ class C1; def a; h = {a: method(:g9)}; h[:a].call(params[:q]); end; def g9(x); system(x); end; end
++ class C1; def a; respond_to do |f| f.html { render inline: params[:q] } end; end; end
++ class C1; def a; ActiveRecord::Base.transaction { system(params[:q]) }; end; end
++ class C1; def a; Rails.logger.tagged("a") { system(params[:q]) }; end; end
++ class C1; def a; x = Rails.cache.fetch("k") { params[:q] }; system(x); end; end
++ class C1; def a; synchronize { @x = params[:q] }; system(@x); end; end
++ class C1; def a; @m = {}; @m[:k] ||= params[:q]; system(@m[:k]); end; end
++ class C1; def a; @m ||= Hash.new { |h, k| h[k] = [] }; @m[:k] << params[:q]; system(@m[:k].first); end; end
++ class C1; def a; x = params[:q]; [1].each { |i; y| y = x; system(y) }; end; end
+- class C1; def a; x = "ls"; [params[:q]].each { |i; x| x = i }; system(x); end; end
+- class C1; def a; x = "ls"; [params[:q]].each { |x| x }; system(x); end; end
++ class C1; def a; x = "ls"; [params[:q]].each { |i| x = i }; system(x); end; end
+- class C1; def a; x = params[:q]; def b; x = "ls"; system(x); end; b; end; end
++ class C1; def a; x = params[:q] if true; system(x); end; end
++ class C1; def a; x = params[:q] unless false; system(x); end; end
++ class C1; def a; x = (y = params[:q]; y); system(x); end; end
++ class C1; def a; x = y = params[:q]; system(x); end; end
++ class C1; def a; x = [y = params[:q]]; system(y); end; end
++ class C1; def a; b(y = params[:q]); system(y); end; def b(z); end; end
++ class C1; def a; x = params[:q]; x = yield(x) if block_given?; system(x); end; end
++ class C1; def a; x = params; x = x[:a]; x = x[:b]; system(x); end; end
++ class C1; def a; x = params[:q]; puts x; system x; end; end
++ class C1; def a; system "a", params[:q]; end; end
++ class C1; def a; Kernel.system(params[:q]); end; end
++ class C1; def a; ::Kernel.exec params[:q]; end; end
++ class C1; def a; Process.spawn(params[:q]); end; end
++ class C1; def a; `ls #{params[:q]} 2>&1`.strip; end; end
++ class C1; def a; x = params[:q]; return system(x) if x; nil; end; end
++ class C1; def a; x = params[:q]; (system(x); 1) && 2; end; end
++ class C1; def a; x = params[:q]; raise "a" unless system(x); end; end
++ class C1; def a; x = params[:q]; puts(system(x) ? 1 : 2); end; end
++ class C1; def a; x = params[:q]; @r = {o: system(x)}; end; end
++ class C1; def a; x = params[:q]; "#{system(x)}"; end; end
++ class C1; def a; x = params[:q]; while system(x); end; end; end
++ class C1; def a; x = params[:q]; begin; system(x); end while false; end; end
++ class C1; def a; x = params[:q]; at_exit { system(x) }; end; end
++ class C1; def a; x = params[:q]; ObjectSpace.define_finalizer(self, proc { system(x) }); end; end
++ class C1; def a; x = params[:q]; trap("INT") { system(x) }; end; end
++ class C1; def a; x = params[:q]; Timeout.timeout(1) { system(x) }; end; end
++ class C1; def a; x = Timeout.timeout(1) { params[:q] }; system(x); end; end
++ class C1; def a; x = Dir.chdir("a") { params[:q] }; system(x); end; end
++ class C1; def a; x = Benchmark.measure { @z = params[:q] }; system(@z); end; end
++ class C1; def a; x = capture { params[:q] }; system(x); end; end
++ class C1; def a; x = I18n.with_locale(:a) { params[:q] }; system(x); end; end
++ class C1; def a; x = I18n.t("a", name: params[:q]); system(x); end; end
++ class C1; using Foo; def a; system(params[:q]); end; end
++ class C1; module Rf; refine String do; def zz9; system(self); end; end; end; using Rf; def a; "#{params[:q]}".zz9; end; end
++ class C1; def self.a(x) = system(x); private_class_method :a; def b; self.class.send(:a, params[:q]); end; end
++ class C1; def initialize; @x = params[:q]; end; def b; system(@x); end; end
++ class C1; @@x = nil; def a; @@x = params[:q]; end; def b; system(@@x); end; end
++ class C1; cattr_accessor :x; def a; self.class.x = params[:q]; end; def b; system(self.class.x); end; end
++ class C1; class_attribute :x; def a; self.x = params[:q]; end; def b; system(x); end; end
++ class C1; thread_mattr_accessor :x; def a; C1.x = params[:q]; end; def b; system(C1.x); end; end
+- class C1; def a; x = params[:q]; x = Integer(x, exception: false); system(x.to_s); end; end
+- class C1; def a; x = params[:q].in?(%w[a b]) ? "a" : "c"; system(x); end; end
+- class C1; def a; x = %w[a b].find { |z| z == params[:q] }; system(x); end; end
+- class C1; def a; x = %w[a b].detect { |z| z == params[:q] } || "ls"; system(x); end; end
+- class C1; def a; x = params[:q].to_sym == :a ? "b" : "c"; system(x); end; end
