@@ -59,8 +59,14 @@ object FieldAsked:
       if rest eq end then context
       else if ArgumentBinding.isRuby(node) then
         RubyElements.of(node, rest, end, context)
-            .orElse(ofFields(node, rest, end, context.filterNot(isElement)))
+            .orElse(ofFields(node, rest, end, context.filterNot(isElement)).flatMap(ofRubyObject))
       else ofFields(node, rest, end, context)
+
+  /** `user.to_json` is made of all of `user`, and `user.dup.name` is its `name`. */
+  private def ofRubyObject(fields: String): Option[String] =
+    val asked = fields.split('.').toList.dropWhile(f => RubyDefUse.isCopy(f.stripPrefix("@")))
+        .takeWhile(f => !RubyDefUse.isMadeOfWhole(f.stripPrefix("@")))
+    Option.when(asked.nonEmpty)(asked.mkString("."))
 
   private def ofFields(
     node: AstNode,

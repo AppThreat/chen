@@ -674,7 +674,9 @@ private class UsageAnalyzer(
           case call: Call if indirectionAccessSet.contains(call.name) =>
               call.argumentOption(1).map(_.code).toList
           case call: Call if isRuby && call.name == Operators.formattedValue => Nil
-          case call: Call                                                    => List(textOf(call))
+          // another `Mail.new { ... }` makes another object
+          case call: Call if isRuby && call.name == "initialize" => Nil
+          case call: Call                                        => List(textOf(call))
           case identifier: Identifier =>
               List(identifier.name, identifier.code).distinct ++ changedPlace.map(textOf)
           case _ => Nil

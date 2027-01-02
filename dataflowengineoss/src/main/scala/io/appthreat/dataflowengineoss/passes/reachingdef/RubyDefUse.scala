@@ -164,6 +164,15 @@ private[dataflowengineoss] object RubyDefUse:
           (fixedKey(a).isEmpty || fixedKey(b).isEmpty) &&
           objectOf(a).map(textOf).exists(objectOf(b).map(textOf).contains)
 
+  /** `dup` of `user.dup`, which has the attributes of `user` */
+  def isCopy(name: String): Boolean = Copies.contains(name)
+
+  /** `to_json` of `user.to_json`, which depends on all attributes of `user` */
+  def isMadeOfWhole(name: String): Boolean = name.startsWith("to_") || MadeOfWhole.contains(name)
+
+  private val Copies      = Set("dup", "clone", "deep_dup", "itself", "freeze")
+  private val MadeOfWhole = Set("inspect", "as_json", "attributes", "serializable_hash")
+
   /** Whether the object as a whole is used, rather than a part of it. */
   def isWhole(use: Expression): Boolean =
       partRead(use).forall(c => !isOperator(c.name)) && !use._receiverIn.hasNext
@@ -283,6 +292,10 @@ private[dataflowengineoss] object RubyDefUse:
     "sample",
     "rotate"
   )
+
+  /** Calls on a text whose first argument is what they look for in it. */
+  private val LooksFor =
+      Set("sub", "gsub", "sub!", "gsub!", "delete_prefix", "delete_suffix", "chomp", "split")
 
   /** Calls that read a hash or an array by some of their arguments. */
   private val ReadsByKey: Map[String, Expression => Boolean] = Map(
@@ -489,7 +502,10 @@ private[dataflowengineoss] object RubyDefUse:
       case key: Expression if to == call && ReadsByKey.get(call.name).exists(_(key)) =>
           isResolved(call)
       case first: Expression
-          if to == call && first.argumentIndex == 1 && TakesNameOrSize.contains(call.name) =>
+          if to != first && first.argumentIndex == 1 && (TakesNameOrSize.contains(call.name) ||
+              // `Shellwords.split(text)` is given the text
+              LooksFor.contains(call.name) &&
+              !call.argumentOption(0).exists(RubyBlocks.isConstant)) =>
           isResolved(call)
       case receiver: Expression if receiver.argumentIndex == 0 && to == call =>
           RubyBlocks.returnsReceiver(call) || !block

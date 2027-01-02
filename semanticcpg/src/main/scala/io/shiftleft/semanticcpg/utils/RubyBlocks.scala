@@ -161,13 +161,23 @@ object RubyBlocks:
     case i: Identifier => i.name == "self"
     case _             => false
 
-  private def isConstant(e: Expression): Boolean = e match
+  /** Whether it is the name of a class, a module or another constant. */
+  def isConstant(e: Expression): Boolean = e match
     case _: TypeRef => true
     case c: Call =>
         c.name == Operators.fieldAccess && c.argumentOption(2).exists {
             case f: FieldIdentifier => f.canonicalName.headOption.exists(_.isUpper)
             case _                  => false
         } || c.name == Operators.assignment && c.argumentOption(2).exists(isConstant)
+    // `CSV.parse(text)` is written `(<tmp-0> = CSV).parse(text)`
+    case i: Identifier if i.name.startsWith("<tmp-") && i.argumentIndex == 0 =>
+        i._argumentIn.collectFirst { case c: Call => c }.flatMap(
+          _.astChildren.headOption
+        ).collect { case named: Call if named.name == Operators.fieldAccess => named }.flatMap(
+          _.argumentOption(1)
+        ).collect { case made: Call if made.name == Operators.assignment => made }.exists(made =>
+            made.argumentOption(1).exists(_.code == i.name) && isConstant(made)
+        )
     case _ => false
 
   /** `COLORS.each { |color| }` and `ARGF.each_line { |line| }` */
@@ -188,7 +198,7 @@ object RubyBlocks:
       if param.index == 1 && arguments.nonEmpty then arguments else receiver
     // `File.open(path) { |file| }` and `open(path) { |file| }` have nothing else to hand on
     else if receiver.forall(isSelf) then arguments
-    else if receiver.forall(isConstant) && !goesThrough(call) then arguments
+    else if arguments.nonEmpty && receiver.forall(isConstant) && !goesThrough(call) then arguments
     else if call.name == "fetch" || call.name == "with_options" then arguments
     else receiver
 end RubyBlocks
