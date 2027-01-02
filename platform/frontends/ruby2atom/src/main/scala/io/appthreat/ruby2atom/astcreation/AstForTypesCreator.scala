@@ -333,7 +333,11 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
         node.span.spanStart(s"return $fieldName")
       )
     )(node.span.spanStart(code))
-    astForMethodDeclaration(methodDecl, useSurroundingTypeFullName = true)
+    astForMethodDeclaration(
+      methodDecl,
+      useSurroundingTypeFullName = true,
+      isOfClassItself = node.isInSingletonClass
+    )
 
   // creates a `def <name>=(x) { <fieldName> = x }` METHOD, for <fieldName> = @<name>
   private def astForSetterMethod(node: FieldsDeclaration, fieldName: String): Seq[Ast] =
@@ -349,5 +353,9 @@ trait AstForTypesCreator(implicit withSchemaValidation: ValidationMode):
       MandatoryParameter("x")(node.span.spanStart("x")) :: Nil,
       StatementList(assignment :: Nil)(node.span.spanStart(s"return $fieldName"))
     )(node.span.spanStart(code))
-    astForMethodDeclaration(methodDecl, useSurroundingTypeFullName = true)
+    astForMethodDeclaration(
+      methodDecl,
+      useSurroundingTypeFullName = true,
+      isOfClassItself = node.isInSingletonClass
+    )
 end AstForTypesCreator

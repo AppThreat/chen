@@ -6,6 +6,7 @@ import io.shiftleft.codepropertygraph.generated.{
     ControlStructureTypes,
     EdgeTypes,
     Languages,
+    ModifierTypes,
     Operators,
     PropertyNames
 }
@@ -53,8 +54,10 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkThrownValues(dstGraph)
         linkMatches(dstGraph)
         linkMemos(dstGraph)
+        linkObjectsSetUpByBlocks(dstGraph)
         linkOtherNames(dstGraph)
         linkYieldedValues(dstGraph)
+        linkEnumerables(dstGraph)
         linkKeys(dstGraph)
         linkReturnsFromBlocks(dstGraph)
 
@@ -111,7 +114,13 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
 
     /** the variable, or what it holds, may be another after this place */
     lazy val isWrite: Boolean =
-        if isAssigned then !call.flatMap(_.argumentOption(2)).exists(_.isInstanceOf[Literal])
+        if isAssigned then
+          !call.flatMap(_.argumentOption(2)).exists(_.isInstanceOf[Literal]) ||
+          // `@seen[name] = true` keeps the name
+          at != variable && (at match
+            case element: Call => RubyDefUse.hasComputedKey(element)
+            case _             => false
+          )
         else
           call.exists(c => !c.name.startsWith("<operator>")) && !RubyDefUse.isUnchangedByCall(at)
 
@@ -998,20 +1007,58 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               all.filter(o => !o.isWrite && o.isExposed(all))
           }.toList.groupBy(o => lastName(classOf(o.method)))
 
-  /** `options.each { |k, v| instance_variable_set("@#{k}", v) }` and `send("#{k}=", v)` can set
-    * each instance variable that the class does not assign before it is read.
+  /** `options.each { |k, v| instance_variable_set("@#{k}", v) }` can set each instance variable of
+    * the class that is not assigned before it is read, and `send("#{k}=", v)` each that has a
+    * writer.
     */
   private def linkComputedAttributes(dstGraph: DiffGraphBuilder): Unit =
+    val calls = cpg.call.nameExact(SetsByName.toSeq*).filter { call =>
+        call.argumentOption(0).forall(_.code == "self") &&
+        call.argumentOption(1).exists(name =>
+            !name.isInstanceOf[Literal] && name.code.contains("#{") &&
+                (call.name == "instance_variable_set" || name.code.endsWith("=\""))
+        )
+    }.l
+    if calls.nonEmpty then
+      // `other.name` is an attribute of another object
+      val reads = exposedReads.values.flatten.filter(o =>
+          isOnSelf(o.variable) && !isOfClassItself(o.method)
+      ).toList.groupBy(o => classOf(o.method))
+      // the code of a writer made by `attr_accessor :name` is `def name= (...)`
+      val (written, generated) =
+          cpg.method.isExternal(false).filter(m => Writer.matches(m.name) && !isOfClassItself(m))
+              .toList.partition(!_.code.endsWith("(...)"))
+      val attributes     = generated.map(m => classOf(m) -> m.name.stripSuffix("=")).toSet
+      val writersByClass = written.groupBy(classOf)
       for
-        call <- cpg.call.nameExact(SetsByName.toSeq*)
-        name <- call.argumentOption(1)
-        if !name.isInstanceOf[Literal] && name.code.contains("#{")
-        if call.name == "instance_variable_set" || name.code.endsWith("=\"")
-        if call.argumentOption(0).forall(_.code == "self")
+        call <- calls
+        owner = classOf(call.method)
+        if !isOfClassItself(call.method)
         value <- call.argumentOption(2)
-        read  <- exposedReads.getOrElse(lastName(classOf(call.method)), Nil)
-        if read.method != call.method
-      do link(value, read.variable, dstGraph)
+      do
+        val isVariable = call.name == "instance_variable_set"
+        reads.getOrElse(owner, Nil).filter { read =>
+          val name = fieldName(read.variable).stripPrefix("@")
+          read.method != call.method &&
+          (if isVariable then read.variable.code.contains(s"@$name")
+           else attributes.contains(owner -> name))
+        }.foreach(read => link(value, read.variable, dstGraph))
+        val called = if isVariable then Nil else writersByClass.getOrElse(owner, Nil)
+        if called.sizeIs <= MaxWriters then
+          called.filter(_ != call.method).flatMap(_.parameter.filter(_.index == 1))
+              .flatMap(_._refIn).collectAll[Identifier].foreach(link(value, _, dstGraph))
+    end if
+  end linkComputedAttributes
+
+  private def isOnSelf(access: Expression): Boolean = access match
+    case c: Call => c.argumentOption(1).exists(_.code == "self")
+    case _       => false
+
+  /** `def self.run` and `class << self; def run` */
+  private def isOfClassItself(method: Method): Boolean =
+    val outer = methodsAround(method).last._1
+    outer.astParentFullName.endsWith("<class>") ||
+    outer._modifierViaAstOut.exists(_.modifierType == ModifierTypes.STATIC)
 
   private def fieldName(access: Expression): String = access match
     case c: Call => c.argumentOption(2).collect { case f: FieldIdentifier => f.canonicalName }
@@ -1308,6 +1355,42 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             do link(value, taker, dstGraph)
           }
 
+  /** A class that has `include Enumerable` and `def each; yield item; end` also has `map`, `first`
+    * and the like, which hand out what `each` yields.
+    */
+  private def linkEnumerables(dstGraph: DiffGraphBuilder): Unit =
+    val yielded = cpg.call.nameExact("call").filter(_.code.startsWith("yield")).flatMap { call =>
+      val method = methodsAround(call.method).last._1
+      val owner  = lastName(classOf(method))
+      Option.when(
+        method.name == "each" && ancestorsByName.get(owner).exists(_.contains("Enumerable"))
+      )(owner -> call.argument.filter(_.argumentIndex > 0).l)
+    }.toList.groupMap(_._1)(_._2)
+    if yielded.nonEmpty then
+      val used = cpg.call.nameExact(HandsOutItems.toSeq*).filter(_._callOut.forall {
+          case m: Method => m.isExternal; case _ => true
+      }).map(c => (c, c.name, c.argumentOption(0))) ++
+          cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
+              .map(c => (c, RubyDefUse.nameOf(c), c.argumentOption(1)))
+              .filter((_, name, _) => HandsOutItems.contains(name))
+      for
+        (call, name, receiver) <- used
+        owner <- receiver.fold(Option(classOf(call.method))) {
+            case self: Identifier if self.name == "self" => Some(classOf(call.method))
+            case base                                    => madeIn(base)
+        }.map(lastName)
+        names  = ancestorsByName.getOrElse(owner, Set.empty) + owner
+        blocks = call.argument.collectAll[MethodRef].flatMap(_._refOut).collectAll[Method].l
+        values <- names.flatMap(yielded.getOrElse(_, Nil))
+        value  <- values
+      do
+        blocks.flatMap(_.parameter).filter(_.index == value.argumentIndex).flatMap(_._refIn)
+            .collectAll[Identifier].filterNot(RubyDefUse.isAssigned)
+            .foreach(link(value, _, dstGraph))
+        if ReturnsItems.contains(name) then link(value, call, dstGraph)
+    end if
+  end linkEnumerables
+
   /** `h[key] = v` and `h = {key => v}`: the key is no part of the values of the hash. It reaches
     * the calls that go through its keys.
     */
@@ -1362,7 +1445,9 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
       use._argumentIn.collectFirst { case c: Call => c }.exists(c =>
           if c.name == Operators.fieldAccess then
             c.argumentOption(2).exists(f => ReadsKeys.contains(f.code))
-          else use.argumentIndex == 0 && ReadsKeys.contains(c.name)
+          else
+            (use.argumentIndex == 0 || c.name == Operators.formattedValue) &&
+            ReadsKeys.contains(c.name)
       )
 
   /** `xs.each_with_object(memo) { |x, m| m << x }` returns the memo as the block left it. */
@@ -1377,6 +1462,30 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             in   <- left._reachingDefIn.collect { case e: Expression => e }
           do link(in, call, dstGraph)
       }
+
+  /** `Mail.new { |mail| mail.subject = x }` and `Builder.new { |xml| xml.name(x) }` of a library
+    * hand the new object to the block, which sets it up.
+    */
+  private def linkObjectsSetUpByBlocks(dstGraph: DiffGraphBuilder): Unit =
+      for
+        made <- cpg.call.nameExact("initialize")
+        if NewWithBlock.findFirstMatchIn(made.code).exists(m => !KeepsOwnBlock.contains(m.group(1)))
+        if made._callOut.forall { case m: Method => m.isExternal; case _ => true }
+        block     <- made.argument.collectAll[MethodRef].flatMap(_._refOut).collectAll[Method]
+        newObject <- made.argumentOption(0)
+        handed <- block.parameter.filter(_.index > 0).l match
+          case single :: Nil => single :: Nil
+          case _             => Nil
+        use <- handed._refIn.collectAll[Identifier]
+      do
+        // `mail.subject = x`
+        use._argumentIn.collectAll[Call].filter(RubyDefUse.isAssigned)
+            .foreach(link(_, newObject, dstGraph))
+        if use.argumentIndex == 0 then
+          use._argumentIn.collectAll[Call].filterNot(c => RubyDefUse.isOperator(c.name)).argument
+              .filter(a => a.argumentIndex > 0 && !isFunction(a))
+              .foreach(link(_, newObject, dstGraph))
+  end linkObjectsSetUpByBlocks
 
   private def linkReturnsFromBlocks(dstGraph: DiffGraphBuilder): Unit =
       cpg.ret.filter(r => r.code.startsWith("return")).foreach { ret =>
@@ -1394,6 +1503,66 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
 end RubySharedValuePass
 
 object RubySharedValuePass:
+  private val NewWithBlock = """^(?:::)?([A-Z][\w:]*)\.new\b""".r
+
+  // the block is run later, or is given something else than the new object
+  private val KeepsOwnBlock = Set(
+    "Array",
+    "Hash",
+    "Thread",
+    "Fiber",
+    "Enumerator",
+    "Enumerator::Lazy",
+    "Ractor",
+    "Proc",
+    "Class",
+    "Module",
+    "Struct",
+    "Data",
+    "Set"
+  )
+
+  // the methods of Enumerable that return some of the items
+  private val ReturnsItems = Set(
+    "to_a",
+    "entries",
+    "first",
+    "take",
+    "drop",
+    "select",
+    "filter",
+    "reject",
+    "find",
+    "detect",
+    "find_all",
+    "sort",
+    "sort_by",
+    "min",
+    "max",
+    "min_by",
+    "max_by",
+    "uniq",
+    "zip",
+    "reverse_each",
+    "each_slice",
+    "each_with_index",
+    "group_by",
+    "partition",
+    "lazy"
+  )
+  private val HandsOutItems = ReturnsItems ++ Set(
+    "map",
+    "collect",
+    "flat_map",
+    "filter_map",
+    "each_entry",
+    "any?",
+    "all?",
+    "none?",
+    "sum",
+    "to_h"
+  )
+
   private val SetsByName = Set("instance_variable_set", "send", "public_send", "__send__")
 
   private val MainMethod = "<main>"
@@ -1444,7 +1613,9 @@ object RubySharedValuePass:
     "to_s",
     "inspect",
     "to_json",
-    "to_query"
+    "to_query",
+    "key",
+    Operators.formattedValue
   )
 
   private val KeepsBlock = Set(

@@ -61,6 +61,8 @@ private[queryengine] object RubyElements:
               if next.name == Operators.indexAccess && next.code.startsWith("<tmp-p") &&
                   isSame(next.argument(1), here) =>
               next.argumentOption(2).flatMap(number => through(Mark + number.code))
+          case next: Call if isItemOfLoop(next, here) =>
+              partOfPair(rest.tail, end).flatMap(through)
           case next: Call if next.name == "values_at" && isReceiver(here, next) =>
               walk(next, rest.tail, end, context, number => nameAt(next, number).flatMap(through))
           case next: Call if next.name == "transform_values" && isReceiver(here, next) =>
@@ -83,6 +85,29 @@ private[queryengine] object RubyElements:
               else None
           case next: AstNode if isSameHash(here, next) =>
               walk(next, rest.tail, end, context, through)
+          case _ => None
+
+  /** `options[_idx_]`, which the frontend writes for `for key, value in options`. */
+  private def isItemOfLoop(access: Call, hash: AstNode): Boolean =
+      access.name == Operators.indexAccess &&
+          access.argumentOption(2).exists(_.code == LoopIndex) &&
+          access.argumentOption(1).exists(isSame(_, hash))
+
+  /** The part that `<tmp-p0>[0]` or `<tmp-p0>[1]` is, which the pair of a loop is taken apart to.
+    */
+  @tailrec
+  private def partOfPair(rest: SharedPath, end: SharedPath): Option[String] =
+      if rest eq end then None
+      else
+        rest.head.node match
+          case i: Identifier if i.name.startsWith("<tmp-p") => partOfPair(rest.tail, end)
+          case c: Call if c.name == Operators.indexAccess && c.code.startsWith("<tmp-p") =>
+              c.argumentOption(2).map(_.code).collect {
+                  case "0" => AllKeys
+                  case "1" => AllValues
+              }
+          case c: Call if c.argumentOption(2).exists(_.code == LoopIndex) =>
+              partOfPair(rest.tail, end)
           case _ => None
 
   /** Which part of all pairs the block of `options.each { |key, value| ... }` has as `param`. */
@@ -129,6 +154,16 @@ private[queryengine] object RubyElements:
 
   private def isReceiver(here: AstNode, call: Call): Boolean =
       call.argumentOption(0).exists(isSame(_, here))
+
+  /** The same, where another method writes `@rows` and this one reads `rows` by its reader. */
+  private def isNamedLike(written: AstNode, hash: AstNode): Boolean =
+      isSame(written, hash) || ((written, hash) match
+        case (a: Expression, b: Expression) => attributeIn(a).exists(attributeIn(b).contains)
+        case _                              => false
+      )
+
+  private def attributeIn(e: Expression): Option[String] =
+      Attribute.findFirstMatchIn(e.code).map(_.group(1))
 
   private def isSame(a: AstNode, b: AstNode): Boolean =
       a == b || nameOf(a).exists(nameOf(b).contains)
@@ -213,7 +248,10 @@ private[queryengine] object RubyElements:
   private def keyOfWrite(parent: PathElement, hash: AstNode): PathElement =
       parent.node match
         case access: Call
-            if isWriteByComputedKey(access) && access.argumentOption(1).exists(isSame(_, hash)) =>
+            if isWriteByComputedKey(access) && access.argumentOption(1).exists(isNamedLike(
+              _,
+              hash
+            )) =>
             access.argumentOption(2).fold(parent)(key => parent.copy(node = key))
         case _ => parent
 
@@ -239,7 +277,9 @@ private[queryengine] object RubyElements:
             )
 
   private def isOfOther(access: Call, hash: AstNode, asked: String): Boolean =
-      keyOf(access).exists(_ != asked) && !RubyDefUse.isResolved(access) &&
+      (keyOf(access).exists(_ != asked) ||
+          asked == AllKeys && access.argumentOption(2).exists(_.isInstanceOf[Literal])) &&
+          !RubyDefUse.isResolved(access) &&
           access.argumentOption(1).exists(isSame(_, hash)) && (hash match
             // `h.store(:b, h[:a])`
             case e: Expression => !access.inCall.exists(e.inCall.contains)
@@ -263,6 +303,11 @@ private[queryengine] object RubyElements:
             names.forall(_.isDefined) && names.nonEmpty &&
             names.flatten.contains(asked) == (call.name != "slice")
         case _ => false
+
+  // `@rows`, `self.rows`, `cart.rows`, `$rows` and `ROWS`
+  private val Attribute = """(?:^(?=[@$A-Z])|\.|::)[@$]*(\w+)$""".r
+
+  private val LoopIndex = "_idx_"
 
   private val PartOfAll = Map(
     "keys"       -> AllKeys,

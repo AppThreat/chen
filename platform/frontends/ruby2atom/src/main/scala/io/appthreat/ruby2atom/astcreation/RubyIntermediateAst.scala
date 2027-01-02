@@ -126,7 +126,12 @@ object RubyIntermediateAst:
       extends RubyExpression(span)
       with AnonymousTypeDeclaration
 
-  final case class FieldsDeclaration(fieldNames: List[RubyExpression], accessType: String)(
+  /** `attr_accessor :name`; `isInSingletonClass` is for one written in `class << self`. */
+  final case class FieldsDeclaration(
+    fieldNames: List[RubyExpression],
+    accessType: String,
+    isInSingletonClass: Boolean = false
+  )(
     span: TextSpan
   ) extends RubyExpression(span)
       with AllowedTypeDeclarationChild:
@@ -143,6 +148,7 @@ object RubyIntermediateAst:
 
     def isSplattingFieldDecl: Boolean =
         fieldNames.length == 1 && fieldNames.head.isInstanceOf[SplattingRubyNode]
+  end FieldsDeclaration
 
   object FieldsDeclaration:
     /** `attr_reader` of Ruby and the attributes of a class itself in ActiveSupport */

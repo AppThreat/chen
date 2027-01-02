@@ -185,7 +185,7 @@ object RubyJsonHelpers:
       splattingFields: List[RubyExpression]
     ): List[Option[RubyExpression]] =
         splattingFields.flatMap {
-            case x @ FieldsDeclaration(fieldName :: Nil, accessType)
+            case x @ FieldsDeclaration(fieldName :: Nil, accessType, _)
                 if fieldName.isInstanceOf[SplattingRubyNode] =>
                 fieldStmts.map {
                     case _ @SingleAssignment(lhs: SimpleIdentifier, _, rhs: MemberAccess)
@@ -426,6 +426,8 @@ object RubyJsonHelpers:
                             SingletonMethodDeclaration(baseClass.get, methodName, parameters, body)(
                               method.span
                             )
+                        case fields: FieldsDeclaration =>
+                            fields.copy(isInSingletonClass = true)(fields.span)
                         case nonMethodStatement => nonMethodStatement
                     }
                 case nonStmtListBody => nonStmtListBody :: Nil

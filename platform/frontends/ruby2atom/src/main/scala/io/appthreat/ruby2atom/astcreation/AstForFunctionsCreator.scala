@@ -58,20 +58,23 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     node: RubyExpression & ProcedureDeclaration,
     isClosure: Boolean = false,
     isSingletonObjectMethod: Boolean = false,
-    useSurroundingTypeFullName: Boolean = false
+    useSurroundingTypeFullName: Boolean = false,
+    isOfClassItself: Boolean = false
   ): Seq[Ast] =
       outsideLoops(astForMethodDeclarationOutsideLoops(
         node,
         isClosure,
         isSingletonObjectMethod,
-        useSurroundingTypeFullName
+        useSurroundingTypeFullName,
+        isOfClassItself
       ))
 
   private def astForMethodDeclarationOutsideLoops(
     node: RubyExpression & ProcedureDeclaration,
     isClosure: Boolean,
     isSingletonObjectMethod: Boolean,
-    useSurroundingTypeFullName: Boolean
+    useSurroundingTypeFullName: Boolean,
+    isOfClassItself: Boolean
   ): Seq[Ast] =
     val isInTypeDecl  = scope.surroundingAstLabel.contains(NodeTypes.TYPE_DECL)
     val isConstructor = (node.methodName == Defines.Initialize) && isInTypeDecl
@@ -204,6 +207,7 @@ trait AstForFunctionsCreator(implicit withSchemaValidation: ValidationMode):
     val modifiers = mutable.Buffer(ModifierTypes.VIRTUAL, accessModifier)
     if isClosure then modifiers.addOne("LAMBDA")
     if isConstructor then modifiers.addOne(ModifierTypes.CONSTRUCTOR)
+    if isOfClassItself then modifiers.addOne(ModifierTypes.STATIC)
 
     val prefixMemberAst =
         if isClosure || isSingletonObjectMethod || isSurroundedByProgramScope then
