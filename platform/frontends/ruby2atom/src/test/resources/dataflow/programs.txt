@@ -4906,3 +4906,60 @@
 + OptionParser.new { |o| o.on("-x X") { |x| system(x) } }.parse!
 + task(:a, [:x]) { |t, args| system(args[:x]) }
 + class C1; def a; TCPServer.new(1).accept.then { |s| system(s.gets) }; end; end
+## methods of the project named like those of Kernel
++ class C1; def test(x) = system(x); def go1; test(params[:q]); end; end
++ class C1; def format(x) = system(x); def go1; format(params[:q]); end; end
++ class C1; def format(a, b) = system(b); def go1; format("%d", params[:q]); end; end
++ class C1; def format(a, b) = b; def go1; system(format("a", params[:q])); end; end
++ class C1; def warn(x) = system(x); def go1; warn(params[:q]); end; end
++ class C1; def select(x) = system(x); def go1; select(params[:q]); end; end
++ class C1; def print(x) = system(x); def go1; print(params[:q]); end; end
+- class C1; def system(x) = x; def go1; system(params[:q]); end; end
++ class C1; def p(x) = system(x); def go1; p(params[:q]); end; end
++ class C1; def puts(x) = system(x); def go1; puts params[:q]; end; end
++ class B1; def format(x) = system(x); end; class C1 < B1; def go1; format(params[:q]); end; end
++ class Sv; def format(x) = system(x); end; class C1; def go1; Sv.new.format(params[:q]); end; end
++ class C1; def print(x) = x; end; class D1; def go1; system(params[:q]); print(params[:q]); end; end
++ class C1; def system(x) = x; end; class D1; def go1; system(params[:q]); end; end
++ class C1; def system(x) = x; def go1; Kernel.system(params[:q]); end; end
++ class C1; def system(x) = Kernel.system(x); def go1; system(params[:q]); end; end
++ class C1; def self.system(x) = x; def go1; system(params[:q]); end; end
++ module Mo; def test(x) = system(x); end; class C1; include Mo; def go1; test(params[:q]); end; end
+- class C1; def open(x) = x; def go1; open(params[:q]); end; end
++ def print(x) = system(x)
+  print(ARGV[0])
++ class C1; private def test(x) = system(x); public; def go1; test(params[:q]); end; end
++ class C1; define_method(:format) { |x| system(x) }; def go1; format(params[:q]); end; end
++ class C1; attr_accessor :p; def go1; self.p = params[:q]; system(p); end; end
++ class C1; def puts(x) = @o << x; def go1; @o = []; puts(params[:q]); system(@o.first); end; end
++ class C1; class << self; def open(x) = system(x); def go1; open(params[:q]); end; end; end
++ class C1; def map(x) = system(x); def go1; map(params[:q]); end; end
++ class C1; def first = params[:q]; def go1; system(first); end; end
++ class C1; def name = params[:q]; def go1; system(name); end; end
++ class C1; def to_s = params[:q]; def go1; system(to_s); end; end
++ class C1; def size = params[:q]; def go1; system(size); end; end
++ class C1; def id = params[:q]; def go1; system(id); end; end
++ class C1; def hash = params[:q]; def go1; system(self.hash); end; end
++ class C1; def length = params[:q]; end; class D1; def go1; system(C1.new.length); end; end
++ class C1; def count(x) = x; end; class D1; def go1; system(C1.new.count(params[:q])); end; end
++ class C1; def valid? = params[:q]; def go1; system(valid?); end; end
++ class C1; def escape(x) = x; def go1; system(escape(params[:q])); end; end
++ class C1; def quote(x) = "'#{x}'"; def go1; system(quote(params[:q])); end; end
++ class C1; def sanitize(x) = x; def go1; render inline: sanitize(params[:q]); end; end
++ class C1; def h(x) = x; def go1; render inline: h(params[:q]); end; end
++ class C1; def Integer(x) = x; def go1; system(Integer(params[:q])); end; end
+- class C1; def go1; system(Integer(params[:q]).to_s); end; end
+- class C1; def exec(x); end; def go1; exec(params[:q]); end; end
+- class C1; def where(x) = x; def go1; where("a #{params[:q]}"); end; end
+- class C1; def execute(x) = x; def go1; execute("a #{params[:q]}"); end; end
++ class C1; def execute(x) = system(x); def go1; execute("a #{params[:q]}"); end; end
++ class C1; def then(x) = system(x); def go1; self.then(params[:q]); end; end
++ class C1; def class_x(x) = system(x); def go1; class_x params[:q]; end; end
++ class C1; def loop(x) = yield(x); def go1; loop(params[:q]) { |z| system(z) }; end; end
++ class C1; def lambda(x) = system(x); def go1; lambda(params[:q]); end; end
++ class C1; def catch(x) = system(x); def go1; catch(params[:q]); end; end
++ class C1; def sleep(x) = system(x); def go1; sleep(params[:q]); end; end
++ class C1; def exit(x) = system(x); def go1; exit(params[:q]); end; end
++ class C1; def gets = params[:q]; def go1; system(gets); end; end
+- class C1; def gets = "ls"; def go1; system(gets); end; end
+- class C1; def params = {q: "ls"}; def go1; system(params[:q]); end; end

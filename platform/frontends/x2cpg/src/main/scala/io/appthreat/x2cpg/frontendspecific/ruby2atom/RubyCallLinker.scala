@@ -55,7 +55,9 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
 
     // `Resque.enqueue` is named after the constant it is called on
     val unresolved = cpg.call.methodFullNameExact(XDefines.DynamicCallUnknownFullName) ++
-        cpg.call.nameExact(QueueCalls.toSeq*).methodFullNameNot(XDefines.DynamicCallUnknownFullName)
+        cpg.call.nameExact(QueueCalls.toSeq*).methodFullNameNot(
+          XDefines.DynamicCallUnknownFullName
+        ) ++ callsNamedLikeKernel(index)
     val leftToIncluders = mutable.ArrayBuffer.empty[(Call, Method)]
     unresolved.foreach { call =>
       val hinted = call.possibleTypes.filter(index.isMethod).distinct.toList
@@ -63,6 +65,12 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
       (if hinted.nonEmpty then hinted else found) match
         case single :: Nil =>
             builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, single)
+            if isOfKernel(call) then
+              builder.setNodeProperty(
+                call,
+                PropertyNames.DISPATCH_TYPE,
+                DispatchTypes.DYNAMIC_DISPATCH
+              )
             index.calledThrough(call, single).foreach(builder.addEdge(call, _, EdgeTypes.CALL))
             if index.isOnSelf(call) then addOverrides(call, call.name, single)
         // `step(x)` in a module that leaves `step` to the classes that include it
@@ -209,8 +217,11 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
     }
 
     cpg.call.nameExact("method", "instance_method").foreach { call =>
-      val name = call.argumentOption(1).collect { case l: Literal => l.code }
-          .map(_.stripPrefix(":").replaceAll("[\"']", ""))
+      val name = call.argumentOption(1).flatMap {
+          case l: Literal => Some(l.code.stripPrefix(":").replaceAll("[\"']", ""))
+          // `name = :start; method(name)`, where it can be one method only
+          case held => Some(namesHeld.in(held)).filter(_.sizeIs == 1).map(_.head)
+      }
       name.map(n =>
           index.calleesOf(Called(call, n, call.argumentOption(0).toList, anyArguments = true))
       ) match
@@ -227,9 +238,20 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
         case _ =>
     }
   end run
+
+  /** `print(text)` in a class that has a method `print`. Ruby finds it before that of Kernel, which
+    * the frontend names the call after.
+    */
+  private def callsNamedLikeKernel(index: MethodIndex): Iterator[Call] =
+      cpg.call.filter(call =>
+          isOfKernel(call) && index.declares(call.name) && index.isOnSelf(call) &&
+              index.isMethodAround(call)
+      )
 end RubyCallLinker
 
 object RubyCallLinker:
+
+  private def isOfKernel(call: Call): Boolean = call.methodFullName.startsWith("__core.Kernel.")
 
   private val SendCalls = Set("send", "public_send", "__send__")
 
@@ -601,6 +623,13 @@ object RubyCallLinker:
         typeAround(call).toList.flatMap(cls =>
             overrides.getOrElseUpdate((cls, name), findOverrides(cls, name))
         ).flatMap(methods.get)
+
+    /** Whether the class around the call, or what it inherits from, has the method. */
+    def isMethodAround(call: Call): Boolean =
+      val onClass = isSelfClass(scopesOf(call))
+      ofScopesAround(call, call.name).flatMap(methods.get).exists(m =>
+          onClass || !isStatic(m) || m.name.startsWith("<lambda>")
+      )
 
     /** `run(x)`, `self.run(x)` and, in a method of the class itself, `new.run(x)` */
     def isOnSelf(call: Call): Boolean = call.argumentOption(0).map(valueOf).forall(r =>
