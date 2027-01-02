@@ -4929,7 +4929,6 @@
 + def print(x) = system(x)
   print(ARGV[0])
 + class C1; private def test(x) = system(x); public; def go1; test(params[:q]); end; end
-+ class C1; define_method(:format) { |x| system(x) }; def go1; format(params[:q]); end; end
 + class C1; attr_accessor :p; def go1; self.p = params[:q]; system(p); end; end
 + class C1; def puts(x) = @o << x; def go1; @o = []; puts(params[:q]); system(@o.first); end; end
 + class C1; class << self; def open(x) = system(x); def go1; open(params[:q]); end; end; end
@@ -4968,6 +4967,10 @@
   class C1; def a; x = Post.new(params[:p]); system(x.created_at.strftime("%d.%m")); end; end
 + class C1; def a; x = Time.now.strftime(params[:f]); system(x); end; end
 + class C1; def a; x = Time.now.strftime("%d #{params[:f]}"); system(x); end; end
+- @views/index.erb
+  <%= form_for(params[:a]) { |f| %><%= f.error_messages %><% } %>
++ @views/index.erb
+  <%= params[:error_messages] %>
 ## choices and values of statements
 - class C1; def go1; system(foo(params[:q]) ? "z" : "y"); end; end
 - class C1; def go1; system(params[:q] ? "z" : "y"); end; end

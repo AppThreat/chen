@@ -627,9 +627,7 @@ object RubyCallLinker:
     /** Whether the class around the call, or what it inherits from, has the method. */
     def isMethodAround(call: Call): Boolean =
       val onClass = isSelfClass(scopesOf(call))
-      ofScopesAround(call, call.name).flatMap(methods.get).exists(m =>
-          onClass || !isStatic(m) || m.name.startsWith("<lambda>")
-      )
+      ofScopesAround(call, call.name).flatMap(methods.get).exists(onClass || !isStatic(_))
 
     /** `run(x)`, `self.run(x)` and, in a method of the class itself, `new.run(x)` */
     def isOnSelf(call: Call): Boolean = call.argumentOption(0).map(valueOf).forall(r =>
