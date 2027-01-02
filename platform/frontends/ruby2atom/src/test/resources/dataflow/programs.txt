@@ -4703,3 +4703,21 @@
 - class C1; def a; x = %w[a b].find { |z| z == params[:q] }; system(x); end; end
 - class C1; def a; x = %w[a b].detect { |z| z == params[:q] } || "ls"; system(x); end; end
 - class C1; def a; x = params[:q].to_sym == :a ? "b" : "c"; system(x); end; end
+## guards and calls in patterns
++ class C1; def a; x = params[:q]; case system(x); in true then 2; end; end; end
++ class C1; def a; x = params[:q]; case 1; in y if system(x) then 2; end; end; end
++ class C1; def a; x = params[:q]; case 1; in y unless system(x) then 2; end; end; end
++ class C1; def a; x = params[:q]; case 1; in Integer if system(x); 2; else 3; end; end; end
++ class C1; def a; x = params[:q]; case system(x); in {a:}; a; end; end; end
++ class C1; def a; x = params[:q]; z = case system(x); in {a:}; a; end; end; end
++ class C1; def a; case params; in {q:} if system(q); 1; end; end; end
++ class C1; def a; case params; in {q: String => q} if q.size > 1; system(q); end; end; end
++ class C1; def a; x = params[:q]; case 1; in ^(system(x)); 1; end; end; end
++ class C1; def a; x = params[:q]; system(x) in {a:}; end; end
+- class C1; def a; case params; in {q:} if q == "a"; system("ls"); end; end; end
++ class C1; def a; case params; in {q:} unless system(q); 1; end; end; end
++ class C1; def a; case params[:l]; in [x, *] if system(x); 1; end; end; end
++ class C1; def a; case params; in {q:} if q; system(q); in {z:}; system("a"); end; end; end
++ class C1; def a; y = case params; in {q:} if q.size > 1; q; else "a"; end; system(y); end; end
+- class C1; def a; case params; in {q:, z:} if system("ls"); 1; end; end; end
+- class C1; def a; q = "ls"; case foo; in {q:} if system(q); 1; end; end; end
