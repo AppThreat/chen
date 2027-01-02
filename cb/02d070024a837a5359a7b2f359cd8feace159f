@@ -1,0 +1,33 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0cb376f166bfad::t_fad4345e9d4912 96
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_e000bc8149cd9c 425-426,471-473,563-576
+  s_0cb376f166bfad::t_e280aa7460d71a 42-43,577
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_cddde0f76a2336 65,190-210
+  s_0cb376f166bfad::t_f2faeac23b4a5a 211
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/semantics/PhpFrameworkSemantics.scala
+  s_0cb376f166bfad::t_2ce59a3bab145d 271,273-296
+platform/frontends/php2atom/src/test/resources/dataflow/computed-calls.txt
+  s_0cb376f166bfad::t_8166f5dd5766a8 78-80
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_074eda0f581cc5 2114-2190
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_0cb376f166bfad::t_6ae9f4c121f0cf 781-786
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cb02d070024a837a5359a7b2f359cd8feace159f",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
