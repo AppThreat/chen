@@ -116,6 +116,36 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
         }
     }
 
+    // `user.attributes = values` is `user.assign_attributes(values)`, unless the program has a
+    // writer of that name
+    if !index.declares("attributes=") then
+      cpg.call.nameExact(Operators.assignment).foreach { call =>
+          for
+            case target: Call <- call.argumentOption(1)
+            if target.name == Operators.fieldAccess && target.code.endsWith(".attributes")
+            receiver <- target.argumentOption(1)
+            value    <- call.argumentOption(2)
+          do
+            builder.setNodeProperty(call, PropertyNames.NAME, "assign_attributes")
+            builder.setNodeProperty(
+              call,
+              PropertyNames.METHOD_FULL_NAME,
+              XDefines.DynamicCallUnknownFullName
+            )
+            builder.setNodeProperty(
+              call,
+              PropertyNames.DISPATCH_TYPE,
+              DispatchTypes.DYNAMIC_DISPATCH
+            )
+            builder.addEdge(call, receiver, EdgeTypes.AST)
+            builder.addEdge(call, receiver, EdgeTypes.ARGUMENT)
+            builder.setNodeProperty(receiver, PropertyNames.ARGUMENT_INDEX, 0: Integer)
+            builder.setNodeProperty(value, PropertyNames.ARGUMENT_INDEX, 1: Integer)
+            target.argumentOption(2).foreach(builder.removeNode)
+            builder.removeNode(target)
+      }
+    end if
+
     // `super` in a method `system` that no class above has is the method of Kernel
     cpg.call.nameExact("super").filter(c => RunsText.contains(c.method.name)).foreach { call =>
         if index.calleesOf(Called(call, call.name, call.argument.l)).isEmpty then
@@ -289,6 +319,27 @@ object RubyCallLinker:
 
   /** The methods of Kernel that run what they are given as a program or as code. */
   private val RunsText = Set("system", "exec", "spawn", "eval")
+
+  /** Methods of a model and of its queries that give one record. */
+  private val GivesRecord = Set(
+    "find",
+    "find_by",
+    "find_by!",
+    "first",
+    "first!",
+    "last",
+    "last!",
+    "take",
+    "take!",
+    "create",
+    "create!",
+    "find_or_create_by",
+    "find_or_create_by!",
+    "find_or_initialize_by",
+    "first_or_create",
+    "first_or_create!",
+    "first_or_initialize"
+  )
 
   private val SendCalls = Set("send", "public_send", "__send__")
 
@@ -1099,8 +1150,20 @@ object RubyCallLinker:
       // the one object of a class that includes `Singleton`
       case c: Call => Instance.findFirstMatchIn(c.code)
               .map(m => resolved(m.group(1).split("::").toList, c))
-              .orElse(ofChain(c, newOf))
+              .orElse(ofChain(c, newOf)).orElse(recordOf(c))
       case _ => None
+
+    /** `User` for `User.find(id)` and `User.where(a).first`, which give one of the records. */
+    private def recordOf(query: Call): Option[List[String]] =
+      val (name, receiver) =
+          if query.name == Operators.fieldAccess then (nameRead(query), query.argumentOption(1))
+          else (Some(query.name), query.argumentOption(0))
+      receiver.filter(_ => name.exists(GivesRecord.contains)).map(valueOf).flatMap(chainIn)
+          .filter(path =>
+              typesAt(path).flatMap(ancestorsOf).exists(
+                _.inheritsFromTypeFullName.exists(n => Model.matches(n))
+              )
+          )
 
     /** The class of `query.where(a)` where `where` ends with `self`, as the methods of a builder
       * do. `classOf` tells the class of the receiver.

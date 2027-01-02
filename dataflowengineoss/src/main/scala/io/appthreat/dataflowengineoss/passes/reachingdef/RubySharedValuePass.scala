@@ -984,26 +984,320 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     val created = cpg.call.nameExact("initialize").flatMap(c =>
         New.findFirstMatchIn(c.code).map(m => c -> m.group(1).split("::").last)
     )
-    val assigned = cpg.call.nameExact("assign_attributes", "attributes=").flatMap(c =>
+    val assigned = cpg.call.nameExact(SetsAttributes.toSeq*).flatMap(c =>
         c.argumentOption(0).flatMap {
             case self: Identifier if self.name == "self" => Some(lastName(classOf(c.method)))
-            case base                                    => madeIn(base).map(lastName)
+            case base => modelOf(base, receiverOf(c)).orElse(
+                  Option.when(c.name == "assign_attributes")(madeIn(base).map(lastName)).flatten
+                )
         }.map(c -> _)
     )
-    (created ++ assigned).filter((c, _) =>
+    // `user.name = v` of a record, whose columns have no writer in the program
+    if records.nonEmpty then
+      cpg.call.nameExact(Operators.assignment).foreach { a =>
+          for
+            case target: Call <- a.argumentOption(1)
+            name  <- columnOf(target)
+            base  <- target.argumentOption(1)
+            value <- a.argumentOption(2)
+            if !value.isInstanceOf[Literal]
+            owner          <- modelOf(base, withoutTemporaries(base.code))
+            (column, read) <- columnsReadIn(owner) if column == name
+          do link(value, read, dstGraph)
+      }
+      // `user.update_attribute(:name, v)`
+      cpg.call.nameExact("update_attribute", "update_column").foreach { call =>
+          for
+            case name: Literal <- call.argumentOption(1)
+            base           <- call.argumentOption(0)
+            value          <- call.argumentOption(2)
+            owner          <- modelOf(base, receiverOf(call))
+            (column, read) <- columnsReadIn(owner) if column == nameIn(name)
+          do link(value, read, dstGraph)
+      }
+    end if
+    // `user.create_profile!(name: v)` of `has_one :profile`
+    val built = if records.isEmpty then Nil
+    else
+      cpg.call.name("(?:create|build)_\\w+!?").flatMap(c =>
+          recordNamed(c.name.stripSuffix("!").replaceFirst("^[a-z]+_", "")).map(c -> _)
+      ).l
+    (created ++ assigned ++ built).filter((c, _) =>
         !c._callOut.exists { case m: Method => m.code.startsWith("def "); case _ => false }
     ).foreach { (made, name) =>
-        for
-          argument <- made.argument.filter(a =>
-              a.argumentIndex != 0 && !a.isInstanceOf[Literal] && !isFunction(a)
-          )
-          if argument.argumentName.isDefined || activeModels.contains(name)
-          owner <- ancestorsByName.getOrElse(name, Set.empty) + name
-          read  <- exposedReads.getOrElse(owner, Nil)
-          if argument.argumentName.forall(n => fieldName(read.variable) == s"@$n")
-        do link(argument, read.variable, dstGraph)
+      for
+        argument <- made.argument.filter(a =>
+            a.argumentIndex != 0 && !a.isInstanceOf[Literal] && !isFunction(a)
+        )
+        if argument.argumentName.isDefined || activeModels.contains(name)
+        owner <- familyOf(name)
+        read  <- exposedReads.getOrElse(owner, Nil)
+        if argument.argumentName.forall(n => fieldName(read.variable) == s"@$n")
+      do link(argument, read.variable, dstGraph)
+      // `User.create(params[:user])` can set each column of a record
+      for
+        argument <- made.argument.filter(a =>
+            a.argumentIndex > 0 && a.argumentName.isEmpty && !a.isInstanceOf[Literal] &&
+                !isFunction(a)
+        )
+        if records.contains(name) && !activeModels.contains(name)
+        (column, read) <- columnsReadIn(name) ++ columnsOfNested(name)
+        if !SetByDatabase.contains(column) &&
+            mayAssign(argument, name, column)
+      do link(argument, read, dstGraph)
+      for
+        argument <- made.argument.filter(a => a.argumentIndex != 0 && !a.isInstanceOf[Literal])
+        if records.contains(name)
+        (column, read) <- byNameIn(name) if argument.argumentName.contains(column)
+      do link(argument, read, dstGraph)
+      // `after_create { WelcomeJob.perform_later(self) }` hands on the record
+      for
+        argument <- made.argument.filter(a =>
+            a.argumentIndex != 0 && !a.isInstanceOf[Literal] && !isFunction(a)
+        )
+        if records.contains(name)
+        self <- handedOnBy.getOrElse(name, Nil)
+      do link(argument, self, dstGraph)
+      // the writers that a record has of its own are called with these values
+      for
+        argument <- made.argument.filter(a =>
+            a.argumentIndex != 0 && !a.isInstanceOf[Literal] && !isFunction(a)
+        )
+        if records.contains(name) || activeModels.contains(name)
+        owner           <- familyOf(name)
+        (column, value) <- writersOf.getOrElse(owner, Nil)
+        if argument.argumentName.fold(mayAssign(argument, name, column))(_ == column)
+      do link(argument, value, dstGraph)
     }
   end linkAttributesOfNew
+
+  /** Where the callbacks of a record have the record itself as an argument. */
+  private lazy val handedOnBy: Map[String, List[Identifier]] =
+    val callbacks = cpg.call.name(RecordCallback).l
+    val names = callbacks.flatMap(c =>
+        c.argument.collect {
+            case l: Literal if l.argumentName.isEmpty => (lastName(classOf(c.method)), nameIn(l))
+        }
+    ).toSet
+    val blocks = callbacks.flatMap(_.argument.collectAll[MethodRef]).flatMap(_._refOut)
+        .collectAll[Method].map(_.id()).toSet
+    if callbacks.isEmpty then Map.empty
+    else
+      cpg.identifier.nameExact("self").filter(i =>
+          i.argumentIndex > 0 && i.inCall.exists(!_.name.startsWith("<operator>"))
+      ).map(i => lastName(classOf(i.method)) -> i).filter((record, i) =>
+          records.contains(record) && methodsAround(i.method).exists((m, _) =>
+              blocks.contains(m.id()) || names.contains((record, m.name))
+          )
+      ).toList.groupMap(_._1)(_._2)
+
+  /** `LineItem` for `line_item` and `line_items` */
+  private def recordNamed(name: String): Option[String] =
+      records.find(r => collectionOf(r) == name || pathOf(r) == name)
+
+  /** What `User.create(profile_attributes: { name: v })` sets in the records that the class
+    * `accepts_nested_attributes_for`.
+    */
+  private def columnsOfNested(record: String): List[(String, Expression)] =
+      nestedIn.getOrElse(record, Nil).flatMap(name =>
+          recordNamed(name).toList.flatMap(columnsReadIn).map((_, read) =>
+              s"${name}_attributes" -> read
+          )
+      )
+
+  private lazy val nestedIn: Map[String, List[String]] =
+      cpg.call.nameExact("accepts_nested_attributes_for").flatMap(c =>
+          c.argument.collect {
+              case l: Literal if l.argumentName.isEmpty => lastName(classOf(c.method)) -> nameIn(l)
+          }
+      ).toList.groupMap(_._1)(_._2)
+
+  /** A class and those it inherits from. A `Base` of the project is not that of ActiveRecord. */
+  private def familyOf(name: String): Set[String] =
+    val above = ancestorsByName.getOrElse(name, Set.empty)
+    (if records.contains(name) then above - "Base" else above) + name
+
+  /** Whether `User.create(values)` can set a column. In old versions of Rails the class lists the
+    * ones that it can with `attr_accessible`, and in later ones the controller does with `permit`.
+    */
+  private def mayAssign(values: Expression, record: String, column: String): Boolean =
+      accessible.get(record).forall(_.contains(column)) &&
+          permittedIn(values).forall(_.contains(column))
+
+  private lazy val accessible: Map[String, Set[String]] =
+      cpg.call.nameExact("attr_accessible").toList
+          .groupMap(c => lastName(classOf(c.method)))(c =>
+              namesListedIn(c)
+          ).collect {
+              case (name, lists) if lists.forall(_.isDefined) => name -> lists.flatten.flatten.toSet
+          }
+
+  /** The names in `params.require(:user).permit(:name, tags: [])`, also when a method such as
+    * `user_params` returns it.
+    */
+  private def permittedIn(values: Expression): Option[Set[String]] =
+    def lists(node: AstNode): List[Option[Set[String]]] =
+        // `params.permit(:title).merge(name: v)` has other names as well
+        if node.ast.isCall.exists(c => AddsNames.contains(c.name) || RubyDefUse.isAssigned(c)) then
+          None :: Nil
+        else node.ast.isCall.nameExact("permit").map(namesListedIn).l
+    val found = lists(values) match
+      case Nil =>
+          values match
+            case call: Call => call._callOut.collectAll[Method].filterNot(_.isExternal).toList match
+                  case single :: Nil => lists(single)
+                  case _             => Nil
+            case _ => Nil
+      case own => own
+    Option.when(found.nonEmpty && found.forall(_.isDefined))(found.flatten.flatten.toSet)
+
+  private val AddsNames = Set("merge", "merge!", "update", "reverse_merge", "deep_merge", "tap")
+
+  private def namesListedIn(call: Call): Option[Set[String]] =
+    val names = call.argument.filter(_.argumentIndex > 0).map {
+        case l: Literal if l.argumentName.isEmpty => Some(nameIn(l))
+        case other                                => other.argumentName
+    }.l
+    Option.when(names.forall(_.isDefined))(names.flatten.toSet)
+
+  /** The classes of the project whose objects are rows of a table. */
+  private lazy val records: Set[String] = heirsOf("ActiveRecord", "ApplicationRecord")
+
+  /** Where the methods and callbacks of a record read `name` of their own object. */
+  private def attributesReadIn(record: String): List[Occurrence] =
+      readsOfRecords.getOrElseUpdate(
+        record,
+        familyOf(record).toList
+            .flatMap(exposedReads.getOrElse(_, Nil)).filter(o =>
+                isOnSelf(o.variable) && !o.variable.code.startsWith("self.@") &&
+                    !associations.contains(fieldName(o.variable).stripPrefix("@"))
+            )
+      )
+
+  private val readsOfRecords = mutable.HashMap.empty[String, List[Occurrence]]
+
+  /** The same with the names of the columns, and with `self[:name]` and `read_attribute(:name)`. */
+  private def columnsReadIn(record: String): List[(String, Expression)] =
+      attributesReadIn(record).map(o => fieldName(o.variable).stripPrefix("@") -> o.variable) ++
+          byNameIn(record)
+
+  private def byNameIn(record: String): List[(String, Expression)] =
+      familyOf(record).toList
+          .flatMap(readByName.getOrElse(_, Nil))
+
+  private lazy val readByName: Map[String, List[(String, Expression)]] =
+      if records.isEmpty then Map.empty
+      else
+        val elements = cpg.call.nameExact(Operators.indexAccess).filter(c =>
+            c.argumentOption(1).exists(_.code == "self") && !RubyDefUse.isAssigned(c)
+        )
+        val calls = cpg.call.nameExact("read_attribute").filter(
+          _.argumentOption(0).forall(_.code == "self")
+        )
+        (elements.flatMap(c => columnOf(c).map(c -> _)) ++ calls.flatMap(c =>
+            c.argumentOption(1).collect { case l: Literal => c -> nameIn(l) }
+        )).map((c, column) => lastName(classOf(c.method)) -> (column -> c)).toList
+            .groupMap(_._1)(_._2)
+
+  /** Where the writers `name=` of a class use what they are given. */
+  private lazy val writersOf: Map[String, List[(String, Expression)]] =
+      cpg.method.isExternal(false).filter(m => Writer.matches(m.name) && !isOfClassItself(m))
+          .flatMap(m =>
+              m.parameter.filter(_.index == 1).flatMap(_._refIn).collectAll[Identifier].map(use =>
+                  lastName(classOf(m)) -> (m.name.stripSuffix("=") -> use)
+              )
+          ).toList.groupMap(_._1)(_._2)
+
+  /** `name` in `user.name` and in `user[:name]` */
+  private def columnOf(access: Call): Option[String] =
+      if access.name == Operators.fieldAccess then Some(fieldName(access).stripPrefix("@"))
+      else if access.name == Operators.indexAccess then
+        access.argumentOption(2).collect { case l: Literal => nameIn(l) }
+      else None
+
+  private def nameIn(literal: Literal): String = literal.code.replaceAll("[:\"']", "")
+
+  /** `comments` of `has_many :comments`: other records, and no column */
+  private lazy val associations: Set[String] =
+      cpg.call.nameExact("has_many", "has_one", "belongs_to", "has_and_belongs_to_many")
+          .flatMap(_.argumentOption(1)).collectAll[Literal]
+          .map(_.code.stripPrefix(":").replaceAll("[\"']", "")).toSet
+
+  /** The record that `user` stands for after `user = User.find(id)`, and in `User.create(...)`,
+    * `User.where(...).first_or_create(...)` and `blog.posts.build(...)`.
+    */
+  private def modelOf(base: Expression, text: String): Option[String] =
+      ReceiverClass.findFirstMatchIn(text).map(m => lastPart(m.group(1))) match
+        case found @ Some(_) => found.filter(records.contains)
+        case None =>
+            val held = base match
+              case i: Identifier if i.name != "self" && !i.name.startsWith("<tmp") =>
+                  i.method.ast.isCall.nameExact(Operators.assignment).filter(
+                    _.argumentOption(1).exists(_.code == i.name)
+                  ).argument(2).l
+              case _ if text.startsWith("self.@") || text.startsWith("@") =>
+                  valuesOfFields.getOrElse(
+                    (classOf(base.method), text.stripPrefix("self.")),
+                    Nil
+                  )
+              case _ => Nil
+            val made = held.filterNot(_.isInstanceOf[Literal]).map {
+                case block: Block => newIn(block).map(lastName)
+                case value => ReceiverClass.findFirstMatchIn(withoutTemporaries(value.code))
+                        .map(m => lastPart(m.group(1)))
+            }.distinct
+            if held.nonEmpty then
+              Option.when(made.sizeIs == 1)(made.head).flatten.filter(records.contains)
+            else
+              yieldedBy(base).orElse(records.find(r => text.endsWith("." + collectionOf(r))))
+
+  /** The record in `User.create { |user| ... }` and `User.where(...).find_each { |user| ... }` */
+  private def yieldedBy(base: Expression): Option[String] = base match
+    case i: Identifier =>
+        i._refOut.collectAll[MethodParameterIn].filter(_.index == 1)
+            .flatMap(p => referencesTo.getOrElse(p.method.fullName, Nil))
+            .flatMap(_._argumentIn).collectAll[Call].flatMap {
+                case c if c.name == "initialize" =>
+                    New.findFirstMatchIn(c.code).map(m => lastPart(m.group(1)))
+                        .filter(records.contains)
+                case c if YieldsRecord.contains(c.name) =>
+                    c.argumentOption(0).flatMap(on => modelOf(on, receiverOf(c)))
+                case _ => None
+            }.l.distinct match
+          case single :: Nil => Some(single)
+          case _             => None
+    case _ => None
+
+  private def lastPart(constant: String): String = constant.split("::").last
+
+  /** `User.where(a).create` in `(<tmp-1> = User.where(a)).create` */
+  private def withoutTemporaries(code: String): String = code.replaceAll("[()]|<tmp-\\d+> = ", "")
+
+  /** What a call is called on, as it is written. */
+  private def receiverOf(call: Call): String =
+    val code = withoutTemporaries(call.code)
+    code.take(code.indexOf(s".${call.name}").max(0))
+
+  /** What the methods of a class assign to `@user`. */
+  private lazy val valuesOfFields: Map[(String, String), List[Expression]] =
+      cpg.call.nameExact(Operators.assignment).flatMap { a =>
+          for
+            case target: Call <- a.argumentOption(1)
+            if target.code.startsWith("self.@")
+            value <- a.argumentOption(2)
+          yield (classOf(a.method), target.code.stripPrefix("self.")) -> value
+      }.toList.groupMap(_._1)(_._2)
+
+  /** `line_item` for `LineItem` */
+  private def pathOf(record: String): String =
+      record.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase
+
+  /** `line_items` for `LineItem` */
+  private def collectionOf(record: String): String =
+    val name = pathOf(record)
+    if name.endsWith("y") then name.dropRight(1) + "ies"
+    else if name.endsWith("s") then name + "es"
+    else name + "s"
 
   /** `@env` in `class Request < Rack::Request` after `Request.new(env)`. The constructor is not in
     * the project, and no class of the project sets the variable, so the library has set it from
@@ -1071,7 +1365,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
       cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
           .filter(c => fieldName(c).startsWith("@")).map(occurrence).l
           .groupBy(o => (o.method, fieldName(o.variable))).values.flatMap { all =>
-              all.filter(o => !o.isWrite && o.isExposed(all))
+              all.filter(o => !o.isReplaced && o.isExposed(all))
           }.toList.groupBy(o => lastName(classOf(o.method)))
 
   /** `options.each { |k, v| instance_variable_set("@#{k}", v) }` can set each instance variable of
@@ -1133,9 +1427,12 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     case _ => ""
 
   /** The classes of the project that are `ActiveModel::Model`, `SimpleDelegator` and the like. */
-  private lazy val activeModels: Set[String] =
+  private lazy val activeModels: Set[String] = heirsOf("ActiveModel", "Delegat")
+
+  /** The classes of the project that inherit from a class or include a module with such a name. */
+  private def heirsOf(names: String*): Set[String] =
     val direct = cpg.typeDecl.isExternal(false).filter(
-      _.inheritsFromTypeFullName.exists(t => t.contains("ActiveModel") || t.contains("Delegat"))
+      _.inheritsFromTypeFullName.exists(t => names.exists(t.contains))
     ).name.toSet
     direct ++ ancestorsByName.collect {
         case (name, ancestors) if ancestors.exists(direct.contains) => name
@@ -1201,7 +1498,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     */
   private def storeOf(access: Call): Option[Field] =
       Stores.find(s => access.code == s || access.code.endsWith(StoreCall))
-          .map(_ => Field(Program, access.code.replaceAll("[()]|<tmp-\\d+> = ", "")))
+          .map(_ => Field(Program, withoutTemporaries(access.code)))
 
   private def constantIn(base: Expression): Option[String] =
       Constant.findFirstMatchIn(base.code).map(_.group(1).split("::").last)
@@ -1670,6 +1967,49 @@ object RubySharedValuePass:
     "sum",
     "to_h"
   )
+
+  private val RecordCallback =
+      "(?:before|after|around)_(?:validation|save|create|update|commit|(?:create|update|save)_commit)"
+
+  /** Calls on a model, or on records of it, whose block is given one record. */
+  private val YieldsRecord = Set(
+    "build",
+    "create",
+    "create!",
+    "find_or_create_by",
+    "find_or_create_by!",
+    "find_or_initialize_by",
+    "create_or_find_by",
+    "create_or_find_by!",
+    "first_or_create",
+    "first_or_create!",
+    "first_or_initialize",
+    "each",
+    "find_each",
+    "tap"
+  )
+
+  /** Calls that are given the attributes of an object. */
+  private val SetsAttributes = Set(
+    "assign_attributes",
+    "attributes=",
+    "create",
+    "create!",
+    "build",
+    "update",
+    "update!",
+    "update_attributes",
+    "update_attributes!",
+    "find_or_create_by",
+    "find_or_create_by!",
+    "find_or_initialize_by",
+    "first_or_create",
+    "first_or_create!",
+    "first_or_initialize"
+  )
+
+  /** Columns that Rails fills in itself. */
+  private val SetByDatabase = Set("id", "created_at", "updated_at")
 
   private val SetsByName = Set("instance_variable_set", "send", "public_send", "__send__")
 
