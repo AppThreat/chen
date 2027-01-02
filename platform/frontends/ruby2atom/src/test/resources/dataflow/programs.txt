@@ -4239,3 +4239,79 @@
 + class C1; def +(o); system(o); end; def go; C1.new + params[:q]; end; end
 + class C1; def call(x); system(x); end; def go; C1.new.(params[:q]); end; end
 + class C1; def to_proc; ->(x) { system(x) }; end; def go; f = ->(x) { system(x) }; [params[:q]].each(&f); end; end
+## views: helpers that escape unless told not to
+- @app/views/a/b.html.erb <%= raw truncate(params[:q], length: 100) %>
++ @app/views/a/b.html.erb <%= raw truncate(params[:q], length: 100, escape: false) %>
++ @app/views/a/b.html.erb <%= truncate(params[:q], escape: false) %>
+- @app/views/a/b.html.erb <%= truncate(params[:q]) %>
+- @app/views/a/b.html.erb <%= truncate("a", length: params[:q].to_i, escape: false) %>
++ @app/views/a/b.html.erb <%= raw params[:q].truncate(10) %>
+- @app/views/a/b.html.erb <%= raw "ls".truncate(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw debug(params[:q]) %>
+- @app/views/a/b.html.erb <%= debug(request.session.instance_variable_get("@data")) %>
++ @app/views/a/b.html.erb <%= raw request.session.instance_variable_get("@data") %>
++ @app/views/a/b.html.erb <%= simple_format(params[:q], {}, sanitize: false) %>
+- @app/views/a/b.html.erb <%= simple_format(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw simple_format(params[:q]) %>
++ @app/views/a/b.html.erb <%= highlight(params[:q], "a", sanitize: false) %>
+- @app/views/a/b.html.erb <%= raw json_escape(params[:q].to_json) %>
++ @app/views/a/b.html.erb <%= raw params[:q].to_json %>
++ @app/views/a/b.html.erb <%= content_tag(:p, params[:q], nil, false) %>
++ @app/views/a/b.html.erb <%= content_tag(:p, params[:q], escape: false) %>
+- @app/views/a/b.html.erb <%= content_tag(:p, params[:q]) %>
+- @app/views/a/b.html.erb <%= content_tag(:p, "a", {class: "b"}, false) %>
+- class C1; def go; system("a".ljust(params[:q])); end; end
++ class C1; def go; system(truncate(params[:q])); end; end
++ class C1; def go; x = params[:q]; logger.debug(x); render inline: x; end; end
+- class C1; def go; x = params[:l].first(params[:n]); system("ls"); end; end
++ class C1; def go; system(params[:q].truncate(3)); end; end
+## hostile: thirty-fourth pass, escaping helpers of views and mixed shapes
+- @app/views/a/b.html.erb <%= debug(params[:q]) %>
++ @app/views/a/b.html.erb <%= raw(debug(params[:q]) + params[:z]) %>
+- @app/views/a/b.html.erb <%= raw(debug(params[:q])) %>
++ @app/views/a/b.html.erb <%= raw params[:q] %>
+- @app/views/a/b.html.erb <%= raw h(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw strip_tags(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw sanitize(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw CGI.escapeHTML(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw ERB::Util.h(params[:q]) %>
+- @app/views/a/b.html.erb <%= raw number_to_currency(params[:q].to_i) %>
++ @app/views/a/b.html.erb <%= raw truncate(params[:q], escape: false) %>
++ @app/views/a/b.html.erb <%= raw simple_format(params[:q], {}, sanitize: false) %>
++ @app/views/a/b.html.erb <%= "<b>#{params[:q]}</b>".html_safe %>
+- @app/views/a/b.html.erb <%= "<b>#{h params[:q]}</b>".html_safe %>
++ class C1; LOG = []; def go; LOG << params[:q]; end; def show; LOG.each { |l| system(l) }; end; end
++ class C1; def go; x = params[:q].then { |v| v.strip }; system(x); end; end
++ class C1; def go; x = [params[:q]].pack("m").unpack1("m"); system(x); end; end
++ class C1; def go; case params; in {q: String => x}; system(x); end; end; end
++ class C1; def go; params => {q:}; system(q); end; end
++ class C1; def go; x = nil; loop { x = params[:q]; break }; system(x); end; end
++ class C1; def go; x = loop { break params[:q] }; system(x); end; end
++ class C1; def go; x = (raise "a" rescue params[:q]); system(x); end; end
++ class C1; def go; x = begin; Integer("z"); rescue; params[:q]; ensure; 1; end; system(x); end; end
+- class C1; def go; x = begin; "ls"; ensure; params[:q]; end; system(x); end; end
++ class C1; def go(...) = run1(...); def run1(x); system(x); end; def a; go(params[:q]); end; end
++ class C1; def go(*) = run1(*); def run1(x); system(x); end; def a; go(params[:q]); end; end
++ class C1; def go(&) = [params[:q]].each(&); def a; go { |x| system(x) }; end; end
++ class C1; def a; [params[:q]].each { system(it) }; end; end
++ class C1; def a; [params[:q]].each { system(_1) }; end; end
++ class C1; def a; x = params[:q]; f = -> { system(x) }; f.(); end; end
++ class C1; def a; o = Object.new; def o.r(x) = system(x); o.r(params[:q]); end; end
++ class C1; def a; s = +""; s << "a" << params[:q]; system(s); end; end
++ class C1; def a; s = "a"; s += params[:q]; system(s); end; end
++ class C1; def a; a, (b, *c) = 1, [2, params[:q]]; system(c[0]); end; end
+- class C1; def a; a, (b, *c) = 1, [params[:q], "ls"]; system(c[0]); end; end
++ class C1; def a; format("%s", params[:q]).tap { |x| system(x) }; end; end
++ class C1; def a; %x(#{params[:q]}); end; end
++ class C1; def a; x = params.dig(:a, :b) or return; system(x); end; end
++ class C1; def a; x = params.fetch(:q) { "ls" }; system(x); end; end
++ class C1; def a; x = params.fetch(:zz) { params[:q] }; system(x); end; end
++ class C1; def a; x = ENV.fetch("HTTP_X"); system(x); end; end
++ class C1; def a; x = request.headers["X-A"]; system(x); end; end
++ class C1; def a; x = JSON.parse(request.body.read, symbolize_names: true); system(x[:a]); end; end
++ class C1; def a; x = params[:q].each_char.map { |c| c }.join; system(x); end; end
+- class C1; def a; x = params[:q].each_char.map { |c| 1 }.join; system(x); end; end
++ class C1; def a; x = params[:q].gsub(/a/) { $&.upcase }; system(x); end; end
++ class C1; def a; params[:q] =~ /(\w+)(.*)/; system($2); end; end
++ class C1; def a; m = params[:q].match(/(?<n>.*)/); system(m[:n]); end; end
++ class C1; def a; if /(?<n>.*)/ =~ params[:q]; system(n); end; end; end

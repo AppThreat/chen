@@ -473,6 +473,16 @@ class RubySinks(atom: Cpg):
       templateOutput ++
           whole(named("html_safe"), "framework-output") ++
           byArgument(onSelf("link_to"), "framework-output")(linkAddress) ++
+          byArgument(
+            onSelf("truncate", "simple_format", "highlight").filter(RubySanitizers.keepsMarkup),
+            "framework-output"
+          )(first) ++
+          // `content_tag(:p, text, nil, false)` and `content_tag(:p, text, escape: false)`
+          byArgument(onSelf("content_tag"), "framework-output")(c =>
+              if RubySanitizers.keepsMarkup(c) || positional(c).drop(3).exists(_.code == "false")
+              then positional(c).slice(1, 2)
+              else Nil
+          ) ++
           byArgument(onSelf("raw") ++ called(Seq("safe_concat")), "framework-output")(first) ++
           byArgument(
             called(Seq("render", "render_to_string")),

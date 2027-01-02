@@ -275,12 +275,11 @@ private[dataflowengineoss] object RubyDefUse:
     "=="
   )
 
-  /** Calls whose first argument is the name of a method, or a size. */
-  private val TakesNameOrSize = Set(
-    "send",
-    "public_send",
-    "__send__",
-    "try",
+  /** Calls whose first argument is the name of a method. */
+  private val TakesName = Set("send", "public_send", "__send__", "try")
+
+  /** Calls on a text or a list whose first argument is a size. */
+  private val TakesSize = Set(
     "ljust",
     "rjust",
     "center",
@@ -502,7 +501,9 @@ private[dataflowengineoss] object RubyDefUse:
       case key: Expression if to == call && ReadsByKey.get(call.name).exists(_(key)) =>
           isResolved(call)
       case first: Expression
-          if to != first && first.argumentIndex == 1 && (TakesNameOrSize.contains(call.name) ||
+          if to != first && first.argumentIndex == 1 && (TakesName.contains(call.name) ||
+              // `truncate(text)` of a view is given the text
+              TakesSize.contains(call.name) && !call.argumentOption(0).forall(isSelf) ||
               // `Shellwords.split(text)` is given the text
               LooksFor.contains(call.name) &&
               !call.argumentOption(0).exists(RubyBlocks.isConstant)) =>

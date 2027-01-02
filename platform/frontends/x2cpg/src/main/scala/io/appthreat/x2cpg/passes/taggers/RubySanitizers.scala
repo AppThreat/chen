@@ -22,6 +22,10 @@ class RubySanitizers(atom: Cpg):
               call.argumentOption(2).collect { case f: FieldIdentifier => f.code }.getOrElse("")
             else call.name
         OnAnything.get(name).map(call -> _) ++
+            Option.when(
+              OfView.contains(name) && !isAccess && RubyReceiver.textOf(call, name).isEmpty &&
+                  !keepsMarkup(call)
+            )(call -> Output) ++
             OnConstant.getOrElse(name, Nil).collect {
                 case (receiver, category) if receiver.matches(RubyReceiver.textOf(call, name)) =>
                     call -> category
@@ -56,6 +60,15 @@ private[taggers] object RubyReceiver:
   def textOf(call: Call): String = textOf(call, call.name)
 
 object RubySanitizers:
+
+  /** Helpers of a view that escape a text or leave only harmless tags in it, unless told not to. */
+  private val OfView = Set("debug", "truncate", "simple_format", "highlight", "json_escape")
+
+  /** `truncate(text, escape: false)` */
+  private[taggers] def keepsMarkup(call: Call): Boolean = call.argument.exists(a =>
+      a.code == "false" && a.argumentName.exists(n => n == "escape" || n == "sanitize")
+  )
+
   private val Shell   = "shell-exec"
   private val Output  = "framework-output"
   private val Sql     = "sql"
