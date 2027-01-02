@@ -12,7 +12,7 @@ import io.shiftleft.codepropertygraph.generated.{
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.RubyApplications
+import io.shiftleft.semanticcpg.utils.{Limits, RubyApplications}
 
 import scala.collection.mutable
 import scala.util.matching.Regex
@@ -156,7 +156,9 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
     // each of these places to all that make such an object, and says little about any of them.
     val readOften: Set[Long] =
         (leftToIncluders.map(_._2) ++ accesses.flatMap(_._5)).groupBy(_.id()).valuesIterator
-            .filter(reads => reads.sizeIs > MaxReads && isReader(reads.head)).map(_.head.id()).toSet
+            .filter(reads => reads.sizeIs > Limits.RubyAttributeReads && isReader(reads.head)).map(
+              _.head.id()
+            ).toSet
     leftToIncluders.filterNot((_, method) => readOften(method.id()))
         .foreach(builder.addEdge(_, _, EdgeTypes.CALL))
 
@@ -569,7 +571,7 @@ object RubyCallLinker:
       val found = scopesByName.getOrElse(name, Nil).flatMap(typesByFullName.get).filter(t =>
           t.name != own && ancestorsOf(t).drop(1).exists(_.fullName == cls)
       )
-      if found.sizeIs > MaxOverrides then Nil
+      if found.sizeIs > Limits.RubyOverrides then Nil
       else
         found.flatMap(t => byScopeAndName((t.fullName, name)))
             .filterNot(m => methods.get(m).exists(isStatic))
@@ -725,7 +727,7 @@ object RubyCallLinker:
     private def ancestorsOf(start: TypeDecl): List[TypeDecl] =
       val found = mutable.LinkedHashMap(start.fullName -> start)
       val work  = mutable.Queue(start)
-      while work.nonEmpty && found.size < MaxAncestors do
+      while work.nonEmpty && found.size < Limits.RubyAncestors do
         val next    = work.dequeue()
         val parents = next.inheritsFromTypeFullName ++ extensions.getOrElse(next.fullName, Nil)
         (parents.flatMap(n =>
@@ -942,11 +944,9 @@ object RubyCallLinker:
     "def_instance_delegator",
     "def_instance_delegators"
   )
-  private val OwnClass       = "(?:self\\.)?class".r
-  private val MaxAncestors   = 64
+  private val OwnClass = "(?:self\\.)?class".r
+  // a method can be delegated in a circle
   private val MaxDelegations = 4
-  private val MaxOverrides   = 8
-  private val MaxReads       = 8
 
   /** Whether the method does nothing but return an attribute, as those of `attr_reader` do. */
   private def isReader(method: Method): Boolean =

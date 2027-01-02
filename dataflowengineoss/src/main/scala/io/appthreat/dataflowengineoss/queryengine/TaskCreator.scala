@@ -580,6 +580,8 @@ class ParameterArguments(maxArgsToAllow: Int):
     // at the first argument over the limit
     val most =
         if ArgumentBinding.isPhp(param) then math.max(maxArgsToAllow, Limits.PhpAlternatives)
+        else if ArgumentBinding.isRuby(param) then
+          math.max(maxArgsToAllow, Limits.RubyAlternatives)
         else maxArgsToAllow
     val oneOver = math.min(most, Int.MaxValue - 1) + 1
     val args    = (direct ++ argumentsOfReferences(param)).take(oneOver).toList
@@ -590,6 +592,7 @@ class ParameterArguments(maxArgsToAllow: Int):
       )
       Nil
     else args
+  end argumentsOfAllCallers
 
   // Named and unpacked arguments bind by name, not by index (see ArgumentBinding).
   private def argumentsOfCall(param: MethodParameterIn, call: Call): Iterator[Expression] =

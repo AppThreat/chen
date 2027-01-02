@@ -6,7 +6,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, RubyBlocks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, RubyBlocks}
 
 import scala.collection.mutable
 
@@ -51,8 +51,59 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
   private def holderOf(e: Expression): Option[Holder] = e match
     case i: Identifier => i._refOut.collectFirst { case d: Declaration => variable(d) }
     case c: Call if c.name == Operators.fieldAccess =>
-        c.argumentOption(2).collect { case f: FieldIdentifier => Field(f.canonicalName) }
+        c.argumentOption(2).collect { case f: FieldIdentifier =>
+            // `Config.hook = f` sets `@@hook` where `mattr_accessor :hook` declares it
+            Field(f.canonicalName.replaceFirst("^@@", "@"), ownerOf(c))
+        }
     case _ => None
+
+  /** The class whose field `@handler` and `self.handler` are, and "" for `other.handler`. */
+  private def ownerOf(access: Call): String =
+      access.argumentOption(1) match
+        case Some(i: Identifier) if i.name == "self" =>
+            val method = access.method.fullName.split("\\.<lambda>", 2).head
+            val scope  = method.take(method.lastIndexOf('.').max(0)).stripSuffix("<class>")
+            classNames.getOrElse(scope, scope.split("\\.").last)
+        case _ => ""
+
+  private lazy val classNames: Map[String, String] =
+      cpg.typeDecl.isExternal(false).map(t => t.fullName -> t.name).toMap
+
+  private lazy val parents: Map[String, Set[String]] =
+      cpg.typeDecl.isExternal(false).map(t =>
+          t.name -> t.inheritsFromTypeFullName.map(_.split("\\.|::").last).toSet
+      ).toList.groupMapReduce(_._1)(_._2)(_ ++ _)
+
+  private val lines = mutable.HashMap.empty[String, Set[String]]
+
+  private def ancestorsOf(cls: String): Set[String] = lines.getOrElseUpdate(
+    cls, {
+        val found = mutable.LinkedHashSet(cls)
+        val work  = mutable.Queue(cls)
+        while work.nonEmpty && found.size < Limits.RubyAncestors do
+          parents.getOrElse(work.dequeue(), Set.empty).foreach(p => if found.add(p) then work += p)
+        found.toSet
+    }
+  )
+
+  /** What the holder can hold. An object can have the fields of the ancestors of its class. What is
+    * set, or read, by `other.handler` may be the field of any class.
+    */
+  private def whatHolds(holder: Holder): Iterable[Held] = holder match
+    case Field(name, owner) =>
+        ownersOf.getOrElse(name, Nil).filter(o =>
+            o == owner || o.isEmpty || owner.isEmpty || ancestorsOf(owner)(o) ||
+                ancestorsOf(o)(owner)
+        ).flatMap(o => held.getOrElse(Field(name, o), Nil))
+    case _ => held.getOrElse(holder, Nil)
+
+  private val ownersOf = mutable.HashMap.empty[String, mutable.LinkedHashSet[String]]
+
+  /** `other.options` names a field of a class that is not known. */
+  private def isOfUnknownClass(e: Expression): Boolean = holderOf(e).exists {
+      case Field(_, owner) => owner.isEmpty
+      case _               => false
+  }
 
   /** A call without arguments, `f.to_proc`, is written as a field access. */
   private def called(call: Call): String =
@@ -66,6 +117,13 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
   /** The functions that `e` can be when it is called. */
   private def functionsIn(e: Expression): Set[Method] =
       heldBy(e).filterNot(_.isElement).map(_.function)
+
+  /** None when there are more of them than are kept: a method such as `method_missing(name,
+    * &block)` is given the blocks of the whole program.
+    */
+  private def knownFunctionsIn(e: Expression): Set[Method] =
+    val functions = functionsIn(e)
+    if functions.sizeIs <= Limits.RubyFunctions then functions else Set.empty
 
   private def heldBy(e: Expression): Set[Held] = e match
     case ref: MethodRef => ref._refOut.collect { case m: Method => Held(m, false) }.toSet
@@ -111,7 +169,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
               )
           case call: Call => calleesOf(call).flatMap(m => held.getOrElse(Returned(m.id()), Nil))
           case _          => Nil
-        holderOf(e).toList.flatMap(held.getOrElse(_, Nil)).toSet ++ returned
+        holderOf(e).toList.flatMap(whatHolds).toSet ++ returned
 
   private def receiverOf(call: Call): Option[Expression] =
       call.argumentOption(if call.name == Operators.fieldAccess then 1 else 0)
@@ -179,8 +237,19 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
 
   private def add(holder: Holder, functions: Iterable[Held]): Boolean =
       functions.nonEmpty && {
+          holder match
+            case Field(name, owner) =>
+                ownersOf.getOrElseUpdate(name, mutable.LinkedHashSet.empty).add(owner)
+            case _ =>
           val known = held.getOrElseUpdate(holder, mutable.LinkedHashSet.empty)
-          functions.count(f => known.sizeIs < MaxFunctions && known.add(f)) > 0
+          // one more than the limit shows that there are too many
+          val missing = functions.filterNot(known).toList
+          val room    = Limits.RubyFunctions + 1 - known.size
+          val kept =
+              if missing.sizeIs <= room then missing
+              else missing.sortBy(h => (h.function.fullName, h.isElement)).take(room)
+          kept.foreach(known.add)
+          kept.nonEmpty
       }
 
   override def run(builder: DiffGraphBuilder): Unit =
@@ -199,7 +268,7 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
 
       var changed = true
       var rounds  = 0
-      while changed && rounds < MaxRounds do
+      while changed && rounds < Limits.RubyFunctionRounds do
         rounds += 1
         changed = assignments.count(assign) > 0
         changed |= returns.count((m, e) => add(Returned(m.id()), heldBy(e))) > 0
@@ -210,21 +279,26 @@ class RubyBlockLinker(cpg: Cpg) extends CpgPass(cpg):
         ) > 0
         changed |= linked.count((call, callees) => handOver(call, callees)) > 0
 
-      // `f[x]` is a call when `f` is a function
-      cpg.call.nameExact(Operators.indexAccess).foreach { call =>
-          call.argumentOption(1).toList.flatMap(functionsIn).distinct.foreach(f =>
+      // `f[x]` is a call when `f` is a function. `options[:name]` reads a hash.
+      cpg.call.nameExact(Operators.indexAccess).filterNot(c =>
+          c.argumentOption(2).exists(key =>
+              key.isInstanceOf[Literal] && key.code.startsWith(":")
+          ) ||
+              c.argumentOption(1).exists(isOfUnknownClass)
+      ).foreach { call =>
+          call.argumentOption(1).toList.flatMap(knownFunctionsIn).foreach(f =>
               builder.addEdge(call, f, EdgeTypes.CALL)
           )
       }
       calls.foreach { call =>
           if ProcCalls.contains(call.name) then
-            call.argumentOption(0).toList.flatMap(functionsIn).distinct.foreach(f =>
+            call.argumentOption(0).toList.flatMap(knownFunctionsIn).foreach(f =>
                 builder.addEdge(call, f, EdgeTypes.CALL)
             )
-          else if calleesOf(call).isEmpty then
-            val passed = call.argument.filter(a => a.argumentIndex > 0).l.lastOption.filterNot(
-              _.isInstanceOf[MethodRef]
-            ).toList.flatMap(functionsIn).distinct
+          else if call.name != "defined?" && calleesOf(call).isEmpty then
+            val passed = call.argument.filter(a => a.argumentIndex > 0).l.lastOption.filterNot(a =>
+                a.isInstanceOf[MethodRef] || isOfUnknownClass(a) && !RubyBlocks.isBlockGiven(a)
+            ).toList.flatMap(knownFunctionsIn)
             if passed.nonEmpty then
               passed.foreach(f => builder.addEdge(call, f, EdgeTypes.CALL))
               val tag = NewTag().name(RubyBlocks.GivenBlockTag).value("")
@@ -268,14 +342,9 @@ object RubyBlockLinker:
   private case class Held(function: Method, isElement: Boolean)
 
   private sealed trait Holder
-  private case class Variable(declaration: Long) extends Holder
-  private case class Field(name: String)         extends Holder
-  private case class Returned(method: Long)      extends Holder
+  private case class Variable(declaration: Long)        extends Holder
+  private case class Field(name: String, owner: String) extends Holder
+  private case class Returned(method: Long)             extends Holder
 
   private val MadeOfBlock = """(?:::)?(?:Proc|Fiber)\.new\b""".r
-
-  private val MaxRounds = 10
-
-  /** Which of more functions than this a variable holds says little. */
-  private val MaxFunctions = 25
 end RubyBlockLinker

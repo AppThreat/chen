@@ -111,6 +111,21 @@ object RubyBlocks:
   def isBlockParameter(p: MethodParameterIn): Boolean =
       p.code.startsWith("&") || p.name.startsWith("<proc-param-")
 
+  /** Whether the argument is the block of its call: `{ |x| ... }` or `&handler`. It is given to no
+    * other parameter than `&block`. A lambda, `->(x) { ... }`, is an argument as any other.
+    */
+  def isBlockGiven(argument: Expression): Boolean = argument match
+    case ref: MethodRef =>
+        !ref._refOut.exists {
+            case m: Method => m.code.startsWith("->") || m.code.startsWith("lambda")
+            case _         => false
+        }
+    case _ =>
+        argument._argumentIn.exists {
+            case call: Call => call.code.stripSuffix(")").endsWith(s"&${argument.code}")
+            case _          => false
+        }
+
   def isBlockOf(ref: Expression, call: Call): Boolean =
       ref.isInstanceOf[MethodRef] && ref.argumentIndex > 0 && !isMadeProc(call)
 

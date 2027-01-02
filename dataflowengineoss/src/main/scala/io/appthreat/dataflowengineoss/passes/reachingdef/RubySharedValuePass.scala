@@ -12,7 +12,7 @@ import io.shiftleft.codepropertygraph.generated.{
 }
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{RubyApplications, RubyBlocks}
+import io.shiftleft.semanticcpg.utils.{Limits, RubyApplications, RubyBlocks}
 
 import scala.collection.mutable
 
@@ -213,7 +213,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
   private def withCallees(methods: Set[Method]): Set[Long] =
     var found = methods
     var work  = found
-    while work.nonEmpty && found.size < MaxMethodsSeeing do
+    while work.nonEmpty && found.size < Limits.RubyMethodsSeeing do
       work = work.flatMap(m => ownCallsIn(m).flatMap(_._2) ++ blocksIn(m)) -- found
       found ++= work
     found.map(_.id())
@@ -320,7 +320,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         val all    = occurrencesOf(declared)
         val writes = all.filter(_.isWrite)
         val reads  = all.filterNot(_.isReplaced)
-        if writes.size.toLong * reads.size <= MaxPairs then
+        if writes.size.toLong * reads.size <= Limits.RubyPairsInBlocks then
           declared match
             case p: MethodParameterIn => reads.filter(r => r.method != p.method).foreach { read =>
                     if reaches(p.method, None, read, all) then link(p, read.variable, dstGraph)
@@ -492,7 +492,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
                   same(c.argument.filter(_.argumentIndex > 1).l)
               case Operators.indexAccess => held(c.argumentOption(1))
               case Operators.arrayInitializer =>
-                  c.argument.l.take(MaxNames).flatMap(a => held(Some(a)))
+                  c.argument.l.take(Limits.RubyNames).flatMap(a => held(Some(a)))
               case Operators.fieldAccess =>
                   val field = c.argumentOption(2).map(_.code).getOrElse("")
                   if GivesPart.contains(field) || RubyDefUse.attributeOf(c).isDefined then
@@ -561,7 +561,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     val direct = heldByTemporary(place).getOrElse(place)
     val found  = mutable.LinkedHashMap.empty[Long, OtherName]
     var work   = namesIn(direct).map((n, same) => OtherName(n, place, same && n == place))
-    while work.nonEmpty && found.size < MaxNames do
+    while work.nonEmpty && found.size < Limits.RubyNames do
       val next =
           for
             known    <- work
@@ -630,7 +630,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
       if since.forall(holdsUntil(_, at, all)) then
         val around = methodsAround(at.method)
         all.filter(r => !r.isReplaced && r.at != at && key.forall(k => r.key.forall(_ == k)))
-            .take(MaxReadsOfName).foreach { read =>
+            .take(Limits.RubyReadsOfName).foreach { read =>
               val outside = methodsAround(read.method).map(_._1)
               around.find((m, _) => outside.contains(m)).foreach { (common, writing) =>
                   if writing.exists(isKept) ||
@@ -716,7 +716,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
                     r.isReplaced || applications.areSeparate(file, r.method.filename)
                 ).toList
             val near =
-                if writes.size.toLong * reads.size <= MaxPairs then
+                if writes.size.toLong * reads.size <= Limits.RubyPairsBetweenFiles then
                   (_: Occurrence, _: Occurrence) =>
                       true
                 else
@@ -738,7 +738,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
                     read.variable.id(),
                     isOpenBefore(read, byMethod)
                   ) || reachesInMethod(write, read)
-            yield (write, read)).take(MaxEdgesPerVariable).foreach(linkWriteToRead(_, _, dstGraph))
+            yield (write, read)).take(Limits.RubyLinks).foreach(linkWriteToRead(_, _, dstGraph))
         }
         if name.startsWith("@") && templates.exist then
           linkWithTemplates(
@@ -957,7 +957,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           do
             val fitting = ownersOf(base, access.method, candidates)(classOf)
             // where the class is not known, each that has such a writer
-            (if fitting.sizeIs <= MaxWriters then fitting else Nil).flatMap(
+            (if fitting.sizeIs <= Limits.RubyWriters then fitting else Nil).flatMap(
               _.parameter.filter(_.index == 1)
             ).flatMap(_._refIn).foreach {
                 case use: Identifier => link(value, use, dstGraph)
@@ -1044,7 +1044,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
            else attributes.contains(owner -> name))
         }.foreach(read => link(value, read.variable, dstGraph))
         val called = if isVariable then Nil else writersByClass.getOrElse(owner, Nil)
-        if called.sizeIs <= MaxWriters then
+        if called.sizeIs <= Limits.RubyWriters then
           called.filter(_ != call.method).flatMap(_.parameter.filter(_.index == 1))
               .flatMap(_._refIn).collectAll[Identifier].foreach(link(value, _, dstGraph))
     end if
@@ -1181,7 +1181,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     direct.map { (name, parents) =>
       var all  = parents
       var size = -1
-      while all.size != size && all.size < MaxAncestors do
+      while all.size != size && all.size < Limits.RubyAncestors do
         size = all.size
         all ++= all.flatMap(direct.getOrElse(_, Set.empty))
       name -> all
@@ -1264,7 +1264,9 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
                nodes.iterator.collect {
                    case c: Call        => c._callOut.collect { case m: Method => m }.toList
                    case ref: MethodRef => ref._refOut.collect { case m: Method => m }.toList
-               }.flatten.filter(m => !m.isExternal && seen.size < MaxRaisers && seen.add(m.id()))
+               }.flatten.filter(m =>
+                   !m.isExternal && seen.size < Limits.RubyRaisers && seen.add(m.id())
+               )
                    .toList.flatMap(m => in(ownNodes(m), depth + 1))
             )
     val scope = body match
@@ -1429,7 +1431,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           }
       key <- access.argumentOption(2)
       if !key.isInstanceOf[Literal]
-      (other, use) <- candidates.take(MaxEdgesPerVariable)
+      (other, use) <- candidates.take(Limits.RubyLinks)
       if isShared(field.name, field.owner, other.owner) &&
           isLater(use, access)
     do link(key, use, dstGraph)
@@ -1581,10 +1583,6 @@ object RubySharedValuePass:
   private val ConstantName    = """^(?:self\.)?([A-Z]\w*)$""".r
   private val New             = """^(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\.new\b""".r
 
-  /** In how many classes the writer `path=` of an object of unknown class is looked for. */
-  private val MaxMethodsSeeing = 500
-  private val MaxWriters       = 8
-
   private val Yielder = """^(?:::)?(?:Enumerator|Fiber)\.new\b""".r
 
   private val Stores    = Set("Thread.current", "RequestStore.store")
@@ -1718,18 +1716,9 @@ object RubySharedValuePass:
         "with_indifferent_access"
       )
 
-  /** How many other names of one object, and how many reads of each, are looked at. */
-  private val MaxNames       = 16
-  private val MaxReadsOfName = 200
+  /** Guards against values and scopes that are nested in a circle. */
+  private val MaxNesting = 32
 
-  private val MaxNesting   = 32
-  private val MaxAncestors = 64
-
-  /** How many calls deep, and in how many methods, the raises behind a `rescue` are looked for. */
+  /** How many calls deep the raises behind a `rescue` are looked for. */
   private val MaxRaiseDepth = 3
-  private val MaxRaisers    = 200
-
-  /** Above this many pairs of a write and a read a variable is linked within each file only. */
-  private val MaxPairs            = 5000
-  private val MaxEdgesPerVariable = 20000
 end RubySharedValuePass
