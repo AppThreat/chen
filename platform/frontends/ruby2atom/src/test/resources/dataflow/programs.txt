@@ -5017,3 +5017,38 @@
 + class C1; def go1; m = {a: :x}; x = params.fetch(m[:a]) { "a" }; system(x); end; end
 - class C1; def go1; m = {"a" => "x"}; x = m.fetch(params[:q]) { "a" }; system(x); end; end
 + class C1; def go1; m = {"a" => "x"}; x = m.fetch(params[:q]) { |k| k }; system(x); end; end
+## hostile: thirty-first pass
++ class C1; def strftime(x) = x; def a; system(strftime("a") + params[:q]); end; end
++ class Sv; def strftime(f) = params[:q]; end; class C1; def a; system(Sv.new.strftime("a")); end; end
++ class C1; def a; m = params[:m]; system(send(m)); end; end
++ class C1; def g9(x) = system(x); def h9(x) = x; def a; m = :h9; m = :g9 if z; send(m, params[:q]); end; end
+- class C1; def g9(x) = x; def a; [:g9].each { |m| y = send(m, "ls"); system(y) }; params[:q]; end; end
++ class C1; %w[a b].each { |m| define_method("#{m}!") { |x| system(x) } }; def go1; a!(params[:q]); end; end
++ class C1; %w[a].each { |m| define_method(m) { |x| system(x) } }; def go1; send("a", params[:q]); end; end
++ class C1; %w[a].each { |m| define_method(m) { |x| system(x) } }; end; class D1; def go1; C1.new.a(params[:q]); end; end
+- class C1; %w[a].each { |m| define_method(m) { |x| system(x) } }; end; class E1; def a(x) = x; end; class D1; def go1; E1.new.a(params[:q]); end; end
++ class C1; STEPS = %i[a b]; def a(x) = x; def b(x) = system(x); def go1; STEPS.inject(params[:q]) { |v, m| send(m, v) }; end; end
++ class C1; STEPS = %i[a b]; def a; @x = params[:q]; end; def b; system(@x); end; def go1; STEPS.each { |m| send(m) }; end; end
++ class C1; H = {"a" => :a}; def a(x) = system(x); def go1; m = H[params[:m]] or return; send(m, params[:q]); end; end
++ class C1; H = {"a" => :a}; def a(x) = system(x); def go1; if (m = H[params[:m]]); send(m, params[:q]); end; end; end
++ class C1; def a(x) = system(x); def go1; m = :a; method(m).call(params[:q]); end; end
++ class C1; def a(x) = system(x); def go1; m = :a; [params[:q]].each(&method(m)); end; end
++ class C1; def a(x) = system(x); def go1; m = :a; respond_to?(m) && __send__(m, params[:q]); end; end
+- class C1; def a(x) = system(x); def go1; m = :a; send(m, "ls", params[:q]); end; end
++ class C1; def go1; x = params[:q]; y = (z = system(x)) ? 1 : 2; end; end
++ class C1; def b1(x) = system(x); def go1; y = b1(params[:q]) ? 1 : 2; end; end
++ class C1; def b1(x) = x; def go1; system(b1(params[:q]) ? params[:z] : 2); end; end
+- class C1; def b1(x) = x; def go1; system(b1(params[:q]) ? "z" : "y"); end; end
+- class C1; def b1(x) = x; def go1; h = {}; h[params[:q]] ? 1 : 2; system(h[:a]); end; end
+- class C1; def go1; x = params[:q]; l = []; l.include?(x) ? 1 : 2; system(l.first); end; end
++ class C1; def go1; x = params[:q]; l = []; l.push(x) ? 1 : 2; system(l.first); end; end
++ class C1; def go1; x = params[:q]; l = []; (l << x) ? 1 : 2; system(l.first); end; end
++ class C1; def go1; x = params[:q]; s = +""; s.concat(x) ? 1 : 2; system(s); end; end
++ class C1; def go1; system("%d" + params[:q]); end; end
++ class C1; def go1; system("%d;" % 1 + params[:q]); end; end
+- class C1; def go1; n = params[:q].to_i % 5; system("a #{n}"); end; end
++ class C1; def format(a, b) = b; def go1; system(format("%d", params[:q])); end; end
++ class C1; def go1; system(format("%d %s", 1, params[:q])); end; end
++ class C1; def go1; case params; in {q:, z:} if q && z; system(z); end; end; end
++ class C1; def go1; case params; in {q:} if q.nil?; 1; in {z:}; system(z); end; end; end
++ class C1; def go1; case {a: params[:q]}; in {a:} if (b = a); system(b); end; end; end
