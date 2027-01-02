@@ -3006,12 +3006,16 @@
 - class C1; def go; h = {}; h[params[:q]] = "ls"; system(h[params[:r]].to_s) if false; h.each_value { |v| system(v) }; end; end
 + class C1; def go; h = {}; h[params[:q]] = "ls"; h.each_key { |k| system(k) }; end; end
 + class C1; def go; h = {}; h[params[:q]] = "ls"; h.each { |k, v| system(k) }; end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; h.each { |k, v| system(v) }; end; end
 + class C1; def go; h = {}; h["a"] = params[:q]; h.each { |k, v| system(v) }; end; end
+- class C1; def go; h = {}; h["a"] = params[:q]; h.each { |k, v| system(k) }; end; end
 + class C1; def go; h = {}; h[params[:q]] = "ls"; system(h.keys.first); end; end
 - class C1; def go; h = {}; h[params[:q]] = "ls"; system(h.values.first); end; end
+- class C1; def go; h = {}; h["a"] = params[:q]; system(h.keys.first); end; end
 + class C1; def go; h = {}; h["a"] = params[:q]; system(h.values.first); end; end
 - class Hooks; def initialize; @h = {}; end; def add(name, cb); @h[name] = cb; end; def run9(n); system(@h[n]); end; end; class AController; def go; x = Hooks.new; x.add(params[:q], "ls"); x.run9("a"); end; end
 + class Hooks; def initialize; @h = {}; end; def add(name, cb); @h[name] = cb; end; def run9(n); system(@h[n]); end; end; class AController; def go; x = Hooks.new; x.add("a", params[:q]); x.run9("a"); end; end
++ class Hooks; def initialize; @h = {}; end; def add(name, cb); @h[name] = cb; end; def all; @h.keys.each { |k| system(k) }; end; end; class AController; def go; x = Hooks.new; x.add(params[:q], "ls"); x.all; end; end
 - class C1; def set(a, b); @b = b; end; def run9; system(@b); end; end; class AController; def go; x = C1.new; x.set(params[:q], "ls"); x.run9; end; end
 - class C1; def a1(v); a2(v); end; def a2(v); a3(v); end; def a3(v); a4(v); end; def a4(v); a5(v); end; def a5(v); 1; end; def run9; system(@b); end; end; class AController; def go; x = C1.new; x.a1(params[:q]); x.run9; end; end
 - class C1; def a1(v); a2(v); end; def a2(v); a3(v); end; def a3(v); a4(v); end; def a4(v); a5(v); end; def a5(v); 1; end; end; class AController; def go; x = C1.new; x.a1(params[:q]); system(x.to_s); end; end
@@ -3027,3 +3031,94 @@
 + class C1; def go; h = {params[:q] => "ls"}; system(h.to_a.flatten.first); end; end
 - class C1; H = {a: "b", c: {d: 1}}.freeze; def go; x = params[:q]; return unless H.key?(x.to_sym); system(x); end; end
 - class C1; H = {"a" => ->(y) { y }, "b" => :c}.freeze; def go; x = params[:q]; return unless H.key?(x); system(x); end; end
++ class Hooks; def initialize; @h = {}; end; def add(name); @h[name] = true; end; def all; @h.each { |k, v| system(k) }; end; end; class AController; def go; x = Hooks.new; x.add(params[:q]); x.all; end; end
+- class Hooks; def initialize; @h = {}; end; def add(name, v); @h[name] = v; end; def all; @h.each { |k, v| system(v) }; end; end; class AController; def go; x = Hooks.new; x.add(params[:q], "ls"); x.all; end; end
+- class Hooks; def initialize; @h = {}; end; def add(name); @h[name] = true; end; def all; @j.each { |k, v| system(k) }; end; end; class AController; def go; x = Hooks.new; x.add(params[:q]); x.all; end; end
++ class C1; def go; l = [[params[:q], 1]]; l.each { |a, b| system(a) }; end; end
++ class C1; def go; l = [[1, params[:q]]]; l.each { |a, b| system(b) }; end; end
++ class C1; def go; l = []; l << [params[:q], 1]; l.each { |a, b| system(a) }; end; end
++ class C1; def go; h = params[:h].to_h; h.each { |a, b| system(a) }; end; end
++ class C1; def go; params.each { |a, b| system(a) }; end; end
++ class C1; def go; params.each { |a, b| system(b) }; end; end
++ class C1; def go; h = {a: {b: params[:q]}}; h.each { |k, v| system(v[:b]) }; end; end
+- class C1; def go; h = {a: {b: params[:q]}}; h.each { |k, v| system(k.to_s) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.map { |k, v| "#{k}=#{v}" }.each { |s| system(s) }; end; end
++ class C1; def go; run1(a: params[:q]); end; def run1(**o); o.each { |k, v| system(v) }; end; end
+- class C1; def go; run1(a: params[:q]); end; def run1(**o); o.each { |k, v| system(k.to_s) }; end; end
++ class C1; def go; h = {a: params[:q]}.slice(:a); h.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {}; h[:a] = params[:q]; x = h.values; system(x.first); end; end
++ class C1; def go; h = Hash.new; h.store(:a, params[:q]); h.each_pair { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: 1}.merge(b: params[:q]); h.each { |k, v| system(v) }; end; end
+- class C1; def go; h = {a: 1}.merge(b: params[:q]); h.each { |k, v| system(k.to_s) }; end; end
++ class C1; def go; h = {a: 1}.merge(params[:h]); h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {}; params[:l].each { |x| h[x] = 1 }; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = params[:l].group_by { |x| x.size }; h.each { |k, v| system(v.first) }; end; end
++ class C1; def go; h = params[:l].tally; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = [params[:q]].each_with_index.to_h; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {}; h[params[:q]] = 1; [1].each { h.each { |k, v| system(k) } }; end; end
+- class C1; def go; h = {}; h.each { |k, v| system(k) }; h[params[:q]] = 1; end; end
++ class C1; def go; s = Hash.new(0); params[:l].each { |x| s[x] += 1 }; s.each { |k, v| system(k) }; end; end
++ class C1; def go; s = {}; params[:l].each { |x| (s[x] ||= []) << 1 }; s.keys.each { |k| system(k) }; end; end
+
+## hostile: eighth pass
++ class C1 < ApplicationController; def go; permitted = params.permit(:a, :b); permitted.each { |k, v| system(v) }; end; end
++ class C1; def go; h = params.to_unsafe_h; h.each_pair { |k, v| system(k) }; end; end
++ class C1; def go; params[:h].each { |k, v| User.where("#{k} = 1") }; end; end
++ class C1; def go; opts = {cmd: params[:q]}; opts => {cmd:}; system(cmd); end; end
+- class C1; def go; opts = {cmd: params[:q], dir: "a"}; opts => {dir:}; system(dir); end; end
++ class C1; def go; h = {a: params[:q]}; h.transform_values(&:strip).each { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.each_with_object([]) { |(k, v), m| m << v }.each { |x| system(x) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.each_with_index { |(k, v), i| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.inject("") { |s, (k, v)| s + v }.then { |s| system(s) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.sum { |k, v| v }.then { |s| system(s) }; end; end
++ class C1; def go; h = {a: params[:q]}; for k, v in h; system(v); end; end; end
++ class C1; def go; h = {a: params[:q]}; h.each { |pair| system(pair.last) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.each { |pair| k, v = pair; system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.any? { |_, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.map { _2 }.each { system(_1) }; end; end
+- class C1; def go; h = {a: params[:q]}; h.map { _1 if _2 }.each { system(_1.to_s) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.min_by { |k, v| v }.then { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.find { |k, v| v }.last.then { system(it) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.values.each { |v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.values_at(:a).each { |v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.delete_if { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.to_a.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.sort.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.sort_by { |k, v| k }.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {a: params[:q]}; h.reject { |k, v| v.nil? }.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {params[:q] => 1}; h.sort_by { |k, v| v }.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {params[:q] => 1}; h.transform_values { |v| v + 1 }.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {params[:q] => 1}; h.select { |k, v| v > 0 }.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {params[:q] => 1}; h.merge({b: 1}).each { |k, v| system(k.to_s) }; end; end
++ class C1; def go; h = {params[:q] => 1}; g = h; g.each { |k, v| system(k) }; end; end
++ class C1; def go; run1(params[:q] => 1); end; def run1(h); h.each { |k, v| system(k) }; end; end
++ class C1; def go; run1({params[:q] => 1}); end; def run1(h); h.each { |k, v| system(k) }; end; end
++ class C1; def mk; {params[:q] => 1}; end; def go; mk.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {"a#{params[:q]}" => 1}; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {"a#{params[:q]}": 1}; h.each { |k, v| system(k.to_s) }; end; end
++ class C1; def go; h = {}; h[:a] = {}; h[:a][:b] = params[:q]; h.each { |k, v| v.each { |j, w| system(w) } }; end; end
++ class C1; def go; h = Hash[params[:l].map { |x| [x, 1] }]; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = params[:l].to_h { |x| [x, 1] }; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = params[:l].map { |x| [x, 1] }.to_h; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = params[:l].zip([1]).to_h; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = params[:l].index_by(&:size); h.each { |k, v| system(v) }; end; end
++ class C1; def go; h = params[:l].index_with { 1 }; h.each { |k, v| system(k) }; end; end
++ class Imp; def initialize(opts = {}); opts.each { |k, v| instance_variable_set("@#{k}", v) }; end; def run1; system(@file); end; end; class C1; def go; Imp.new(file: params[:f]).run1; end; end
++ class Imp; def initialize(opts = {}); opts.each { |k, v| instance_variable_set(:"@#{k}", v) }; end; def run1; system(@file); end; end; class C1; def go; Imp.new(file: params[:f]).run1; end; end
++ class Imp; attr_accessor :file; def initialize(opts = {}); opts.each { |k, v| public_send("#{k}=", v) }; end; def run1; system(file); end; end; class C1; def go; Imp.new(file: params[:f]).run1; end; end
++ class Imp; attr_accessor :file; def initialize(opts = {}); opts.each { |k, v| self.send("#{k}=", v) }; end; def run1; system(file); end; end; class C1; def go; Imp.new(file: params[:f]).run1; end; end
+- class Imp; def initialize(opts = {}); opts.each { |k, v| instance_variable_set("@#{k}", v) }; end; def run1; @file = "ls"; system(@file); end; end; class C1; def go; Imp.new(file: params[:f]).run1; end; end
+- class Imp; def initialize(opts = {}); opts.each { |k, v| instance_variable_set("@#{k}", v) }; end; def run1; system(@file); end; end; class C1; def go; Imp.new(file: "a").run1; params[:f]; end; end
+- class Imp; def initialize(opts = {}); opts.each { |k, v| instance_variable_set("@#{k}", 1) }; end; def run1; system(@file); end; end; class C1; def go; Imp.new(file: params[:f]).run1; end; end
++ class C1; def go; h = {}; h[params[:q]] = 1; g = h.dup; g.each_key { |k| system(k) }; end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; g = h; g.each { |k, v| system(v) }; end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; g = h; system(g["a"]); end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; run1(h); end; def run1(h); system(h[:a]); end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; run1(h); end; def run1(h); h.each_value { |v| system(v) }; end; end
++ class C1; def go; h = {}; h[params[:q]] = "ls"; run1(h); end; def run1(h); h.each { |k, v| system("#{k} #{v}") }; end; end
+- class C1; def go; h = {}; h[x] = params[:q]; g = h; g.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {}; h[x] = params[:q]; g = h; g.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {}; h[x] = params[:q]; run1(h); end; def run1(h); system(h[:a]); end; end
++ class C1; def go; h = {}; h[params[:q]] = 1; h.keys.each { |k| system(k) }; end; end
++ class C1; def go; h = {}; h[params[:q]] = 1; g = h; system(g.keys.join(" ")); end; end
++ class C1; def go; h = {}; h[x] = {a: params[:q]}; h.each { |k, v| system(v[:a]) }; end; end

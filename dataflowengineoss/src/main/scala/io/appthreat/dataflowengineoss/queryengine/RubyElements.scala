@@ -19,6 +19,10 @@ private[queryengine] object RubyElements:
 
   private val Mark = "["
 
+  // no name is written like these
+  private val AllKeys   = s"$Mark\u0002"
+  private val AllValues = s"$Mark\u0003"
+
   /** See [[FieldAsked.of]]. */
   def of(
     node: AstNode,
@@ -27,6 +31,14 @@ private[queryengine] object RubyElements:
     context: Option[String]
   ): Option[String] =
       walk(node, rest, end, context.filter(_.startsWith(Mark)), Some(_))
+
+  /** `options[name]` in `options[name] = value` */
+  private def isWriteByComputedKey(node: AstNode): Boolean = node match
+    case access: Call =>
+        access.name == Operators.indexAccess && access.argumentIndex == 1 &&
+        access.argumentOption(2).exists(!_.isInstanceOf[Literal]) &&
+        access.inCall.exists(c => RubyDefUse.isAssignment(c.name))
+    case _ => false
 
   /** `through` says what an element of the hash at `here` is called in the one the walk began at.
     */
@@ -51,6 +63,16 @@ private[queryengine] object RubyElements:
               next.argumentOption(2).flatMap(number => through(Mark + number.code))
           case next: Call if next.name == "values_at" && isReceiver(here, next) =>
               walk(next, rest.tail, end, context, number => nameAt(next, number).flatMap(through))
+          case next: Call if next.name == "transform_values" && isReceiver(here, next) =>
+              walk(next, rest.tail, end, context, part => through(part).filter(_ == AllKeys))
+          case next: MethodParameterIn if partHandedTo(next, here).isDefined =>
+              partHandedTo(next, here).flatMap(through)
+          case next: Call
+              if next.name == Operators.fieldAccess && PartOfAll.contains(
+                RubyDefUse.nameOf(next)
+              ) &&
+                  next.argumentOption(1).exists(isSame(_, here)) =>
+              PartOfAll.get(RubyDefUse.nameOf(next)).flatMap(through)
           case next: MethodParameterIn =>
               if nameOfArgument(here).isEmpty then
                 walk(next, rest.tail, end, context, through)
@@ -62,6 +84,21 @@ private[queryengine] object RubyElements:
           case next: AstNode if isSameHash(here, next) =>
               walk(next, rest.tail, end, context, through)
           case _ => None
+
+  /** Which part of all pairs the block of `options.each { |key, value| ... }` has as `param`. */
+  private def partHandedTo(param: MethodParameterIn, hash: AstNode): Option[String] =
+      hash match
+        case receiver: Expression if receiver.argumentIndex == 0 =>
+            receiver.inCall.filter(call =>
+                call.argument.collectAll[MethodRef].exists(_._refOut.contains(param.method))
+            ).flatMap(call =>
+                PartOfAll.get(call.name).orElse(
+                  if !HandsPairs(call.name) || param.method.parameter.count(_.index > 0) != 2 then
+                    None
+                  else Some(if param.index == 1 then AllKeys else AllValues)
+                )
+            ).headOption
+        case _ => None
 
   /** Whether `next` is the hash at `here`, or a copy of it with the same names. */
   private def isSameHash(here: AstNode, next: AstNode): Boolean = next match
@@ -81,6 +118,7 @@ private[queryengine] object RubyElements:
     case call: Call if call.name == Operators.logicalOr || call.name == "<operator>.splat" =>
         call.argument.exists(isSame(_, here))
     case call: Call =>
+        KeepsPairs(call.name) && isReceiver(here, call) ||
         (Copies(call.name) || Merges(call.name) || Selects(call.name)) &&
         call.argument.exists(a => a.argumentName.isEmpty && isSame(a, here)) && !call.argument
             .exists(_.isInstanceOf[MethodRef])
@@ -161,17 +199,37 @@ private[queryengine] object RubyElements:
     parents: Vector[PathElement],
     asked: String
   ): Vector[PathElement] =
-      parents.filterNot { parent =>
-          parent.node match
-            case access: Call if access.name == Operators.indexAccess =>
-                isOfOther(access, node, asked) || isOtherNamed(access, node, asked)
-            case e: Expression => isOtherNamed(e, node, asked)
-            case _             => false
-      }
+      if asked == AllValues then parents.filterNot(parent => isWrittenKey(parent.node))
+      else
+        parents.filterNot { parent =>
+            parent.node match
+              case access: Call if access.name == Operators.indexAccess =>
+                  isOfOther(access, node, asked) || isOtherNamed(access, node, asked)
+              case e: Expression => isOtherNamed(e, node, asked)
+              case _             => false
+        }.map(parent => if asked == AllKeys then keyOfWrite(parent, node) else parent)
+
+  /** Where the keys of `hash` are asked for, `key` stands for the write `hash[key] = value`. */
+  private def keyOfWrite(parent: PathElement, hash: AstNode): PathElement =
+      parent.node match
+        case access: Call
+            if isWriteByComputedKey(access) && access.argumentOption(1).exists(isSame(_, hash)) =>
+            access.argumentOption(2).fold(parent)(key => parent.copy(node = key))
+        case _ => parent
+
+  /** `key` in `options[key] = value` */
+  private def isWrittenKey(node: AstNode): Boolean = node match
+    case key: Expression if key.argumentIndex == 2 =>
+        key.inCall.exists(access =>
+            access.name == Operators.indexAccess && access.argumentIndex == 1 &&
+                access.inCall.exists(c => RubyDefUse.isAssignment(c.name))
+        )
+    case _ => false
 
   /** Whether the argument `b: 1` of a method with one hash for all of them can be `asked`. */
   def canHold(argument: Expression, asked: String): Boolean =
       argument match
+        case _ if asked == AllValues => true
         // `"b" => 1`
         case pair: Call if pair.name == "<operator>.association" =>
             pair.argumentOption(1).flatMap(nameIn).forall(_ == asked)
@@ -197,12 +255,41 @@ private[queryengine] object RubyElements:
         case receiver: Identifier if receiver.argumentIndex == 0 =>
             receiver.inCall.exists(c => Merges(c.name) && isArgument(argument, c)) &&
             !canHold(argument, asked)
-        case call: Call if Selects(call.name) && call.argumentOption(0).contains(argument) =>
+        case call: Call
+            if asked != AllKeys && Selects(call.name) && call.argumentOption(0).contains(
+              argument
+            ) =>
             val names = call.argument.filter(_.argumentIndex > 0).map(nameIn).l
             names.forall(_.isDefined) && names.nonEmpty &&
             names.flatten.contains(asked) == (call.name != "slice")
         case _ => false
 
+  private val PartOfAll = Map(
+    "keys"       -> AllKeys,
+    "each_key"   -> AllKeys,
+    "values"     -> AllValues,
+    "each_value" -> AllValues
+  )
+
+  private val HandsPairs = Set(
+    "each",
+    "each_pair",
+    "map",
+    "collect",
+    "flat_map",
+    "filter_map",
+    "select",
+    "filter",
+    "reject",
+    "find",
+    "detect",
+    "any?",
+    "all?",
+    "sort_by",
+    "group_by",
+    "partition",
+    "to_h"
+  )
   private val Reads = Set("fetch", "dig", "delete")
   private val Copies = Set(
     "dup",
@@ -221,6 +308,8 @@ private[queryengine] object RubyElements:
   private val Merges =
       Set("merge", "reverse_merge", "deep_merge", "update", "merge!", "with_defaults")
   private val Selects = Set("slice", "except")
+  private val KeepsPairs =
+      Set("select", "filter", "reject", "sort_by", "sort", "to_a", "delete_if", "keep_if")
   private val RenamesInPlace =
       Set("transform_keys!", "deep_transform_keys!", "replace", "store", "<<")
 end RubyElements

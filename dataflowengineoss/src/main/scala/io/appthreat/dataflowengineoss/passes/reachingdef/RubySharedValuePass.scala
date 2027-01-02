@@ -47,6 +47,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkLocalsOfTemplates(dstGraph)
         linkWriters(dstGraph)
         linkAttributesOfNew(dstGraph)
+        linkComputedAttributes(dstGraph)
         linkExceptions(dstGraph)
         linkDeclaredHandlers(dstGraph)
         linkThrownValues(dstGraph)
@@ -962,10 +963,6 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     * class can have any attribute set. A `SimpleDelegator` answers with what it is made of.
     */
   private def linkAttributesOfNew(dstGraph: DiffGraphBuilder): Unit =
-    val reads = cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
-        .filter(c => fieldName(c).startsWith("@"))
-        .map(occurrence).filterNot(o => o.isReplaced || o.isWrite).l
-        .groupBy(o => lastName(classOf(o.method)))
     // a class that writes no constructor has an empty one in the graph, without code
     val created = cpg.call.nameExact("initialize").flatMap(c =>
         New.findFirstMatchIn(c.code).map(m => c -> m.group(1).split("::").last)
@@ -985,12 +982,36 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           )
           if argument.argumentName.isDefined || activeModels.contains(name)
           owner <- ancestorsByName.getOrElse(name, Set.empty) + name
-          read  <- reads.getOrElse(owner, Nil)
+          read  <- exposedReads.getOrElse(owner, Nil)
           if argument.argumentName.forall(n => fieldName(read.variable) == s"@$n")
-          if read.isExposed(reads(owner).filter(_.method == read.method))
         do link(argument, read.variable, dstGraph)
     }
   end linkAttributesOfNew
+
+  /** The reads of instance variables that their method does not assign before, by the name of the
+    * class they are in.
+    */
+  private lazy val exposedReads: Map[String, List[Occurrence]] =
+      cpg.call.nameExact(Operators.fieldAccess).filterNot(_._receiverIn.hasNext)
+          .filter(c => fieldName(c).startsWith("@")).map(occurrence).l
+          .groupBy(o => (o.method, fieldName(o.variable))).values.flatMap { all =>
+              all.filter(o => !o.isWrite && o.isExposed(all))
+          }.toList.groupBy(o => lastName(classOf(o.method)))
+
+  /** `options.each { |k, v| instance_variable_set("@#{k}", v) }` and `send("#{k}=", v)` can set
+    * each instance variable that the class does not assign before it is read.
+    */
+  private def linkComputedAttributes(dstGraph: DiffGraphBuilder): Unit =
+      for
+        call <- cpg.call.nameExact(SetsByName.toSeq*)
+        name <- call.argumentOption(1)
+        if !name.isInstanceOf[Literal] && name.code.contains("#{")
+        if call.name == "instance_variable_set" || name.code.endsWith("=\"")
+        if call.argumentOption(0).forall(_.code == "self")
+        value <- call.argumentOption(2)
+        read  <- exposedReads.getOrElse(lastName(classOf(call.method)), Nil)
+        if read.method != call.method
+      do link(value, read.variable, dstGraph)
 
   private def fieldName(access: Expression): String = access match
     case c: Call => c.argumentOption(2).collect { case f: FieldIdentifier => f.canonicalName }
@@ -1291,19 +1312,44 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     * the calls that go through its keys.
     */
   private def linkKeys(dstGraph: DiffGraphBuilder): Unit =
-      for
-        access     <- cpg.call.nameExact(Operators.indexAccess).filter(_.argumentIndex == 1)
-        assignment <- access._argumentIn.collectFirst { case c: Call => c }
-        if assignment.name == Operators.assignment
-        key <- access.argumentOption(2)
-        if !key.isInstanceOf[Literal]
-        base <- access.argumentOption(1).collect { case i: Identifier => i }
-        hash <- base :: assignedTo(assignment.astParent)
-        use <- hash._refOut.collect { case d: Declaration => d }.flatMap(_._refIn).collect {
-            case i: Identifier => i
-        }
-        if use.method == access.method && readsKeys(use) && order.after(access).contains(use)
-      do link(key, use, dstGraph)
+    for
+      access     <- cpg.call.nameExact(Operators.indexAccess).filter(_.argumentIndex == 1)
+      assignment <- access._argumentIn.collectFirst { case c: Call => c }
+      if RubyDefUse.isAssignment(assignment.name)
+      key <- access.argumentOption(2)
+      if !key.isInstanceOf[Literal]
+      base <- access.argumentOption(1).collect { case i: Identifier => i }
+      hash <- base :: assignedTo(assignment.astParent)
+      use <- hash._refOut.collect { case d: Declaration => outermost(d) }
+          .flatMap(occurrencesOf).map(_.variable)
+      if readsKeys(use) && isLater(use, access)
+    do link(key, use, dstGraph)
+    linkKeysOfFields(dstGraph)
+
+  /** In another method or block of the same variable, either can run first. */
+  private def isLater(use: Expression, than: Expression): Boolean =
+      use.method != than.method || order.after(than).contains(use)
+
+  /** The same for `@h[key] = v`, whose keys another method may go through. */
+  private def linkKeysOfFields(dstGraph: DiffGraphBuilder): Unit =
+    val fields = cpg.call.nameExact(Operators.fieldAccess).flatMap(a => fieldOf(a).map(_ -> a)).l
+    val uses   = fields.filter((_, use) => readsKeys(use)).groupBy(_._1.name)
+    for
+      (field, base) <- fields
+      candidates    <- uses.get(field.name)
+      access <- base._argumentIn.collectFirst {
+          case c: Call if c.name == Operators.indexAccess && c.argumentIndex == 1 => c
+      }
+      if base.argumentIndex == 1 &&
+          access._argumentIn.exists {
+              case c: Call => RubyDefUse.isAssignment(c.name); case _ => false
+          }
+      key <- access.argumentOption(2)
+      if !key.isInstanceOf[Literal]
+      (other, use) <- candidates.take(MaxEdgesPerVariable)
+      if isShared(field.name, field.owner, other.owner) &&
+          isLater(use, access)
+    do link(key, use, dstGraph)
 
   /** `h` for the block that `h = {key => v}` is written as */
   private def assignedTo(block: AstNode): List[Identifier] = block match
@@ -1312,7 +1358,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
             .flatMap(_.argumentOption(1)).collect { case i: Identifier => i }.toList
     case _ => Nil
 
-  private def readsKeys(use: Identifier): Boolean =
+  private def readsKeys(use: Expression): Boolean =
       use._argumentIn.collectFirst { case c: Call => c }.exists(c =>
           if c.name == Operators.fieldAccess then
             c.argumentOption(2).exists(f => ReadsKeys.contains(f.code))
@@ -1348,6 +1394,8 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
 end RubySharedValuePass
 
 object RubySharedValuePass:
+  private val SetsByName = Set("instance_variable_set", "send", "public_send", "__send__")
+
   private val MainMethod = "<main>"
   private val Program    = "<program>"
   private val Catch      = "CATCH"
