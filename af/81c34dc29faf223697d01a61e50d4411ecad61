@@ -1,0 +1,44 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/RubyElements.scala
+  s_0cb376f166bfad::t_60868b0176f34d 59-60,92-96,143,186-189,252,259-277,327-330
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubySharedValuePass.scala
+  s_0cb376f166bfad::t_60868b0176f34d 732-735,991,994-996,999-1029,1032-1074,1078-1305,1372,1422-1475,1488-1491,1493,1551-1552,1561,2031-2087
+  s_0cb376f166bfad::t_54566f51d50b26 2088
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/RubyStructs.scala
+  s_0cb376f166bfad::t_60868b0176f34d 1-118
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCallLinker.scala
+  s_0cb376f166bfad::t_60868b0176f34d 86-89,98-115,119-159,301,303-311,316-342,1021-1036,1038-1045,1047,1153,1156-1166
+  s_0cb376f166bfad::t_daeca2cad5aef5 1167
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubyInputs.scala
+  s_0cb376f166bfad::t_60868b0176f34d 267,269-274
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/Limits.scala
+  s_0cb376f166bfad::t_60868b0176f34d 100-102
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/taggers/RubySinks.scala
+  s_0cb376f166bfad::t_60868b0176f34d 39-66,193-195,200-223,300-301,575,578-580,594-597,768-787
+  s_0cb376f166bfad::t_b279d7c03d3a49 788
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/RubyObjects.scala
+  s_0cb376f166bfad::t_60868b0176f34d 1-234
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_0cb376f166bfad::t_60868b0176f34d 5058-5380
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskCreator.scala
+  s_0cb376f166bfad::t_60868b0176f34d 132-135
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonToNodeCreator.scala
+  s_0cb376f166bfad::t_60868b0176f34d 1425,1429-1446
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_0cb376f166bfad::t_2f6d98f0f7829f 4183-4495
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "af81c34dc29faf223697d01a61e50d4411ecad61",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
