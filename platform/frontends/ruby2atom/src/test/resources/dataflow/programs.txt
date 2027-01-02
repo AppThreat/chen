@@ -4107,3 +4107,52 @@
 + class C1; def go; k = H; h = k.new; h.run(params[:q]); end; class H; def run(y); system(y); end; end; end
 + module A; class Run; def go(c); system(c); end; end; end; module B; class Run; def go(c); c; end; end; end; module A; class C1; def r; @r ||= Run.new; end; def x; r.go(params[:q]); end; end; end
 + module A; module Util; extend self; def go(c); system(c); end; end; end; module B; module Util; extend self; def go(c); c; end; end; end; module A; class C1; def x; Util.go(params[:q]); end; end; end
+## what the constructor of a library keeps
++ class Rq < Rack::Request; def raw; @env["HTTP_X"]; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
++ class Rq < Rack::Request; def raw; env["HTTP_X"]; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
++ class Rq < Rack::Request; def raw; body.read; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
++ class Rq < Rack::Request; def raw; if @env["a"]; StringIO.new(@env["a"]); else; body; end; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw.read); end; end
+- class Rq < Rack::Request; def raw; "ls"; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
+- class Rq < Rack::Request; def initialize(x); @y = "ls"; end; def raw; @y; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
++ class Rq < Rack::Request; def initialize(x); super; end; def raw; @env["a"]; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
++ class Rq < Rack::Request; def initialize(x); super(x); @z = 1; end; def raw; @env["a"]; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
+- class Rq < Rack::Request; def initialize(x, y); super(y); @z = x; end; def raw; @env["a"]; end; end; class C1; def go; r = Rq.new(params[:q], "ls"); system(r.raw); end; end
++ module Ac; class Rq < Rack::Request; def raw; @env["HTTP_X"]; end; end; class Pa; def call(env); r = Rq.new(env); system(r.raw); end; end; end
++ class Wk < SimpleDelegator; def raw; system(__getobj__); end; end; class C1; def go; Wk.new(params[:q]).raw; end; end
++ class Wk < SimpleDelegator; def raw; system(name); end; end; class C1; def go; Wk.new(params[:q]).raw; end; end
++ class Wk < DelegateClass(String); def raw; system(to_s); end; end; class C1; def go; Wk.new(params[:q]).raw; end; end
++ class Er < StandardError; end; class C1; def go; raise Er.new(params[:q]); rescue Er => e; system(e.message); end; end
++ class Er < StandardError; def msg; message; end; end; class C1; def go; raise Er, params[:q]; rescue Er => e; system(e.msg); end; end
++ class File; def self.binr(f); system(f); end; end; class C1; def go; File.binr(params[:q]); end; end
++ class File; unless File.respond_to?(:binr2); def self.binr2(f); system(f); end; end; end; class C1; def go; File.binr2(params[:q]); end; end
++ class File; def self.binr3(f); system(f); end; end; class Thor; module Util; def self.lo(p); File.binr3(p); end; end; end; class C1; def go; Thor::Util.lo(params[:q]); end; end
++ class String; def shout; system(self); end; end; class C1; def go; "a#{params[:q]}".shout; end; end
+- class Rq < Rack::Request; def raw; @env["HTTP_X"]; end; def setup; @env = "ls"; end; end; class C1; def go; r = Rq.new(params[:q]); system(r.raw); end; end
+- class Rq < Rack::Request; attr_writer :env; def raw; @env; end; end; class C1; def go; r = Rq.new("ls"); y = params[:q]; system(r.raw); end; end
+- class Rq < Rack::Request; def raw; @env; end; end; class Rz < Rack::Request; end; class C1; def go; Rz.new(params[:q]); system(Rq.new("ls").raw); end; end
++ class Rq < Rack::Request; def raw; @env; end; end; class Rz < Rq; end; class C1; def go; system(Rz.new(params[:q]).raw); end; end
+- class Rq; def initialize(a); @b = a.size; end; def raw; @env; end; end; class C1; def go; system(Rq.new(params[:q]).raw); end; end
++ class Jb < Struct.new(:cmd); def run; system(cmd); end; end; class C1; def go; Jb.new(params[:q]).run; end; end
+- module AA; class Rq < Rack::Request; def raw; @env; end; end; end; module BB; class Rq < Rack::Request; end; class C; def go; Rq.new(params[:q]); system(AA::Rq.new("ls").raw); end; end; end
++ class Rq < Rack::Request; def raw; e = env; system(e["x"]); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class Rq < Rack::Request; def raw; system(env["HTTP_X"]); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class Rq < Rack::Request; def raw; system(env.fetch("x")); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class Rq < Rack::Request; def raw; system(env); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class Rq < Rack::Request; def raw; system(self.env["HTTP_X"]); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class Rq < Rack::Request; def raw; system(env[:a][:b]); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class C1; def go; r = Rack::Request.new(params[:q]); system(r.env["HTTP_X"]); end; end
++ class C1; def go; r = Rack::Request.new(params[:q]); system(r.env); end; end
+- class Rq < Rack::Request; def env; {"x" => "ls"}; end; def raw; system(env["HTTP_X"]); end; end; class C1; def go; Rq.new(params[:q]).raw; end; end
++ class C1; def go; r = Foo.new(params[:q]); system(r.env["HTTP_X"]); end; end
++ class C1; def go; y = params[:q]; r = Foo.new(y); system(r.env["HTTP_X"]); end; end
++ class C1; def go; r = Foo.new(params); system(r.env["HTTP_X"]); end; end
++ class C1; def go; r = Foo.make(params[:q]); system(r.env["HTTP_X"]); end; end
++ class C1; def go; r = foo(params[:q]); system(r["x"]); end; end
++ class C1; def go; r = foo(params[:q]); system(r.env["HTTP_X"]); end; end
++ class C1; def go; r = params[:q]; system(r.env["HTTP_X"]); end; end
++ class C1; def go; r = Foo.new(params[:q]); e = r.env; system(e["x"]); end; end
++ class C1; def go; r = Foo.new(params[:q]); system(r.env[0]); end; end
++ class C1; def go; r = Foo.new(params[:q]); system(r.data["x"]); end; end
++ class C1; def go; r = Foo.new(params[:q]); system(r["x"]); end; end
++ class C1; def go; r = Foo.new(params[:q]); system(r.data.first["x"]); end; end
+## hostile: twenty-seventh pass

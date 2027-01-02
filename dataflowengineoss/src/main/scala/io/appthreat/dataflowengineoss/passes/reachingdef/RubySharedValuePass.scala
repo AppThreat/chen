@@ -48,6 +48,7 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         linkLocalsOfTemplates(dstGraph)
         linkWriters(dstGraph)
         linkAttributesOfNew(dstGraph)
+        linkFieldsOfLibrary(dstGraph)
         linkComputedAttributes(dstGraph)
         linkExceptions(dstGraph)
         linkDeclaredHandlers(dstGraph)
@@ -1003,6 +1004,65 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         do link(argument, read.variable, dstGraph)
     }
   end linkAttributesOfNew
+
+  /** `@env` in `class Request < Rack::Request` after `Request.new(env)`. The constructor is not in
+    * the project, and no class of the project sets the variable, so the library has set it from
+    * what the constructor was given.
+    */
+  private def linkFieldsOfLibrary(dstGraph: DiffGraphBuilder): Unit =
+    // `name` alone has the same field name as `@name`, and may be any method
+    val read = exposedReads.values.flatten.toList.filter(o =>
+        o.variable.code.startsWith("self.@") && !isOfClassItself(o.method)
+    ).groupBy(o => classOf(o.method))
+    if read.nonEmpty then
+      def isOfProject(call: Call) =
+          call._callOut.exists { case m: Method => m.code.startsWith("def "); case _ => false }
+      val made = cpg.call.nameExact("initialize").filterNot(isOfProject).flatMap { c =>
+        val known = c._callOut.collectAll[Method].filterNot(_.isExternal).map(classOf).toSet
+        New.findFirstMatchIn(c.code).map(m => m.group(1).replace("::", ".")).toList
+            .flatMap(n => if known.nonEmpty then known else classNamed(n, classOf(c.method)))
+            .map(c -> _)
+      }
+      val above = cpg.call.nameExact("super").filter(_.method.name == "initialize")
+          .filterNot(isOfProject).map(c => c -> classOf(c.method))
+      for
+        (call, owner) <- made ++ above
+        argument <- call.argument.filter(a =>
+            a.argumentIndex != 0 && a.argumentName.isEmpty && !a.isInstanceOf[Literal] &&
+                !isFunction(a)
+        )
+        reader <- ancestorsByClass.getOrElse(owner, Set.empty) + owner
+        place  <- read.getOrElse(reader, Nil)
+        name = fieldName(place.variable)
+        if !setInProject.getOrElse(name, Set.empty).exists(isShared(name, _, owner))
+      do link(argument, place.variable, dstGraph)
+    end if
+  end linkFieldsOfLibrary
+
+  /** `Shop.Cart` for `Cart` in a method of `Shop.Till`, or else the only class of that name. */
+  private def classNamed(name: String, from: String): Option[String] =
+      Iterator.iterate(from)(s => s.take(s.lastIndexOf('.').max(0))).takeWhile(_.nonEmpty)
+          .map(around => s"$around.$name").concat(Iterator(name))
+          .find(ancestorsByClass.contains).orElse {
+              val found = classesByLastName.getOrElse(lastName(name), Nil)
+                  .filter(_.endsWith(s".$name"))
+              Option.when(found.sizeIs == 1)(found.head)
+          }
+
+  private lazy val classesByLastName: Map[String, List[String]] =
+      ancestorsByClass.keysIterator.toList.groupBy(lastName)
+
+  /** The classes that assign each instance variable or have a writer for it. */
+  private lazy val setInProject: Map[String, Set[String]] =
+    val assigned = cpg.call.filter(c => RubyDefUse.isAssignment(c.name)).flatMap(a =>
+        a.argumentOption(1).collect {
+            case t: Call if t.name == Operators.fieldAccess && isOnSelf(t) =>
+                fieldName(t) -> classOf(t.method)
+        }
+    )
+    val writers = cpg.method.isExternal(false).filter(m => Writer.matches(m.name))
+        .map(m => s"@${m.name.stripSuffix("=")}" -> classOf(m))
+    (assigned ++ writers).toList.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
 
   /** The reads of instance variables that their method does not assign before, by the name of the
     * class they are in.
