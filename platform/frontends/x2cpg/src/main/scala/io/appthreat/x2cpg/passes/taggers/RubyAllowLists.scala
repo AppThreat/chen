@@ -60,14 +60,35 @@ class RubyAllowLists(atom: Cpg):
     val shared = atom.call.nameExact(Operators.and, "&").filter(_.argument.exists(isList(_)))
     val selected = atom.call.nameExact("select", "filter", "find_all", "find", "detect").filter {
         call =>
+            !isHash(receiverOf(call)) &&
             call.argument.collectAll[MethodRef].flatMap(_._refOut).collectAll[Method].exists {
                 block =>
-                    block.parameter.index(1).name.headOption.exists(element =>
-                        returnedIfListed(block, holds = true).contains(element)
-                    )
+                    // of `|key, value|` only one is looked up
+                    block.parameter.filter(_.index > 0).name.l match
+                      case List(element) =>
+                          returnedIfListed(block, holds = true).contains(element)
+                      case _ => false
             }
     }
     (picked ++ shared ++ selected).toList.distinctBy(_.id())
+
+  /** Whether it is known to be a hash, of which `select { |key| ... }` looks the keys up. */
+  private def isHash(receiver: Option[Expression]): Boolean = receiver.exists {
+      case i: Identifier =>
+          i.method.ast.isCall.nameExact(Operators.assignment).exists(a =>
+              a.argumentOption(1).flatMap(nameOf).contains(i.name) &&
+                  a.argumentOption(2).exists(isHashLiteral)
+          )
+      case e => isHashLiteral(e) || e.code.stripPrefix("self.") == "params"
+  }
+
+  /** `{ "a" => x }`, which the frontend writes as a block that fills a temporary. */
+  private def isHashLiteral(e: Expression): Boolean = e match
+    case b: Block => b.astChildren.isCall.headOption.exists(
+          _.argumentOption(2).exists(isHashLiteral)
+        )
+    case c: Call => c.name == "<operator>.hashInitializer"
+    case _       => false
 
   /** What is in a list whenever the method returns something that holds, or does not hold. */
   private def returnedIfListed(method: Method, holds: Boolean): Set[String] =
@@ -333,12 +354,18 @@ class RubyAllowLists(atom: Cpg):
         case _ if grown.contains(name) => false
         case values                    => values.forall(v => isList(v, depth - 1) || isFixedHash(v))
 
-  /** `{ "name" => "users.name" }`, whose keys are written in the program. */
-  private def isFixedHash(value: Expression): Boolean =
-      value.code.startsWith("{") && !value.ast.exists {
-          case i: Identifier => i.name != "self" && !i.name.startsWith("<tmp-")
-          case _             => false
-      }
+  /** `{ "name" => "users.name" }`, which is written in the program with all that it holds. */
+  private def isFixedHash(value: Expression): Boolean = value match
+    // `{ "a" => "b" }.freeze`
+    case c: Call if c.name == Operators.fieldAccess && fieldOf(c) == "freeze" =>
+        c.argumentOption(1).map(held).exists(isFixedHash)
+    case _ =>
+        isHashLiteral(value) && !value.ast.exists {
+            case i: Identifier => i.name != "self" && !i.name.startsWith("<tmp-")
+            case c: Call => !Builds(c.name) && !isFixed(c) &&
+                !(c.name == Operators.indexAccess && c.code.startsWith("<tmp-"))
+            case _ => false
+        }
 
   /** A local variable that only ever holds such a list. */
   private def isListVariable(variable: Identifier, depth: Int): Boolean =
@@ -372,6 +399,9 @@ end RubyAllowLists
 
 object RubyAllowLists:
   private val MaxDepth = 6
+
+  private val Builds =
+      Set(Operators.assignment, Operators.arrayInitializer, "<operator>.hashInitializer")
 
   private val NotEquals    = "<operator>.notEquals"
   private val ConstantName = """[A-Z]\w*""".r

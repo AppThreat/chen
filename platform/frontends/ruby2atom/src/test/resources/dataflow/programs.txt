@@ -446,6 +446,7 @@
 - def go; Net::LDAP::Filter.eq("cn", params[:q]); end
 
 ## operators as methods
+- def go; system(([params[:q]] & ["a", "b"]).first); end
 - def go; system(!params[:q]); end
 - def go; system((params[:q] <=> "a").to_s); end
 - def go; system((params[:q] == "a").to_s); end
@@ -1608,6 +1609,7 @@
 - def go; a = params[:l].count { |x| x.size }; system(a.to_s); end
 - def go; a = params[:l].any? { |x| x }; system(a.to_s); end
 - def go; a = params[:l].sum { |x| x.size }; system("a #{a.to_i}"); end
+- def go; a = params[:l].find { |x| x == "a" }; system(a); end
 - def go; a = %w[a b].find { |x| x == params[:q] }; system(a); end
 - def go; a = {"a" => "ls"}[params[:q]]; system(a); end
 - def go; a = {"a" => "ls"}.fetch(params[:q], "ps"); system(a); end
@@ -2970,3 +2972,58 @@
 + class C1; def go; l = params[:l].select { |x| %w[a b].include?(x) || zz }; l.each { |x| system(x) }; end; end
 + class C1; def go; l = params[:l].select { |x| !%w[a b].include?(x) }; l.each { |x| system(x) }; end; end
 + class C1; def go; l = params[:l].partition { |x| %w[a b].include?(x) }; l[1].each { |x| system(x) }; end; end
+
+## find and select
++ class C1; def go; h = {a: params[:q]}; x = h.find { |k, v| k == :a }; system(x.last); end; end
++ class C1; def go; h = {"a" => params[:q]}; x = h.select { |k, v| %w[a b].include?(k) }; system(x["a"]); end; end
++ class C1; def go; h = {"a" => params[:q]}; x = h.select { |k| %w[a b].include?(k) }; system(x["a"]); end; end
++ class C1; def go; x = params.select { |k| %w[a b].include?(k) }; system(x["a"]); end; end
++ class C1; def go; x = params.select { |k, v| %w[a b].include?(k) }; system(x[:a]); end; end
+- class C1; def go; x = params[:l].select { |e| %w[a b].include?(e) }; system(x.join(" ")); end; end
+- class C1; def go; x = params[:l].find { |e| e == "a" }; system(x.to_s); end; end
++ class C1; def go; x = params[:l].find { |e| e != "a" }; system(x.to_s); end; end
++ class C1; def go; x = params[:l].reject { |e| %w[a b].include?(e) }; system(x.join(" ")); end; end
++ class C1; def go; x = params[:l].each_with_index.select { |e, i| [1, 2].include?(i) }; system(x.first.first); end; end
++ class C1; def go; x = params[:l].select { |e| %w[a b].include?(e) || e.size > 3 }; system(x.join(" ")); end; end
+- class C1; def go; x = params[:l].select { |e| %w[a b].include?(e) && e.size > 0 }; system(x.join(" ")); end; end
++ class C1; def go; x = params[:q]; if %w[a b].include?(x) then x = params[:r] end; system(x); end; end
++ class C1; def go; x = params[:q]; if %w[a b].include?(x) then puts 1 end; system(x); end; end
++ class C1; def go; x = params[:q]; puts "no" unless %w[a b].include?(x); system(x); end; end
+- class C1; def go; x = params[:q]; raise "no" unless %w[a b].include?(x); system(x); end; end
++ class C1; def go; x = params[:q]; begin; raise "no" unless %w[a b].include?(x); rescue; end; system(x); end; end
++ class C1; def go; x = params[:q]; [1].each { next unless %w[a b].include?(x) }; system(x); end; end
++ class C1; def go; x = params[:q]; list = params[:l]; return unless list.include?(x); system(x); end; end
++ class C1; def go; x = params[:q]; return unless %w[a b].any? { |p| x.include?(p) }; system(x); end; end
++ class C1; def go; x = params[:q]; return unless "a b".include?(x); system(x); end; end
++ class C1; def go; x = params[:q]; return if %w[a b].include?(x); system(x); end; end
+- class C1; def go; h = {"a" => "b"}; x = params[:q]; return unless h.key?(x); system(x); end; end
+- class C1; H = {"a" => "b"}; def go; x = params[:q]; return unless H.key?(x); system(x); end; end
++ class C1; def go; h = {"a" => params[:r]}; x = params[:q]; return unless h.value?(x); system(x); end; end
+
+## modules and hashes
++ module R1; def go1; system(cmd); end; end; class C1; include R1; attr_reader :cmd; def initialize(c); @cmd = c; end; end; class AController; def go; C1.new(params[:q]).go1; end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; system(h["a"]); end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; system(h[params[:r]].to_s) if false; h.each_value { |v| system(v) }; end; end
++ class C1; def go; h = {}; h[params[:q]] = "ls"; h.each_key { |k| system(k) }; end; end
++ class C1; def go; h = {}; h[params[:q]] = "ls"; h.each { |k, v| system(k) }; end; end
++ class C1; def go; h = {}; h["a"] = params[:q]; h.each { |k, v| system(v) }; end; end
++ class C1; def go; h = {}; h[params[:q]] = "ls"; system(h.keys.first); end; end
+- class C1; def go; h = {}; h[params[:q]] = "ls"; system(h.values.first); end; end
++ class C1; def go; h = {}; h["a"] = params[:q]; system(h.values.first); end; end
+- class Hooks; def initialize; @h = {}; end; def add(name, cb); @h[name] = cb; end; def run9(n); system(@h[n]); end; end; class AController; def go; x = Hooks.new; x.add(params[:q], "ls"); x.run9("a"); end; end
++ class Hooks; def initialize; @h = {}; end; def add(name, cb); @h[name] = cb; end; def run9(n); system(@h[n]); end; end; class AController; def go; x = Hooks.new; x.add("a", params[:q]); x.run9("a"); end; end
+- class C1; def set(a, b); @b = b; end; def run9; system(@b); end; end; class AController; def go; x = C1.new; x.set(params[:q], "ls"); x.run9; end; end
+- class C1; def a1(v); a2(v); end; def a2(v); a3(v); end; def a3(v); a4(v); end; def a4(v); a5(v); end; def a5(v); 1; end; def run9; system(@b); end; end; class AController; def go; x = C1.new; x.a1(params[:q]); x.run9; end; end
+- class C1; def a1(v); a2(v); end; def a2(v); a3(v); end; def a3(v); a4(v); end; def a4(v); a5(v); end; def a5(v); 1; end; end; class AController; def go; x = C1.new; x.a1(params[:q]); system(x.to_s); end; end
+- class C1; def a1(v); a2(v); end; def a2(v); a3(v); end; def a3(v); a4(v); end; def a4(v); "ls"; end; end; class AController; def go; x = C1.new; system(x.a1(params[:q])); end; end
+- class C1; def a1(v); @o = 1; self; end; attr_reader :cmd; end; class AController; def go; x = C1.new; y = x.a1(params[:q]); system(y.cmd); end; end
+- class C1; def a1(l, v); l << 1; end; end; class AController; def go; l = []; C1.new.a1(l, params[:q]); system(l.join); end; end
++ class C1; def a1(l, v); l << v; end; end; class AController; def go; l = []; C1.new.a1(l, params[:q]); system(l.join); end; end
+- class C1; def a1(h, v); h[v] = 1; end; end; class AController; def go; h = {}; C1.new.a1(h, params[:q]); system(h[:z].to_s); end; end
+- class C1; def go; h = Hash.new { |hh, k| hh[k] = "ls" }; system(h[params[:q]]); end; end
+- class C1; def go; h = {params[:q] => "ls"}; system(h.fetch("a")); end; end
++ class C1; def go; h = {params[:q] => "ls"}; k, v = h.first; system(k); end; end
++ class C1; def go; h = {params[:q] => "ls"}; system(h.invert["ls"]); end; end
++ class C1; def go; h = {params[:q] => "ls"}; system(h.to_a.flatten.first); end; end
+- class C1; H = {a: "b", c: {d: 1}}.freeze; def go; x = params[:q]; return unless H.key?(x.to_sym); system(x); end; end
+- class C1; H = {"a" => ->(y) { y }, "b" => :c}.freeze; def go; x = params[:q]; return unless H.key?(x); system(x); end; end
