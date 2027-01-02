@@ -4035,3 +4035,18 @@
       system("#{names} #{quoted.values}")
     end
   end
+## constants assigned by `||=`, together or on a condition
++ class A; CACHE ||= {}; def a; CACHE.store(:x, params[:q]); end; def b; system(CACHE[:x]); end; end
++ class A; L, M = [], []; def a; L.add(params[:q]); end; def b; system(L.first); end; end
++ class A; CACHE ||= {}; def a; CACHE[:x] = params[:q]; end; def b; system(CACHE[:x]); end; end
++ class A; CACHE ||= []; def a; CACHE << params[:q]; end; def b; system(CACHE.first); end; end
++ CACHE ||= []; class A; def a; CACHE << params[:q]; end; def b; system(CACHE.first); end; end
++ class A; CACHE = {} unless defined?(CACHE); def a; CACHE[:x] = params[:q]; end; def b; system(CACHE[:x]); end; end
++ class A; if true; CACHE = []; else; CACHE = Set.new; end; def a; CACHE << params[:q]; end; def b; system(CACHE.first); end; end
++ module A; CACHE ||= []; end; class B; def a; A::CACHE << params[:q]; end; def b; system(A::CACHE.first); end; end
+- class A; CACHE ||= []; def a; CACHE << "ls"; y = params[:q]; end; def b; system(CACHE.first); end; end
+- class A; SAFE ||= %w[a b].freeze; def a; x = params[:q]; return unless SAFE.include?(x); system(x); end; end
+- class A; SAFE, FOO = %w[a b], 1; def a; x = params[:q]; return unless SAFE.include?(x); system(x); end; end
+- class A; SAFE = %w[a b] unless defined?(SAFE); def a; x = params[:q]; return unless SAFE.include?(x); system(x); end; end
+- class A; MAP ||= {"a" => "ls"}; def a; system(MAP[params[:q]]); end; end
++ class A; Run ||= Struct.new(:c); def a; r = Run.new(params[:q]); system(r.c); end; end
