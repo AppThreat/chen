@@ -1,0 +1,25 @@
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonHelpers.scala
+  s_0cb376f166bfad::t_8b8dec41d11b21 8-10,16-17,30,269,284-299
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_0cb376f166bfad::t_91360ad91dfdb6 3229-3242
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/datastructures/RubyProgramSummaryBuilder.scala
+  s_0cb376f166bfad::t_093b1eb8e62b63 169-177
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_0cb376f166bfad::t_7ec8ef7bd0a88e 4038-4052
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4ee859b709d1a0a064ea66dc88f71f498a6d02a4",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
