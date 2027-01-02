@@ -1148,6 +1148,9 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           variable.method.ast.isCall.nameExact(Operators.assignment).filter(a =>
               a.argumentOption(1).exists(_.code == variable.name)
           ).argument(2).l.flatMap(newIn).distinct
+      // `(<tmp-0> = Report.new).first`
+      case made: Call if RubyDefUse.isTemporary(made) =>
+          made.argumentOption(2).flatMap(newIn).toList
       case _ => Nil
     )
     Option.when(classes.sizeIs == 1)(classes.head)

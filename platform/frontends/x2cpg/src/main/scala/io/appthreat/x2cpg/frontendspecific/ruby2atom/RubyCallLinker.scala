@@ -70,6 +70,32 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
         case _ =>
     }
 
+    // `send(STEPS[key], x)`, where the program writes down the names that it can call
+    val namesHeld = new RubyNamesHeld(cpg)
+    cpg.call.nameExact(SendCalls.toSeq*).foreach { call =>
+        call.argumentOption(1).filterNot(_.isInstanceOf[Literal]).foreach { name =>
+          val passed = call.argument.filterNot(_ == name).l
+          val callees = namesHeld.in(name).toList.sorted.flatMap(n =>
+              index.calleesOf(Called(call, n, passed)) match
+                case single :: Nil => index.method(single)
+                case _             => None
+          ).distinct
+          callees.headOption.foreach { first =>
+            builder.setNodeProperty(call, PropertyNames.NAME, first.name)
+            builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, first.fullName)
+            builder.setNodeProperty(name, PropertyNames.ARGUMENT_INDEX, -1: Integer)
+            passed.filter(_.argumentIndex > 1).foreach(a =>
+                builder.setNodeProperty(
+                  a,
+                  PropertyNames.ARGUMENT_INDEX,
+                  (a.argumentIndex - 1): Integer
+                )
+            )
+            callees.tail.foreach(builder.addEdge(call, _, EdgeTypes.CALL))
+          }
+        }
+    }
+
     // `User.new(attributes)` of a class that leaves its constructor to `ActiveRecord::Base`
     cpg.call.nameExact("initialize").foreach { call =>
         index.libraryConstructorOf(call).foreach(
@@ -204,6 +230,8 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
 end RubyCallLinker
 
 object RubyCallLinker:
+
+  private val SendCalls = Set("send", "public_send", "__send__")
 
   /** The operators that are methods in Ruby, by the name the class declares them with. */
   private val OperatorMethods = List(
@@ -348,6 +376,8 @@ object RubyCallLinker:
     def declares(name: String): Boolean = names.contains(name)
 
     def isMethod(fullName: String): Boolean = methods.contains(fullName)
+
+    def method(fullName: String): Option[Method] = methods.get(fullName)
 
     def calleesOf(called: Called): List[String] =
         candidatesOf(called).filterNot(isSeparate(_, called.call))
