@@ -1,0 +1,33 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubySharedValuePass.scala
+  s_0cb376f166bfad::t_6c1b217aa3d9a4 9,57,60,117-123,1010-1012,1015-1032,1034-1036,1038-1061,1358-1393,1448-1450,1466-1489,1506-1565,1616-1618
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/RubyElements.scala
+  s_0cb376f166bfad::t_408872910bb433 64-65,90-112,158-167,251-254,280-282,307-311
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForFunctionsCreator.scala
+  s_0cb376f166bfad::t_9d4052dd6a3672 61-62,68-69,76-77,210
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/AstForTypesCreator.scala
+  s_0cb376f166bfad::t_faad32217bc2c4 336-340,356-360
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/astcreation/RubyIntermediateAst.scala
+  s_0cb376f166bfad::t_32db4488cbbf18 129-134,151
+platform/frontends/ruby2atom/src/main/scala/io/appthreat/ruby2atom/parser/RubyJsonHelpers.scala
+  s_0cb376f166bfad::t_e857339884ad89 188,429-430
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  s_0cb376f166bfad::t_5e4a259a84bb0d 135,265,721,1492,1554,2332,2383-2866
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  s_0cb376f166bfad::t_27ef66b828fe11 475,3076,3127-3632
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ab5c2c235044a8d7f95cd30a7c3a455384f93a8a",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
