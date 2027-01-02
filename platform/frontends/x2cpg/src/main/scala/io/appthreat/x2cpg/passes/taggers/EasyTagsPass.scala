@@ -194,6 +194,9 @@ class EasyTagsPass(atom: Cpg) extends CpgPass(atom):
       tagNode(call, "sanitizer")(using dstGraph)
       tagNode(call, s"sanitizer-$category")(using dstGraph)
     }
+    // a value that was found in a list of the program is safe for every sink
+    val lists = RubyAllowLists(atom)
+    (lists.checkedReads ++ lists.chosenValues).foreach(tagNode(_, "sanitizer")(using dstGraph))
     RubySinks(atom).all.toList.groupBy(_.call.id()).values.foreach { sinks =>
       val call = sinks.head.call
       sinks.flatMap(_.tags).distinct.foreach(tagNode(call, _)(using dstGraph))
