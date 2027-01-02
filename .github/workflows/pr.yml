@@ -4,9 +4,16 @@ name: pr
 # only; in the merge queue it is skipped, which counts as passed. Pull requests also run jvms 23
 # and 26 on Ubuntu. The queue runs only the three pr-tests checks, and only when the pull
 # request's own run has not already passed them on the very tree the queue built (see `reuse`).
+#
+# A draft runs the tests on Ubuntu with the required jvm only. Everything runs once it is marked as
+# ready for review, and until then the checks for Windows and macOS are missing, so that it cannot
+# be merged on the result of its draft. `gh workflow run pr.yml --ref <branch>` runs everything on a
+# draft too.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
@@ -72,7 +79,7 @@ jobs:
     runs-on: >-
       ${{ needs.reuse.outputs.tested == 'true' && 'ubuntu-latest'
       || (matrix.os == 'macos-26'
-      && (github.event_name == 'merge_group'
+      && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository)
       && fromJSON('["self-hosted", "appthreat-mac"]'))
       || matrix.os }}
@@ -83,9 +90,9 @@ jobs:
       matrix:
         # the required jvm on every OS; pull requests also try the other jvms on Ubuntu, the queue
         # runs only the required checks
-        os: [ubuntu-latest, windows-latest, macos-26]
+        os: ${{ fromJSON(github.event.pull_request.draft && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-26"]') }}
         jvm: ['25']
-        include: ${{ fromJSON(github.event_name == 'merge_group' && '[]' || '[{"os":"ubuntu-latest","jvm":"23"},{"os":"ubuntu-latest","jvm":"26"}]') }}
+        include: ${{ fromJSON((github.event_name == 'merge_group' || github.event.pull_request.draft) && '[]' || '[{"os":"ubuntu-latest","jvm":"23"},{"os":"ubuntu-latest","jvm":"26"}]') }}
     steps:
       - name: Reuse the pull request's result
         if: env.REUSED == 'true'
@@ -185,9 +192,9 @@ jobs:
   # The jssrc2cpg suite against atom-parsetools main with parsa, so what the next atom-parsetools
   # release ships (native type maps by default, the manifest's types record) is tested here before
   # it reaches npm. pr-tests above uses the release on npm. A required check, run on pull requests
-  # only (a merge-group build skips it, and a skipped check counts as passed).
+  # only (a merge-group build and a draft skip it, and a skipped check counts as passed).
   jssrc2cpg-parsetools-main:
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'merge_group' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -223,6 +230,7 @@ jobs:
   # 2.x branch locally, set JSSRC2CPG_TEST_ASTGEN_CMD=node <worktree>/astgen.js and
   # ASTGEN_NATIVE_BIN=<worktree>/parsa (after `go build -o parsa/_deps/bin/parsa ./cmd/parsa`).
   jssrc2cpg-astgen-1x:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
