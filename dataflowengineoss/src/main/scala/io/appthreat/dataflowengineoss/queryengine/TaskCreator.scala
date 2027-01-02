@@ -100,9 +100,10 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
             args.filter(arg =>
                 key.forall(k =>
                     arg.argumentName.forall(n => n == k || n == ArgumentBinding.MappingUnpackName)
-                ) && (!PhpCollectedArguments.collects(arg, param) ||
-                    FieldAsked.mayBeElement(arg, param, element) ||
-                    PhpCollectedArguments.isReadAfterCall(arg, param, result.path.tail)) &&
+                ) && !PhpCollectedArguments.isMissingFrom(arg, param) &&
+                    (!PhpCollectedArguments.collects(arg, param) ||
+                        FieldAsked.mayBeElement(arg, param, element) ||
+                        PhpCollectedArguments.isReadAfterCall(arg, param, result.path.tail)) &&
                     rubyElement.forall(RubyElements.canHold(arg, _))
             )
         result.callSiteStack match

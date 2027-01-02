@@ -2093,3 +2093,21 @@
 - class B { public $c; function me() { return $this; } function set($v) { $this->c = "ls"; } } $b = new B; $b->me()->set($_GET["q"]); system($b->c);
 + class S { public $d; } class B { private $s; function __construct() { $this->s = new S; } function s() { return $this->s; } function run() { system($this->s->d); } } $b = new B; $b->s()->d = $_GET["q"]; $b->run();
 - class B { public $c; function me($x) { if ($x) { return $this; } return new B; } } $b = new B; system($b->c); $b->me(0)->c = $_GET["q"];
+
+## the elements of an unpacked array
+- function f($a, $b) { system($b); } f(...["a" => $_GET["q"], "b" => "ls"]);
++ function f($a, $b) { system($a); } f(...["b" => "ls", "a" => $_GET["q"]]);
++ function f($a, $b) { system($b); } f(...[$_GET["p"], $_GET["q"]]);
+- function f($a, $b) { system($b); } f(...[$_GET["q"], "ls"]);
++ function f($a, $b) { system($a); } f(...[$_GET["q"], "ls"]);
++ function f($z, $a, $b) { system($b); } f("x", ...["ls", $_GET["q"]]);
+- function f($z, $a, $b) { system($a); } f("x", ...["ls", $_GET["q"]]);
++ function f($z, $a, $b) { system($b); } f("x", ...["b" => $_GET["q"], "a" => "ls"]);
++ function f($a, $b) { system($b); } $x = ["a" => "ls", "b" => $_GET["q"]]; f(...$x);
++ function f($a, $b) { system($b["c"]); } f(...["a" => "ls", "b" => ["c" => $_GET["q"]]]);
+- function f($a, $b) { system($b["c"]); } f(...["a" => "ls", "b" => ["c" => "x", "d" => $_GET["q"]]]);
++ function f(...$r) { system($r["b"]); } f(...["a" => "ls", "b" => $_GET["q"]]);
++ function f($a, $b = "ls") { system($b); } f(...["a" => "x", "b" => $_GET["q"]]);
+- function f($a, $b = "ls") { system($b); } f(...["a" => $_GET["q"]]);
++ class K { public $n; public $v; function __construct($n, $v) { $this->n = $n; $this->v = $v; } } $k = new K(...["n" => "x", "v" => $_GET["q"]]); system($k->v);
+- class K { public $n; public $v; function __construct($n, $v) { $this->n = $n; $this->v = $v; } } $k = new K(...["n" => "x", "v" => $_GET["q"]]); system($k->n);

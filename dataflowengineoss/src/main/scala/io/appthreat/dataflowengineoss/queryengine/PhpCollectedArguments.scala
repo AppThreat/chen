@@ -30,6 +30,31 @@ object PhpCollectedArguments:
           )
         }
 
+  /** The key of the element that `param` gets of an array written in place, `f(...["a" => $x])`:
+    * the name of the parameter or a number. None when the array may have an element for it that
+    * cannot be told apart.
+    */
+  def keyUnpacked(argument: Expression, param: MethodParameterIn): Option[String] =
+      keysUnpacked(argument, param).flatMap(keys => keysFor(argument, param).find(keys.contains))
+
+  /** Whether the array that is unpacked in place has no element for `param`. */
+  def isMissingFrom(argument: Expression, param: MethodParameterIn): Boolean =
+      keysUnpacked(argument, param).exists(keys => !keysFor(argument, param).exists(keys.contains))
+
+  private def keysFor(argument: Expression, param: MethodParameterIn): List[String] =
+      List(param.name, (param.index - argument.argumentIndex).toString)
+
+  /** The keys of the array written in place that is unpacked, when all of them are known. */
+  private def keysUnpacked(argument: Expression, param: MethodParameterIn): Option[List[String]] =
+      argument match
+        case unpack: Call
+            if ArgumentBinding.IterableUnpackCalls.contains(unpack.name) && !param.isVariadic &&
+                ArgumentBinding.isPhp(param) =>
+            unpack.argumentOption(1).collect { case array: Block => array }
+                .flatMap(PhpCallbacks.elementsOf).map(_.map(_._1))
+                .filter(_.forall(_.isDefined)).map(_.flatten)
+        case _ => None
+
   /** Whether `param` collects arguments. */
   def collects(argument: Expression, param: MethodParameterIn): Boolean =
       ArgumentBinding.isPhp(param) && (param.isVariadic || param.index == 2 &&

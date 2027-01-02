@@ -440,6 +440,9 @@ object FieldAsked:
               case Some(PhpCallbacks.Part.AnElement) if isElement(inside.head) =>
                   walk(next, after, end, Some(next.name), inside.tail, read, beyond, Nil)
               case _ => read
+        case next: MethodParameterIn if inside.isEmpty && keyUnpackedFor(here, next).isDefined =>
+            val key = elementCalled(keyUnpackedFor(here, next).get)
+            walk(next, after, end, Some(next.name), Nil, read :+ key, beyond, Nil)
         case next: MethodParameterIn if here.isInstanceOf[Expression] =>
             val argument = here.asInstanceOf[Expression]
             if PhpCollectedArguments.collects(argument, next) then
@@ -474,6 +477,11 @@ object FieldAsked:
             if here.isInstanceOf[MethodReturn] && next.name == "array_map" &&
                 ArgumentBinding.isPhp(next) && PhpCallbacks.of(next).isDefined =>
             walk(next, after, end, None, AnyElement :: inside, read, beyond, Nil)
+        // `...$a` has the elements of `$a`
+        case next: Call
+            if ArgumentBinding.isPhp(next) &&
+                ArgumentBinding.IterableUnpackCalls.contains(next.name) =>
+            walk(next, after, end, None, inside, read, beyond, Nil)
         case next if standsFor(next, here) =>
             walk(next, after, end, None, inside, read, beyond, stands)
         case _ => read
@@ -560,6 +568,11 @@ object FieldAsked:
       argument match
         case e: Expression => e.inCall.contains(node)
         case _             => false
+
+  private def keyUnpackedFor(argument: AstNode, param: MethodParameterIn): Option[String] =
+      argument match
+        case e: Expression => PhpCollectedArguments.keyUnpacked(e, param)
+        case _             => None
 
   /** The call that hands `argument` to the function it calls back, the one of `param`. */
   private def calledBackWith(
