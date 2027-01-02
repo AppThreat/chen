@@ -1,0 +1,31 @@
+docs/v4/frontends.md
+  s_0cb376f166bfad::t_5a46510e980c4e 159
+platform/frontends/c2cpg/build.sbt
+  s_0cb376f166bfad::t_c02c7f4b5735ac 12-13
+platform/frontends/c2cpg/lib/README.md
+  s_0cb376f166bfad::t_d1ad34f4bb7574 3,5-6
+platform/frontends/c2cpg/lib/org.eclipse.cdt.core_9.4.0.202611150914.jar.ABOUT
+  s_0cb376f166bfad::t_24c3b698625540 1,3,5
+platform/frontends/c2cpg/lib/org.eclipse.cdt.core_9.4.0.202611150914.jar.sha512
+  s_0cb376f166bfad::t_aa4195d2d22423 1
+platform/frontends/javasrc2cpg/build.sbt
+  s_0cb376f166bfad::t_5b8fb21bc8c497 7
+project/Versions.scala
+  s_0cb376f166bfad::t_48e08fe6cb73d0 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a07fb309d2ed7ae6bfefa4a66caac63d22c2fafd",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
