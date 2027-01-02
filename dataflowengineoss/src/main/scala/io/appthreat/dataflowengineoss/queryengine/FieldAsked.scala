@@ -354,7 +354,7 @@ object FieldAsked:
               after,
               end,
               nameOf(next).orElse(Some(next.code)),
-              inside,
+              withoutPosition(next, here, inside),
               read,
               beyond,
               stands
@@ -499,6 +499,20 @@ object FieldAsked:
     beyond: List[String],
     stood: List[(AstNode, List[String])]
   ): List[String] = walk(here, rest, end, None, inside, read, beyond, stood)
+
+  /** `inside` without the key under which the method collected `argument`, which the walk comes to
+    * from the output parameter `out`.
+    */
+  private def withoutPosition(
+    argument: Expression,
+    out: AstNode,
+    inside: List[String]
+  ): List[String] =
+    val position = Some(out).collect { case o: MethodParameterOut => o }
+        .flatMap(_.paramIn.headOption)
+        .filter(PhpCollectedArguments.collects(argument, _))
+        .flatMap(PhpCollectedArguments.keyOf(argument, _)).map(elementCalled)
+    if position.isDefined && inside.headOption == position then inside.tail else inside
 
   /** `array_filter($a)` has elements of `$a` under the keys they have there. */
   private def keepsKeys(call: Call, array: AstNode): Boolean =

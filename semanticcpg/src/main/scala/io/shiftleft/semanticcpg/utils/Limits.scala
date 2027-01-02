@@ -36,8 +36,10 @@ object Limits:
   /** The calls that are looked at for what a PHP parameter holds. */
   val PhpCallers: Int = limit("php-callers", 500)
 
-  /** The methods one PHP call is linked to. */
-  val PhpTargets: Int = limit("php-targets", 128)
+  /** The methods one PHP call is linked to. A data-flow query does not go into a call with more
+    * callees than `maxOutputArgsExpansion` of its configuration, which is 100.
+    */
+  val PhpTargets: Int = limit("php-targets", 100)
 
   /** The functions linked to a PHP call that calls functions back, such as a WordPress hook. */
   val PhpCallbacks: Int = limit("php-callbacks", 2000)
@@ -47,7 +49,7 @@ object Limits:
     */
   val PhpPairsBetweenFiles: Int = limit("php-pairs-between-files", 500)
 
-  /** The arguments or callees that one step of a data-flow query goes on to in PHP. */
+  /** The arguments, over all callers, that a data-flow query goes on to from a PHP parameter. */
   val PhpAlternatives: Int = limit("php-alternatives", 500)
 
   /** The arguments, over all callers, that a data-flow query goes on to from a Ruby parameter. */

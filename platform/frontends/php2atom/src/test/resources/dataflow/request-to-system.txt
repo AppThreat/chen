@@ -2023,3 +2023,26 @@
 + class T { public $w = "ls"; function __toString() { return $this->w; } } $t = new T; $o = $t; $o->w = $_GET["q"]; system("x $t");
 + class T { public $a; public $b; function __toString() { return $this->a["x"]; } } $t = new T; $t->a = ["x" => $_GET["q"]]; system("x $t");
 - class T { private $v; function __construct($v) { $this->v = $v; } function __toString() { return (string) strlen($this->v); } } system("x " . new T($_GET["q"]));
+
+## an argument that is collected and used again after the call
++ function d($n, ...$arg) { if (empty($arg)) { $arg[] = ""; } } function t($a) { d("x", $a); system($a["c"]); } t($_GET);
++ function d($n, ...$arg) { if (empty($arg)) { $arg[] = ""; } elseif (is_array($arg[0]) && isset($arg[0][0])) { $arg[0] = $arg[0][0]; } } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);
++ function d($n, ...$arg) { $arg[0] = "x"; } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);
++ function h($x) { $x[] = 1; } function d($n, ...$arg) { h($arg); } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);
++ function d($n, ...$arg) { $arg[] = ""; } function t($a, $b) { d("x", $a, $b); system($b["c"]); } t([], $_GET);
+- function d($n, ...$arg) { $arg[] = ""; } function t($a, $b) { d("x", $a, $b); system($b["c"]); } t($_GET, ["c" => "ls"]);
+- function d($n, ...$arg) { $arg[] = ""; } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = "ls"; $a["d"] = $_GET["q"]; t($a);
++ function d($n, ...$arg) { $arg[] = ""; } function t($a) { d("x", $a); d("y", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);
++ class H { function __call($n, $arg) { $arg[] = ""; } } function t($h, $a) { $h->run($a); system($a["c"]); } $a["c"] = $_GET["q"]; t(new H, $a);
++ function d($n, ...$arg) { $arg[] = ""; } function t($a) { d("x", $a); return $a; } $a["c"] = $_GET["q"]; $r = t($a); system($r["c"]);
++ function d($n, &...$arg) { $arg[] = ""; } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);
+- function d(...$arg) { return $arg[1]; } function t($a) { system(d($a, "ls")); } t($_GET["q"]);
+- function d(...$arg) { $arg[] = ""; return $arg[1]; } function t($a, $b) { $r = d($a, $b); system($r); } t($_GET["q"], "ls");
++ function d(...$arg) { $arg[1]->x = $arg[0]; } function t($v, $o) { d($v, $o); system($o->x); } t($_GET["q"], new stdClass);
++ function d(&...$arg) { $arg[1] = $arg[0]; } function t($v, $o) { d($v, $o); system($o); } t($_GET["q"], "ls");
++ function d($n, ...$arg) { $arg[] = ""; } function t($a) { d("x", $a); system($a["c"]["e"]); } $a["c"]["e"] = $_GET["q"]; t($a);
+- function d($n, ...$arg) { $arg[] = ""; } function t($a) { d("x", $a); system($a["c"]["e"]); } $a["c"]["e"] = "ls"; $a["c"]["f"] = $_GET["q"]; t($a);
++ function d($n, ...$arg) { $arg[] = ""; } function t($a) { d("x", $a); system($a); } t($_GET["q"]);
++ function d($n, ...$arg) { $arg[] = ""; } function t($o) { d("x", $o); system($o->c); } $o = new stdClass; $o->c = $_GET["q"]; t($o);
++ function d($n, $arg) { $arg = array(); } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);
++ function d($n, ...$arg) { $arg = array(); } function t($a) { d("x", $a); system($a["c"]); } $a["c"] = $_GET["q"]; t($a);

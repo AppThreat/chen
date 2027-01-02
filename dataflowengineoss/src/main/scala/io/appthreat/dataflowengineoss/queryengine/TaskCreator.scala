@@ -95,7 +95,8 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                 key.forall(k =>
                     arg.argumentName.forall(n => n == k || n == ArgumentBinding.MappingUnpackName)
                 ) && (!PhpCollectedArguments.collects(arg, param) ||
-                    FieldAsked.mayBeElement(arg, param, element)) &&
+                    FieldAsked.mayBeElement(arg, param, element) ||
+                    PhpCollectedArguments.isReadAfterCall(arg, param, result.path.tail)) &&
                     rubyElement.forall(RubyElements.canHold(arg, _))
             )
         result.callSiteStack match
@@ -440,25 +441,20 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
   // tasks. The return statements of a callee are not alternatives to choose between, they are that
   // method's body, and are all followed.
   private def withinExpansionLimit(tasks: Vector[ReachableByTask]): Vector[ReachableByTask] =
-      if tasks.sizeIs <= maxAlternatives(tasks) then tasks
+      if tasks.sizeIs <= context.config.maxOutputArgsExpansion then tasks
       else overExpansionLimit(tasks.size)
 
   private def calleesWithinExpansionLimit(
     byCallee: Vector[Vector[ReachableByTask]]
   ): Vector[ReachableByTask] =
     val callees = byCallee.count(_.nonEmpty)
-    if callees <= byCallee.find(_.nonEmpty).fold(callees)(maxAlternatives) then byCallee.flatten
+    if callees <= context.config.maxOutputArgsExpansion then byCallee.flatten
     else overExpansionLimit(callees)
-
-  /** A PHP call can be linked to more methods than a step has alternatives in other languages. */
-  private def maxAlternatives(tasks: Vector[ReachableByTask]): Int =
-      if tasks.headOption.exists(t => ArgumentBinding.isPhp(t.sink)) then
-        math.max(context.config.maxOutputArgsExpansion, Limits.PhpAlternatives)
-      else context.config.maxOutputArgsExpansion
 
   private def overExpansionLimit(alternatives: Int): Vector[ReachableByTask] =
     logger.debug(
-      s"Not following a step with $alternatives alternatives, over the limit"
+      s"Not following a step with $alternatives alternatives, over the limit of " +
+          context.config.maxOutputArgsExpansion
     )
     Vector.empty
 end TaskCreator

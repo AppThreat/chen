@@ -35,4 +35,23 @@ object PhpCollectedArguments:
       ArgumentBinding.isPhp(param) && (param.isVariadic || param.index == 2 &&
           argument._argumentIn.collectFirst { case call: Call => call }
               .exists(PhpCallbacks.isMagicCall(_, param.method)))
+
+  /** Whether the walk went into the method from `argument`, which is used again after the call, and
+    * not from a read of what `param` collects. `path` is what follows `param`. What is read next is
+    * then a part of the argument itself, as `c` is for `f($a); echo $a["c"];`.
+    */
+  def isReadAfterCall(
+    argument: Expression,
+    param: MethodParameterIn,
+    path: SharedPath
+  ): Boolean =
+    val afterExit = path.iterator.map(_.node).dropWhile {
+        case out: MethodParameterOut => out.method != param.method
+        case end: MethodReturn       => end.method != param.method
+        case _                       => true
+    }
+    afterExit.nextOption().exists {
+        case out: MethodParameterOut => out.index == param.index
+        case _                       => false
+    } && afterExit.nextOption().contains(argument)
 end PhpCollectedArguments
