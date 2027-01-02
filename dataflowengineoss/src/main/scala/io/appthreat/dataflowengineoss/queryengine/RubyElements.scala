@@ -56,6 +56,8 @@ private[queryengine] object RubyElements:
           case next if next == here => walk(here, rest.tail, end, context, through)
           case next: Call if isReadOf(next, here) =>
               keyOf(next).flatMap(through)
+          case next: Call if isMemberOf(next, here) =>
+              RubyStructs.memberRead(next, here).map(Mark + _).flatMap(through)
           // `b, a = h.values_at(:b, :a)`, where the numbers are those of the names
           case next: Call
               if next.name == Operators.indexAccess && next.code.startsWith("<tmp-p") &&
@@ -86,6 +88,11 @@ private[queryengine] object RubyElements:
           case next: AstNode if isSameHash(here, next) =>
               walk(next, rest.tail, end, context, through)
           case _ => None
+
+  /** `point.x` for a `Struct` */
+  private def isMemberOf(access: Call, point: AstNode): Boolean =
+      access.argumentOption(if access.name == Operators.fieldAccess then 1 else 0)
+          .exists(isSame(_, point)) && RubyStructs.memberRead(access, point).isDefined
 
   /** `options[_idx_]`, which the frontend writes for `for key, value in options`. */
   private def isItemOfLoop(access: Call, hash: AstNode): Boolean =
@@ -133,6 +140,7 @@ private[queryengine] object RubyElements:
     case block: Block     => block.astChildren.lastOption.exists(isSame(_, here))
     case returned: Return => returned.astChildren.exists(isSame(_, here))
     case _: MethodReturn  => here.isInstanceOf[Return]
+    case call: Call if call.name == Operators.assignment => isSame(call, here)
     case call: Call if here.isInstanceOf[MethodReturn] =>
         call._callOut.contains(here.astParent)
     case call: Call if call.name == Operators.fieldAccess =>
@@ -175,7 +183,10 @@ private[queryengine] object RubyElements:
     case c: Call if c.name == Operators.fieldAccess || c.name == Operators.indexAccess =>
         Some(RubyDefUse.textOf(c))
     case b: Block => b.astChildren.lastOption.collect { case last: Identifier => last.name }
-    case _        => None
+    // `(<tmp-0> = Point.new(a, b)).x`
+    case c: Call if c.name == Operators.assignment && c.code.startsWith("<tmp-") =>
+        c.argumentOption(1).map(_.code)
+    case _ => None
 
   private def isAssigned(target: Expression, value: AstNode): Boolean =
       target.argumentIndex == 1 && target.inCall.exists(c =>
@@ -293,8 +304,10 @@ private[queryengine] object RubyElements:
             !canHold(argument, asked)
         // `options.merge!(b: 1)`
         case receiver: Identifier if receiver.argumentIndex == 0 =>
-            receiver.inCall.exists(c => Merges(c.name) && isArgument(argument, c)) &&
-            !canHold(argument, asked)
+            receiver.inCall.exists(c =>
+                isArgument(argument, c) && (Merges(c.name) && !canHold(argument, asked) ||
+                    RubyStructs.isOther(argument, c, asked.stripPrefix(Mark)))
+            )
         case call: Call
             if asked != AllKeys && Selects(call.name) && call.argumentOption(0).contains(
               argument

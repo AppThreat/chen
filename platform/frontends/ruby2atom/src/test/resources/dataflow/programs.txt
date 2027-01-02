@@ -5139,3 +5139,36 @@
 + class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; o = if z; a = O.new(params[:q]); else; O.new("l"); end; o.r9; end; end
 + class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; if z; a = O.new(params[:q]); a.r9; end; end; end
 - class O; def initialize(x); @x = x; end; def r9; system(@x); end; end; class C1; def go; if z; a = O.new(params[:q]); end; b = O.new("l"); b.r9; end; end
+## Members of a Struct and of Data
+- class C1; Pq = Data.define(:xa, :ya); def go; p = Pq.new(xa: "a", ya: params[:q]); system(p.xa); end; end
++ class C1; Pq = Data.define(:xb, :yb); def go; p = Pq.new(xb: "a", yb: params[:q]); system(p.yb); end; end
+- class C1; Pq = Struct.new(:xc, :yc); def go; p = Pq.new("a", params[:q]); system(p.xc); end; end
++ class C1; Pq = Struct.new(:xd, :yd); def go; p = Pq.new("a", params[:q]); system(p.yd); end; end
+- class C1; Pq = Struct.new(:xe, :ye, keyword_init: true); def go; p = Pq.new(xe: "a", ye: params[:q]); system(p.xe); end; end
++ class C1; Pq = Struct.new(:xf, :yf); def go; p = Pq.new("a", params[:q]); p.xf = params[:z]; system(p.xf); end; end
++ class C1; Pq = Struct.new(:xg, :yg); def go; p = Pq.new(*params[:q]); system(p.xg); end; end
++ class C1; Pq = Struct.new(:xh, :yh) do; def cmd = "#{xh} #{yh}"; end; def go; p = Pq.new("a", params[:q]); system(p.cmd); end; end
++ class C1; Pq = Struct.new(:x, :yi) do; def x = yi; end; def go; p = Pq.new("a", params[:q]); system(p.x); end; end
++ class C1; Pq = Struct.new(:xj, :yj); def go; p = Pq.new("a", params[:q]); system(p.to_a.last); end; end
++ class C1; Pq = Struct.new(:xk, :yk); def go; p = Pq.new("a", params[:q]); system(p[1]); end; end
++ class C1; Pq = Struct.new(:xl, :yl); def go; p = Pq.new("a", params[:q]); system(p[:yl]); end; end
++ class C1; Pq = Struct.new(:xm, :ym); def go; p = Pq.new("a", params[:q]); a, b = *p; system(b); end; end
++ class P < Struct.new(:xn, :yn); end; class C1; def go; p = P.new("a", params[:q]); system(p.yn); end; end
+- class P < Struct.new(:xo, :yo); end; class C1; def go; p = P.new("a", params[:q]); system(p.xo); end; end
++ class C1; Pq = Struct.new(:xq, :yq); def go; p = Pq.new("a", params[:q]); h9(p); end; def h9(o); system(o.yq); end; end
++ class C1; Pq = Struct.new(:xr, :yr); def go; p = Pq.new("a", params[:q]); p = Pq.new(p.yr, 1); system(p.xr); end; end
++ class C1; Pq = Struct.new(:xs, :ys); def go; system(Pq.new("a", params[:q]).ys); end; end
++ class C1; Pq = Struct.new(:xu, :yu); def go; p = Pq.new("a", params[:q]); p => {yu:}; system(yu); end; end
+- class C1; P = Struct.new(:x, :y); def go; p = P.new("a", params[:q]); system(p.x); p.y = 1; end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = h9; system(r.val); end; def h9; R.new(true, params[:q]); end; end
+- class C1; R = Struct.new(:ok, :val); def go; r = R.new(true, params[:q]); r.ok ? 1 : 2; system(r.ok); end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = R.new(true, params[:q]); q = r.dup; system(q.val); end; end
++ class C1; R = Struct.new(:ok, :val); def go; rs = [R.new(1, params[:q])]; rs.each { |r| system(r.val) }; end; end
++ class C1; def go; r = OpenStruct.new(a: 1, b: params[:q]); system(r.b); end; end
++ class C1; R = Struct.new("Nm", :ok, :val); def go; r = R.new(true, params[:q]); system(r.val); end; end
++ class C1; R = Struct.new(:ok, :val); R.class_eval { def zz9; val; end }; def go; r = R.new(true, params[:q]); system(r.zz9); end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = R.new(1, params[:q]); r.each { |v| system(v) }; end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = R.new(1, params[:q]); system(r.to_h[:val]); end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = R.new(1, params[:q]); system(r.ok || r.val); end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = R.new(h: params[:q]); system(r.ok[:h]); end; end
++ class C1; R = Struct.new(:ok, :val); def go; r = R.new({a: params[:q]}, 2); system(r.ok[:a]); end; end
