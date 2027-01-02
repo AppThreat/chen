@@ -17,6 +17,7 @@ import io.shiftleft.semanticcpg.utils.{Limits, PhpCallbacks, PhpConstants}
 
 import scala.annotation.tailrec
 import scala.collection.mutable
+import scala.util.chaining.*
 
 /** Links the places where a PHP value passes from one function to another without being an argument
   * or a result, which reaching definitions, computed per function, cannot see.
@@ -445,18 +446,113 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
       ).flatMap(c =>
           if TakesReference.findFirstIn(c.code).isDefined then referenceTaken(c).toList
           else objectTaken(c).toList ++ objectsStored(c)
-      ).l.++(objectsGiven).groupBy(_.at.method).foreach { (method, found) =>
+      ).l.++(objectsGiven).groupBy(_.at.method).pipe(found =>
+          found ++ throughResults.keys.filterNot(found.contains).map(_ -> Nil)
+      ).foreach { (method, found) =>
         val references = found ++ throughOthers(found)
-        val names      = references.flatMap(r => List(r.bound.variable, r.to.variable)).toSet
+        val results    = throughResults.getOrElse(method, Nil)
+        val names = references.flatMap(r => List(r.bound.variable, r.to.variable)).toSet ++
+            results.map(_.path.variable)
         val all = method.ast.isIdentifier.filter(i => names.contains(i.name) && i.method == method)
-            .map(i => occurrence(i, i.name)).l.groupBy(_.path.variable)
+            .map(i => occurrence(i, i.name)).l.++(results).groupBy(_.path.variable)
             .map((name, found) => name -> (found ++ found.flatMap(setByCall)))
         val links = new ReferenceLinks(all, dstGraph)
+        // the object itself in `$b->me()->c`, where the property has an occurrence of its own
+        val bases = results.filterNot(_.isSetByCall).flatMap(o =>
+            o.at.ast.isIdentifier.nameExact(o.path.variable).id
+        ).toSet
+        results.filter(_.isWrite).foreach(links.addResult(_, bases))
         references.foreach { r =>
           links.add(r, r.bound, r.to)
           links.add(r, r.to, r.bound)
         }
       }
+
+  /** The properties written and read through what a call returns, `$b->me()->c = $v`, under the
+    * name that the object has in the caller: `$b->c` where the method returns `$this`. They are
+    * only looked for in the methods that write one, there or by a call that is given the object.
+    */
+  private lazy val throughResults: Map[Method, List[Occurrence]] =
+    def ofAccess(access: Call): Option[Occurrence] =
+        if outermost(access) != access || PhpDefUse.pathOf(access).isDefined then None
+        else objectNamed(access, MaxReturned).map(Occurrence(access, _))
+    def ofGiven(result: Call): List[Occurrence] =
+        for
+          call <- result.inCall.l
+          if !call.name.startsWith("<operator>") && call.name != Constructor
+          method  <- onlyMethodOf(call).toList
+          written <- writtenIn(method, call, result)
+          if written.nonEmpty
+          path <- objectNamed(result, MaxReturned).toList
+        yield Occurrence(result, path.copy(keys = path.keys ++ written), isSetByCall = true)
+    def isAccess(c: Call): Boolean =
+        c.name == Operators.fieldAccess || c.name == Operators.indexAccess
+    val assigned = cpg.call.filter(c =>
+        c.name.startsWith(Operators.assignment) && c.method != null
+    ).flatMap(_.argumentOption(1)).collectAll[Call].filter(isAccess).flatMap(ofAccess)
+        .filter(_.isWrite)
+    val set = cpg.call.filter(c =>
+        !c.name.startsWith("<operator>") && c.method != null && c.argumentIndex >= 0
+    ).flatMap(ofGiven)
+    val givenIn = set.toList.groupBy(_.method)
+    (assigned.map(_.method).toSet ++ givenIn.keys).iterator.map(m =>
+        m -> (m._callViaContainsOut.filter(isAccess).flatMap(ofAccess).l ++
+            givenIn.getOrElse(m, Nil))
+    ).toMap
+  end throughResults
+
+  /** The properties that `method` writes to what `call` gives it as `result`, as their keys. */
+  private def writtenIn(
+    method: Method,
+    call: Call,
+    result: Expression
+  ): List[List[Option[String]]] =
+    val names =
+        if result.argumentIndex == 0 then List("this")
+        else method.parameter.filter(p => argumentFor(call, p).contains(result)).name.l
+    method._callViaContainsOut.filter(_.name.startsWith(Operators.assignment))
+        .filterNot(_.argumentOption(2).exists(_.isInstanceOf[Literal]))
+        .flatMap(_.argumentOption(1)).filter(PhpDefUse.isPropertyWrite)
+        .flatMap(PhpDefUse.pathOf).filter(p => names.contains(p.variable)).map(_.keys).l.distinct
+
+  /** The name that an object has where `value` is: its own, or the one of what a method returns. */
+  private def objectNamed(value: Expression, depth: Int): Option[Path] =
+      PhpDefUse.pathOf(value).orElse(value match
+        case access: Call
+            if access.name == Operators.fieldAccess || access.name == Operators.indexAccess =>
+            for
+              base  <- access.argumentOption(1)
+              named <- objectNamed(base, depth)
+            yield named.copy(keys = named.keys ++ PhpDefUse.keysBetween(base, access))
+        case call: Call if depth > 0 && !call.name.startsWith("<operator>") =>
+            for
+              method   <- onlyMethodOf(call)
+              returned <- returnedObject(method, depth - 1)
+              passed <-
+                  if returned.variable == "this" then call.argumentOption(0)
+                  else
+                    method.parameter.nameExact(returned.variable).nextOption()
+                        .flatMap(argumentFor(call, _))
+              named <- objectNamed(passed, depth)
+            yield named.copy(keys = named.keys ++ returned.keys)
+        case _ => None
+      )
+
+  /** The object that is all a method ever returns, as a path from `$this` or a parameter. */
+  private def returnedObject(method: Method, depth: Int): Option[Path] =
+      method._returnViaContainsOut.map(
+        _.astChildren.collectAll[Expression].headOption.flatMap(objectNamed(_, depth))
+      ).toSet.toList match
+        case List(Some(only)) =>
+            Some(only).filter(path =>
+                path.variable == "this" || method.parameter.name.contains(path.variable) &&
+                    !method._callViaContainsOut.exists(c =>
+                        c.name.startsWith(Operators.assignment) &&
+                            c.argumentOption(1).flatMap(PhpDefUse.pathOf)
+                                .contains(Path(path.variable, Nil))
+                    )
+            )
+        case _ => None
 
   /** The methods that write a property, themselves or by a method they call on the object. */
   private lazy val methodsWithPropertyWrites: Set[Method] =
@@ -466,7 +562,7 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
           !c.name.startsWith("<operator>") && c.name != Constructor && c.method != null &&
               c.argumentOption(0).isDefined && onlyMethodOf(c).exists(keptIn(_, 0).nonEmpty) ||
               c.name == "array_push" && TakesReference.findFirstIn(c.code).isDefined
-      ).map(_.method)
+      ).map(_.method) ++ throughResults.keys
 
   private def objectTaken(call: Call): Option[Reference] =
       if !methodsWithPropertyWrites.contains(call.method) then None
@@ -515,7 +611,7 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               case Some(returned) =>
                   get.argumentOption(0).flatMap(PhpDefUse.pathOf)
                       .map(o => Nil -> o.copy(keys = o.keys ++ returned.keys)).toList
-              case None => Nil
+              case None => objectNamed(get, MaxReturned).map(Nil -> _).toList
         case _ => Nil
 
   /** Whether the value is an object made in place, `new C` or `(new C)->set($b)`. */
@@ -635,9 +731,7 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
 
   /** `$this` or a property of it, where that is all the method ever returns. */
   private def returnedBy(call: Call): Option[Path] =
-      onlyMethodOf(call).map(_._returnViaContainsOut.l).collect { case List(ret) => ret }
-          .flatMap(_.astChildren.collectAll[Expression].headOption).flatMap(PhpDefUse.pathOf)
-          .filter(_.variable == "this")
+      onlyMethodOf(call).flatMap(returnedObject(_, MaxReturned)).filter(_.variable == "this")
 
   /** After `$l = [$a]`, `$b = $l[0]` is `$a` too, and so is each `$b` of `foreach ($l as $b)`. */
   private def throughOthers(references: List[Reference]): List[Reference] =
@@ -751,6 +845,27 @@ class PhpSharedValuePass(cpg: Cpg) extends CpgPass(cpg):
         do
           linked += ends
           counts(written.variable -> read.variable) += 1
+          dstGraph.addEdge(
+            write.at,
+            use.at,
+            EdgeTypes.REACHING_DEF,
+            PropertyNames.VARIABLE,
+            write.at.code
+          )
+
+    /** `$b->me()->c = $v` is read as `$b->c`, where `me` returns its object. */
+    def addResult(write: Occurrence, bases: Set[Long]): Unit =
+        for
+          call <- write.at.inCall
+          _ = addToCaller(write, write.path)
+          use <- all.getOrElse(write.path.variable, Nil)
+          if !bases.contains(use.at.id()) && use.at != write.at && !use.isTarget && !use.isSetByCall &&
+              use.path.overlaps(write.path) && order.after(call).contains(use.at)
+          ends = (write.at.id(), use.at.id())
+          if !linked(ends) && !isReplaced(use, call) && !isWrittenAgain(write, call, use)
+          if mayRead(use, write.path)
+        do
+          linked += ends
           dstGraph.addEdge(
             write.at,
             use.at,
@@ -1007,6 +1122,7 @@ object PhpSharedValuePass:
   private val MaxNestedArrays       = 3
   private val MaxParentConstructors = 3
   private val MaxReaders            = 5
+  private val MaxReturned           = 4
   private val MaxComposed           = 200
   private val MaxChained            = 10
   private val Destructor            = "__destruct"
