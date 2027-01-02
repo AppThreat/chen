@@ -1,6 +1,7 @@
 package io.appthreat.dataflowengineoss.passes.reachingdef
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.Sources
+import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{ControlStructureTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -75,10 +76,20 @@ private[reachingdef] class PhpDefUse(
     )
     (pathWrites.filter(_.overwrites) ++ unsets).groupBy(_.path.variable)
 
-  /** The replacements of a single element of an array. */
-  private val elementReplacements: Map[String, List[ToPath]] =
-      replacements.map((variable, writes) => variable -> writes.filter(w => isElement(w.path)))
-          .filter(_._2.nonEmpty)
+  /** The replacements of a single element of an array or a property of an object that is read in
+    * the method. A property that is written under a second name of the object is written by another
+    * definition.
+    */
+  private val partReplacements: Map[String, List[ToPath]] =
+    lazy val propertiesRead =
+        calls.filter(c => isRead(c) && givesWhatWasWritten(c)).flatMap(pathOf).toSet
+    replacements.map((variable, writes) =>
+        variable -> writes.filter(w =>
+            isElement(w.path) || w.path.keys.nonEmpty && propertiesRead.exists(
+              w.path.isCertainPrefixOf
+            )
+        )
+    ).filter(_._2.nonEmpty)
 
   private val variableWrites: List[ToVariables] = calls.flatMap { call =>
       if call.name.startsWith(Operators.assignment) then
@@ -207,14 +218,15 @@ private[reachingdef] class PhpDefUse(
     fromElements ++ fromVariables
   end reachingPath
 
-  /** Whether `use` at `node` reads an element that has been written by name, or removed, on every
-    * path since `definition`: nothing of `$a = $_GET` is in `$a["x"]` after `$a["x"] = 1`.
+  /** Whether `use` at `node` reads an element or a property that has been written by name, or
+    * removed, on every path since `definition`: nothing of `$a = $_GET` is in `$a["x"]` after
+    * `$a["x"] = 1`.
     */
   def isReplaced(definition: StoredNode, use: StoredNode, node: StoredNode): Boolean =
       use match
-        case read: Expression if elementReplacements.nonEmpty =>
+        case read: Expression if partReplacements.nonEmpty =>
             pathOf(outermost(read)).exists { path =>
-                elementReplacements.getOrElse(path.variable, Nil).exists(w =>
+                partReplacements.getOrElse(path.variable, Nil).exists(w =>
                     w.path.isCertainPrefixOf(path) && (
                       if w.definition == definition then w.call.name == Unset
                       else
@@ -286,12 +298,48 @@ private[reachingdef] class PhpDefUse(
         case _                                       => false
 
   val isTrivial: Boolean =
-      !hasUncertainWrites && !hasUncertainReads && elementReplacements.isEmpty && !calls.exists(c =>
+      !hasUncertainWrites && !hasUncertainReads && partReplacements.isEmpty && !calls.exists(c =>
           c.name == "compact" || c.name == "get_defined_vars"
       ) && !method.ast.isIdentifier.exists(isNamedAtRunTime)
 end PhpDefUse
 
 private[dataflowengineoss] object PhpDefUse:
+
+  private val declaredByGraph = java.util.Collections.synchronizedMap(
+    new java.util.WeakHashMap[overflowdb.Graph, Option[scala.Predef.Set[String]]]()
+  )
+
+  /** The properties that the classes of the project declare, or None where no class has a `__get`.
+    */
+  private def declaredBesideMagic(graph: overflowdb.Graph): Option[scala.Predef.Set[String]] =
+      declaredByGraph.computeIfAbsent(
+        graph,
+        graph =>
+          val cpg = Cpg(using graph)
+          Option.when(cpg.method.nameExact("__get").nonEmpty)(cpg.member.name.toSet)
+      )
+
+  /** Whether the read of a property, or of an element in it, calls no `__get`, which may give
+    * something else.
+    */
+  @tailrec
+  private def givesWhatWasWritten(read: Expression): Boolean =
+      read match
+        case access: Call if access.name == Operators.fieldAccess =>
+            declaredBesideMagic(access.graph).forall(declared =>
+                access.argumentOption(2).exists {
+                    case field: FieldIdentifier => declared.contains(field.canonicalName)
+                    case _                      => false
+                }
+            ) && (access.argumentOption(1) match
+              case Some(inner: Call) => givesWhatWasWritten(inner)
+              case _                 => true
+            )
+        case access: Call if access.name == Operators.indexAccess =>
+            access.argumentOption(1) match
+              case Some(inner) => givesWhatWasWritten(inner)
+              case None        => false
+        case _ => true
 
   private val ParseStr           = scala.Predef.Set("parse_str", "mb_parse_str")
   private val NeverWrittenByName = scala.Predef.Set("this", "GLOBALS")

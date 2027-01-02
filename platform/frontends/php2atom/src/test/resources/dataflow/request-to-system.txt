@@ -2188,3 +2188,27 @@
 + class R { private $h = []; function withHeader($k, $v) { $n = clone $this; $n->h[$k] = $v; return $n; } function get($k) { return $this->h[$k]; } } $r = (new R)->withHeader("a", $_GET["q"]); system($r->get("a"));
 + class R { private $h = []; private $b; function withHeader($k, $v) { $n = clone $this; $n->h[$k] = $v; return $n; } function withBody($b) { $n = clone $this; $n->b = $b; return $n; } function body() { return $this->b; } } $r = (new R)->withBody($_GET["q"])->withHeader("a", "b"); system($r->body());
 - class R { private $h = []; private $b; function withHeader($k, $v) { $n = clone $this; $n->h[$k] = $v; return $n; } function withBody($b) { $n = clone $this; $n->b = $b; return $n; } function body() { return $this->b; } } $r = (new R)->withBody("ls")->withHeader("a", $_GET["q"]); system($r->body());
+
+## a property that is written again
+- class A { public $c; } function mk($x) { $a = new A; $a->c = $x; return $a; } $b = mk($_GET["q"]); $b->c = "ls"; system($b->c);
++ class A { public $c; } function mk($x) { $a = new A; $a->c = $x; return $a; } $b = mk($_GET["q"]); if (rand()) { $b->c = "ls"; } system($b->c);
++ class A { public $c; } $a = new A; $b = $a; $b->c = "ls"; $a->c = $_GET["q"]; system($b->c);
+- class A { public $c; } $a = new A; $a->c = $_GET["q"]; $b = $a; $b->c = "ls"; system($b->c);
++ class A { public $c; function go() { $this->c = "ls"; self::load(); system($this->c); } function load() { $this->c = $_GET["q"]; } } (new A)->go();
++ class P { public $c; function load() { $this->c = $_GET["q"]; } } class A extends P { function load() { $this->c = "ls"; parent::load(); system($this->c); } } (new A)->load();
++ class A { public $c; function go() { $this->c = "ls"; $this->load(); system($this->c); } function load() { $this->c = $_GET["q"]; } } (new A)->go();
++ class A { public $c; function go() { $this->c = "ls"; $f = function () { $this->c = $_GET["q"]; }; $f(); system($this->c); } } (new A)->go();
+- class A { public $c; function __construct($c) { $this->c = $c; } function go() { $this->c = "ls"; system($this->c); } } (new A($_GET["q"]))->go();
++ class A { public $c; function __construct($c) { $this->c = $c; } function go() { $this->c = trim($this->c); system($this->c); } } (new A($_GET["q"]))->go();
+- class A { public $c; function __construct($c) { $this->c = $c; } function go() { $this->c = (int)$this->c; system($this->c); } } (new A($_GET["q"]))->go();
++ class A { public $c; } function set(A $x) { $x->c = $_GET["q"]; } $a = new A; $a->c = "ls"; set($a); system($a->c);
++ class A { public $c; } function set() { global $a; $a->c = $_GET["q"]; } $a = new A; $a->c = "ls"; set(); system($a->c);
++ class A { public $c; } function f(A $a) { foreach ([1, 2] as $i) { system($a->c); $a->c = $_GET["q"]; } } f(new A);
++ class A { public $c; } function f(A $a) { $a->c = "ls"; foreach ([1, 2] as $i) { system($a->c); $a->c = $_GET["q"]; } } f(new A);
+- class A { public $n; } class N { public $c; } function f(A $a) { $a->n->c = "ls"; system($a->n->c); } $a = new A; $a->n = new N; $a->n->c = $_GET["q"]; f($a);
++ class A { public $a = []; } $o = new A; $o->a = $_GET; $o->a["x"] = "ls"; system($o->a["y"]);
+- class A { public $a = []; } $o = new A; $o->a = $_GET; $o->a["x"] = "ls"; system($o->a["x"]);
++ class A { public $c; } $a = new A; $a->c = "ls"; $r = &$a->c; $r = $_GET["q"]; system($a->c);
++ class A { public $c; } $a = new A; $a->c = ""; $a->c .= $_GET["q"]; system($a->c);
++ class A { public $c; } $a = new A; $a->c = ""; foreach ($_GET as $k => $v) { $a->$k = $v; } system($a->c);
+- class A { public $c; } $a = new A; $a->c = $_GET["q"]; unset($a->c); $a->c = "ls"; system($a->c);
