@@ -1,0 +1,25 @@
+platform/frontends/ruby2atom/src/test/resources/ruby/receivers.rb
+  s_0cb376f166bfad::t_0492d793392988 42-58
+platform/frontends/ruby2atom/src/test/resources/ruby/receivers.rb.json
+  s_0cb376f166bfad::t_03bfcdc447e12f 1
+platform/frontends/ruby2atom/src/test/scala/io/appthreat/ruby2atom/parsing/CallLinkerTests.scala
+  s_0cb376f166bfad::t_184583ee7e257b 52-59
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCallLinker.scala
+  s_0cb376f166bfad::t_5e51159da62fe2 58,68-70,143,145,148-180,924-931
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "afd1ea5393c30370e4e911354a185786aa6f159d",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "unknown"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
