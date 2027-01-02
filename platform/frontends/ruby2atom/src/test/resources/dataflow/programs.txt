@@ -4721,3 +4721,18 @@
 + class C1; def a; y = case params; in {q:} if q.size > 1; q; else "a"; end; system(y); end; end
 - class C1; def a; case params; in {q:, z:} if system("ls"); 1; end; end; end
 - class C1; def a; q = "ls"; case foo; in {q:} if system(q); 1; end; end; end
+## formats that write numbers
++ class C1; def a; x = "%s" % params[:q]; system(x); end; end
++ class C1; def a; x = format("%s", params[:q]); system(x); end; end
+- class C1; def a; x = format("%d", params[:q]); system(x); end; end
+- class C1; def a; x = "%05d" % params[:q]; system(x); end; end
+- class C1; def a; x = "%.2f" % params[:q].to_f; system(x); end; end
++ class C1; def a; x = "%d %s" % [1, params[:q]]; system(x); end; end
++ class C1; def a; x = format("%<n>d %<s>s", n: 1, s: params[:q]); system(x); end; end
+- class C1; def a; x = sprintf("%<n>03d", n: params[:q]); system(x); end; end
++ class C1; def a; x = format("%-10s", params[:q]); system(x); end; end
++ class C1; def a; x = format("%{s}", s: params[:q]); system(x); end; end
++ class C1; def a; x = format(params[:q], 1); system(x); end; end
++ class C1; def a; x = format("%-*s", 5, params[:q]); system(x); end; end
++ class C1; def a; x = format("%p", params[:q]); system(x); end; end
++ class C1; def a; x = format("100%% %s", params[:q]); system(x); end; end

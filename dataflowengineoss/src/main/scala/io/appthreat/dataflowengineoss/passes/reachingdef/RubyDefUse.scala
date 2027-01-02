@@ -403,11 +403,24 @@ private[dataflowengineoss] object RubyDefUse:
         ) ||
         // a date, whatever text it is read from
         name != Operators.fieldAccess && ReadsDate.findPrefixOf(call.code).isDefined ||
+        writesNumbers(call, name) ||
         // the response of a Rack application
         name == "call" && call.argument.exists(a => a.argumentIndex == 1 && a.code == "env") &&
         !isResolved(call) ||
         (HoldsNothing.contains(name) || name.length > 1 && name.endsWith("?")) && !isResolved(call)
     case _ => false
+
+  /** `format("%05d", id)` and `"%d" % id` write digits or fail. */
+  private def writesNumbers(call: Call, name: String): Boolean =
+      (name == "format" || name == "sprintf" || name == Operators.modulo) &&
+          call.argumentOption(1).exists {
+              case text: Literal =>
+                  val written = Directive.findAllMatchIn(text.code).map(_.group(1)).toList
+                  written.nonEmpty && written.forall("dixXobfeEgG%".contains(_))
+              case _ => false
+          }
+
+  private val Directive = """%(?:<\w+>)?[-+ #0-9.*$]*(?:<\w+>)?([a-zA-Z%{])""".r
 
   /** `request.env["warden"]`: the environment of Rack also holds objects of the application and its
     * middleware.
