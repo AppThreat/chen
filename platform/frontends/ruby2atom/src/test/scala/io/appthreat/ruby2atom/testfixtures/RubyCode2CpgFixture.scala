@@ -45,6 +45,19 @@ object Ruby2AtomFixture:
     * sequence of `Ruby2Atom.createCpg`.
     */
   def build(fixtureNames: String*): BuiltFixture =
+      buildFrom(tmpDir => fixtureNames.toList.map(materializeFixture(_, tmpDir)))
+
+  /** Builds a CPG of files that are given as their path, their source and the JSON of the generator
+    * for them.
+    */
+  def buildProgram(files: List[(String, String, ujson.Value)]): BuiltFixture =
+      buildFrom(tmpDir =>
+          files.map((path, source, json) =>
+              materialize(path, tmpDir, source.getBytes("UTF-8"), json)
+          )
+      )
+
+  private def buildFrom(jsonPathsIn: Path => List[Path]): BuiltFixture =
     val tmpDir      = Files.createTempDirectory("ruby2atomFixture")
     val cpg         = Cpg.emptyCpg
     val allUnknowns = mutable.Map.empty[String, Int]
@@ -52,8 +65,7 @@ object Ruby2AtomFixture:
       new MetaDataPass(cpg, Languages.RUBYSRC, tmpDir.toString).createAndApply()
       new ConfigFileCreationPass(cpg).createAndApply()
       // Phase 1: parse every fixture, aggregating the unknown-type reports.
-      val parsed = fixtureNames.toList.map { fixtureName =>
-        val jsonPath     = materializeFixture(fixtureName, tmpDir)
+      val parsed = jsonPathsIn(tmpDir).map { jsonPath =>
         val parserResult = RubyJsonParser.readFile(jsonPath)
         val creator      = new RubyJsonToNodeCreator(fileName = parserResult.fullPath)
         val program      = creator.visitProgram(parserResult.json)
@@ -92,7 +104,7 @@ object Ruby2AtomFixture:
     finally
       deleteRecursively(tmpDir)
     end try
-  end build
+  end buildFrom
 
   /** Copies `<name>.rb` and its generated `<name>.rb.json` from the test resources into `tmpDir`,
     * rewriting the JSON's `file_path` to the copied source. `RubyJsonParser.readFile` re-reads the
@@ -105,16 +117,25 @@ object Ruby2AtomFixture:
     require(resourceStream.isDefined, s"missing test resource $fixtureName.rb.json")
     require(sourceStream.isDefined, s"missing test resource $fixtureName.rb")
 
-    val targetSource = tmpDir.resolve(s"$fixtureName.rb")
+    materialize(
+      s"$fixtureName.rb",
+      tmpDir,
+      Using.resource(sourceStream.get)(_.readAllBytes()),
+      Using.resource(resourceStream.get)(s => ujson.read(new String(s.readAllBytes(), "UTF-8")))
+    )
+
+  private def materialize(
+    path: String,
+    tmpDir: Path,
+    source: Array[Byte],
+    json: ujson.Value
+  ): Path =
+    val targetSource = tmpDir.resolve(path)
     if targetSource.getParent != null then Files.createDirectories(targetSource.getParent)
-    Using.resource(sourceStream.get)(Files.copy(_, targetSource))
-    val targetJson = tmpDir.resolve(s"$fixtureName.rb.json")
-    Using.resource(resourceStream.get) { jsonStream =>
-      val json = ujson.read(new String(jsonStream.readAllBytes(), "UTF-8"))
-      json(ParserKeys.FilePath) = targetSource.toAbsolutePath.toString
-      Files.write(targetJson, ujson.write(json).getBytes("UTF-8"))
-    }
-    targetJson
+    Files.write(targetSource, source)
+    val targetJson = tmpDir.resolve(s"$path.json")
+    json(ParserKeys.FilePath) = targetSource.toAbsolutePath.toString
+    Files.write(targetJson, ujson.write(json).getBytes("UTF-8"))
 
   private def deleteRecursively(dir: Path): Unit =
       if Files.exists(dir) then

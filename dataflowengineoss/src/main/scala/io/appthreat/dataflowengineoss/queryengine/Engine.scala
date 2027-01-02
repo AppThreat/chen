@@ -43,8 +43,11 @@ class Engine(context: EngineContext):
     */
   private val mainResultTable: mutable.Map[TaskFingerprint, List[TableEntry]] = mutable.Map()
   private var numberOfTasksRunning: Int                                       = 0
-  private val started: mutable.HashSet[TaskFingerprint] = mutable.HashSet[TaskFingerprint]()
-  private val held: mutable.Buffer[ReachableByTask]     = mutable.Buffer()
+
+  /** The fingerprints of the started tasks, each by itself, so that an equal one can be replaced.
+    */
+  private val started: mutable.HashMap[TaskFingerprint, TaskFingerprint] = mutable.HashMap()
+  private val held: mutable.Buffer[ReachableByTask]                      = mutable.Buffer()
   private var parameterArguments: ParameterArguments =
       new ParameterArguments(context.config.maxArgsToAllow)
 
@@ -66,7 +69,9 @@ class Engine(context: EngineContext):
     parameterArguments = new ParameterArguments(context.config.maxArgsToAllow)
 
   private def createOneTaskPerSink(sinks: List[CfgNode]) =
-      sinks.map(sink => ReachableByTask(List(TaskFingerprint(sink, List(), 0)), Vector()))
+      sinks.map(sink =>
+          ReachableByTask(TaskStack(TaskFingerprint(sink, List(), 0)), SharedPath.Empty)
+      )
 
   /** Submit tasks to a worker pool, solving them in parallel. Upon receiving results for a task,
     * new tasks are submitted accordingly. Once no more tasks can be created, the list of results is
@@ -118,7 +123,11 @@ class Engine(context: EngineContext):
 
     submitTasks(tasks.toVector, sources, checkedPaths)
     runUntilAllTasksAreSolved()
-    new HeldTaskCompletion(held.toList, mainResultTable, checkedPaths).completeHeldTasks()
+    val heldTasks = held.toList
+    // Completing the held tasks takes the most memory of the query, and needs neither of these
+    held.clear()
+    started.clear()
+    new HeldTaskCompletion(heldTasks, mainResultTable, checkedPaths).completeHeldTasks()
     // Deal with duplicates in downstream tools
     extractResultsFromTable(sinks)
   end solveTasks
@@ -129,12 +138,16 @@ class Engine(context: EngineContext):
     checkedPaths: CheckedPaths
   ): Unit =
       tasks.foreach { task =>
-          if started.contains(task.fingerprint) then
-            held ++= Vector(task)
-          else
-            started.add(task.fingerprint)
-            numberOfTasksRunning += 1
-            completionService.submit(new RetryingTaskSolver(task, context, sources, checkedPaths))
+          started.get(task.fingerprint) match
+            case Some(fingerprint) =>
+                // A held task stays in memory, its equal fingerprint and call-site stack need not
+                held += task.copy(taskStack = task.taskStack.withLast(fingerprint))
+            case None =>
+                started.put(task.fingerprint, task.fingerprint)
+                numberOfTasksRunning += 1
+                completionService.submit(
+                  new RetryingTaskSolver(task, context, sources, checkedPaths)
+                )
       }
 
   /** A [[TaskSolver]] with one built-in retry. Task solving only READS the graph, and the pool
@@ -216,7 +229,15 @@ object Engine:
     path: Vector[PathElement],
     callSiteStack: List[Call] = List()
   )(implicit semantics: Semantics): Vector[PathElement] =
-      ddgInE(curNode, path, callSiteStack).flatMap(x => elemForEdge(x, callSiteStack))
+      expandIn(curNode, srcNode => path.exists(_.node == srcNode), callSiteStack)
+
+  /** As above, where `isOnPath` tells whether a node is on the path expanded so far. */
+  private[queryengine] def expandIn(
+    curNode: CfgNode,
+    isOnPath: CfgNode => Boolean,
+    callSiteStack: List[Call]
+  )(implicit semantics: Semantics): Vector[PathElement] =
+      ddgInE(curNode, isOnPath).flatMap(x => elemForEdge(x, callSiteStack))
 
   private def elemForEdge(e: Edge, callSiteStack: List[Call] = List())(implicit
     semantics: Semantics
@@ -288,24 +309,17 @@ object Engine:
             false
 
   /** For a given node `node`, return all incoming reaching definition edges, unless the source node
-    * is (a) a METHOD node, (b) already present on `path`, or (c) a CALL node to a method where the
+    * is (a) a METHOD node, (b) already on the path, or (c) a CALL node to a method where the
     * semantic indicates that taint is propagated to it.
     */
-  private def ddgInE(
-    node: CfgNode,
-    path: Vector[PathElement],
-    callSiteStack: List[Call] = List()
-  ): Vector[Edge] =
+  private def ddgInE(node: CfgNode, isOnPath: CfgNode => Boolean): Vector[Edge] =
       node
           .inE(EdgeTypes.REACHING_DEF)
           .asScala
           .filter { e =>
               e.outNode() match
                 case srcNode: CfgNode =>
-                    // `path.exists(_.node == srcNode)` avoids materialising a fresh Vector of the
-                    // whole path on every incoming edge (this is one of the hottest loops in the
-                    // backward query).
-                    !srcNode.isInstanceOf[Method] && !path.exists(_.node == srcNode)
+                    !srcNode.isInstanceOf[Method] && !isOnPath(srcNode)
                 case _ => false
           }
           .toVector

@@ -1,11 +1,13 @@
 package io.appthreat.dataflowengineoss.passes.reachingdef
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.Sources
+import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{ControlStructureTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
+import scala.annotation.tailrec
 import scala.collection.Set
 
 /** The definitions of a PHP method that reach a use without naming the same variable or element.
@@ -66,6 +68,28 @@ private[reachingdef] class PhpDefUse(
   }
 
   private val writesOf: Map[String, List[ToPath]] = pathWrites.groupBy(_.path.variable)
+
+  /** What leaves nothing of the old value: `$a["x"] = v` and `unset($a["x"])`, by variable. */
+  private val replacements: Map[String, List[ToPath]] =
+    val unsets = calls.filter(_.name == Unset).flatMap(call =>
+        call.argument.flatMap(a => pathOf(a).map(ToPath(a, call, _, overwrites = true)))
+    )
+    (pathWrites.filter(_.overwrites) ++ unsets).groupBy(_.path.variable)
+
+  /** The replacements of a single element of an array or a property of an object that is read in
+    * the method. A property that is written under a second name of the object is written by another
+    * definition.
+    */
+  private val partReplacements: Map[String, List[ToPath]] =
+    lazy val propertiesRead =
+        calls.filter(c => isRead(c) && givesWhatWasWritten(c)).flatMap(pathOf).toSet
+    replacements.map((variable, writes) =>
+        variable -> writes.filter(w =>
+            isElement(w.path) || w.path.keys.nonEmpty && propertiesRead.exists(
+              w.path.isCertainPrefixOf
+            )
+        )
+    ).filter(_._2.nonEmpty)
 
   private val variableWrites: List[ToVariables] = calls.flatMap { call =>
       if call.name.startsWith(Operators.assignment) then
@@ -165,8 +189,8 @@ private[reachingdef] class PhpDefUse(
     def isLive(w: Write): Boolean =
         w.definition != use && numbers.get(w.definition).exists(live.contains)
     def replacedAfter(call: Call): Boolean =
-        named.exists(w =>
-            w.overwrites && w.call != call && w.path.isCertainPrefixOf(path) && isLive(w) &&
+        replacements.getOrElse(path.variable, Nil).exists(w =>
+            w.call != call && w.path.isCertainPrefixOf(path) && isLive(w) &&
                 dominates(w.call, node) && !order.after(w.call).contains(call)
         )
 
@@ -193,6 +217,33 @@ private[reachingdef] class PhpDefUse(
 
     fromElements ++ fromVariables
   end reachingPath
+
+  /** Whether `use` at `node` reads an element or a property that has been written by name, or
+    * removed, on every path since `definition`: nothing of `$a = $_GET` is in `$a["x"]` after
+    * `$a["x"] = 1`.
+    */
+  def isReplaced(definition: StoredNode, use: StoredNode, node: StoredNode): Boolean =
+      use match
+        case read: Expression if partReplacements.nonEmpty =>
+            pathOf(outermost(read)).exists { path =>
+                partReplacements.getOrElse(path.variable, Nil).exists(w =>
+                    w.path.isCertainPrefixOf(path) && (
+                      if w.definition == definition then w.call.name == Unset
+                      else
+                        w.call != node && dominates(w.call, node) && isOver(definition, w.call)
+                    )
+                )
+            }
+        case _ => false
+
+  /** Whether `definition` is made before `call` runs, and not again after it. */
+  private def isOver(definition: StoredNode, call: Call): Boolean =
+    val at = definition match
+      case e: Expression if pathOf(e).isDefined => e.inCall.nextOption()
+      case c: Call                              => Some(c)
+      case _                                    => None
+    definition.isInstanceOf[MethodParameterIn] ||
+    at.exists(c => c != call && !order.after(call).contains(c))
 
   private def hasPrefixWrites(named: List[ToPath], path: Path): Boolean =
       named.exists(w => w.path.keys.nonEmpty && w.path.keys.size < path.keys.size)
@@ -246,22 +297,53 @@ private[reachingdef] class PhpDefUse(
         case n: CfgNode if n.method == method        => order.dominatorsOf(n).contains(call)
         case _                                       => false
 
-  /** Whether the definition and the use name the same variable only because one of them is a `$$x`,
-    * which php2atom writes as the identifier `x` with the code `$$x`.
-    */
-  def confusesNames(use: StoredNode, definition: StoredNode): Boolean =
-      isNamedAtRunTime(use) != isNamedAtRunTime(definition)
-
   val isTrivial: Boolean =
-      !hasUncertainWrites && !hasUncertainReads && !calls.exists(c =>
+      !hasUncertainWrites && !hasUncertainReads && partReplacements.isEmpty && !calls.exists(c =>
           c.name == "compact" || c.name == "get_defined_vars"
       ) && !method.ast.isIdentifier.exists(isNamedAtRunTime)
 end PhpDefUse
 
-private[reachingdef] object PhpDefUse:
+private[dataflowengineoss] object PhpDefUse:
+
+  private val declaredByGraph = java.util.Collections.synchronizedMap(
+    new java.util.WeakHashMap[overflowdb.Graph, Option[scala.Predef.Set[String]]]()
+  )
+
+  /** The properties that the classes of the project declare, or None where no class has a `__get`.
+    */
+  private def declaredBesideMagic(graph: overflowdb.Graph): Option[scala.Predef.Set[String]] =
+      declaredByGraph.computeIfAbsent(
+        graph,
+        graph =>
+          val cpg = Cpg(using graph)
+          Option.when(cpg.method.nameExact("__get").nonEmpty)(cpg.member.name.toSet)
+      )
+
+  /** Whether the read of a property, or of an element in it, calls no `__get`, which may give
+    * something else.
+    */
+  @tailrec
+  private def givesWhatWasWritten(read: Expression): Boolean =
+      read match
+        case access: Call if access.name == Operators.fieldAccess =>
+            declaredBesideMagic(access.graph).forall(declared =>
+                access.argumentOption(2).exists {
+                    case field: FieldIdentifier => declared.contains(field.canonicalName)
+                    case _                      => false
+                }
+            ) && (access.argumentOption(1) match
+              case Some(inner: Call) => givesWhatWasWritten(inner)
+              case _                 => true
+            )
+        case access: Call if access.name == Operators.indexAccess =>
+            access.argumentOption(1) match
+              case Some(inner) => givesWhatWasWritten(inner)
+              case None        => false
+        case _ => true
 
   private val ParseStr           = scala.Predef.Set("parse_str", "mb_parse_str")
   private val NeverWrittenByName = scala.Predef.Set("this", "GLOBALS")
+  private val Unset              = "unset"
 
   /** `$a["b"][$k]->c`: a variable and the elements and properties read from it, `None` for a key
     * that is not a constant.
@@ -278,19 +360,41 @@ private[reachingdef] object PhpDefUse:
     def isCertainPrefixOf(other: Path): Boolean =
         variable == other.variable && keys.forall(_.isDefined) && other.keys.startsWith(keys)
 
+  /** Whether the path leads to an element of an array by constant keys, and not to a property,
+    * which an object may have under a second name.
+    */
+  private def isElement(path: Path): Boolean =
+      path.keys.nonEmpty && path.keys.forall(_.exists(!_.startsWith("->")))
+
   def pathOf(expr: StoredNode): Option[Path] =
       expr match
         case i: Identifier if !isNamedAtRunTime(i) => Some(Path(i.name, Nil))
         case c: Call if c.name == Operators.indexAccess =>
-            c.argumentOption(1).flatMap(pathOf).map(p =>
-                p.copy(keys = p.keys :+ c.argumentOption(2).flatMap(literalValue))
-            )
+            c.argumentOption(1).flatMap(pathOf).map(p => p.copy(keys = p.keys :+ keyOf(c)))
         case c: Call if c.name == Operators.fieldAccess =>
-            val field = c.argumentOption(2).collect { case f: FieldIdentifier =>
-                s"->${f.canonicalName}"
-            }
-            c.argumentOption(1).flatMap(pathOf).map(p => p.copy(keys = p.keys :+ field))
+            c.argumentOption(1).flatMap(pathOf).map(p => p.copy(keys = p.keys :+ keyOf(c)))
         case _ => None
+
+  /** The element or property that the access reads, if it is known. */
+  private def keyOf(access: Call): Option[String] =
+      access.argumentOption(2).flatMap {
+          case f: FieldIdentifier if access.name == Operators.fieldAccess =>
+              Some(s"->${f.canonicalName}")
+          case key if access.name == Operators.indexAccess => literalValue(key)
+          case _                                           => None
+      }
+
+  /** The elements that lead from `base`, any expression, to `part`, an access into it. */
+  def keysBetween(base: Expression, part: Expression): List[Option[String]] =
+    @tailrec
+    def from(at: Expression, keys: List[Option[String]]): List[Option[String]] =
+        at match
+          case access: Call if access != base =>
+              access.argumentOption(1) match
+                case Some(inner) => from(inner, keyOf(access) :: keys)
+                case None        => keys
+          case _ => keys
+    from(part, Nil)
 
   def literalValue(expr: StoredNode): Option[String] =
       expr match
@@ -337,7 +441,8 @@ private[reachingdef] object PhpDefUse:
     Option.when(keyed.size == calls.size && !unpacks)(keyed.toMap)
 
   /** What a read of an element sees of `$a = ["x" => 1, "y" => ["z" => 2]]`: only the element, and
-    * nothing when the array has none of that key. Any other definition is seen as it is.
+    * nothing when the array has none of that key. The same goes for a property of `$a = (object)
+    * ["x" => 1]`. Any other definition is seen as it is.
     */
   def elementSeen(definition: StoredNode, read: StoredNode): Option[StoredNode] =
     def find(
@@ -347,17 +452,37 @@ private[reachingdef] object PhpDefUse:
     ): Option[StoredNode] =
         (value, keys) match
           case (Some(array: Block), Some(key) :: rest) if !key.startsWith("->") =>
-              literalElements(array) match
-                case Some(elements) =>
-                    elements.get(key).flatMap(e => find(e, assignedTo(e), rest))
-                case None => Some(at)
+              findIn(array, key, at, rest)
+          case (Some(ObjectOf(array)), Some(s"->$property") :: rest) =>
+              findIn(array, property, at, rest)
           case _ => Some(at)
+    def findIn(
+      array: Block,
+      key: String,
+      at: StoredNode,
+      rest: List[Option[String]]
+    ): Option[StoredNode] =
+        literalElements(array) match
+          case Some(elements) => elements.get(key).flatMap(e => find(e, assignedTo(e), rest))
+          case None           => Some(at)
     (definition, read) match
-      case (i: Identifier, access: Call) if access.name == Operators.indexAccess =>
+      case (i: Identifier, access: Call)
+          if access.name == Operators.indexAccess || access.name == Operators.fieldAccess =>
           pathOf(outermost(access)).filter(_.variable == i.name).fold(Some(i)) { path =>
               find(i, assignedTo(i), path.keys)
           }
       case _ => Some(definition)
+  end elementSeen
+
+  /** The array in `(object) [...]`. */
+  private object ObjectOf:
+    def unapply(value: Expression): Option[Block] =
+        value match
+          case cast: Call
+              if cast.name == Operators.cast &&
+                  cast.argumentOption(1).exists(_.code.equalsIgnoreCase("object")) =>
+              cast.argumentOption(2).collect { case array: Block => array }
+          case _ => None
 
   /** The value that `target = value` assigns. */
   private def assignedTo(target: StoredNode): Option[Expression] =
@@ -366,9 +491,47 @@ private[reachingdef] object PhpDefUse:
             e.inCall.find(_.name == Operators.assignment).flatMap(_.argumentOption(2))
         case _ => None
 
-  /** `$o->p = v`, also of a part of the property. */
+  /** `$k` in `$a[$k] = v` */
+  def isWrittenKey(node: Expression): Boolean =
+      node.argumentIndex == 2 && !node.isInstanceOf[Literal] &&
+          node.inCall.exists(isWrittenElement) && ArgumentBinding.isPhp(node)
+
+  private val ChangesOperand = Set(
+    Operators.postIncrement,
+    Operators.postDecrement,
+    Operators.preIncrement,
+    Operators.preDecrement,
+    // `$a[] = v`
+    "array_push"
+  )
+
+  /** `$a[$k]` in `$a[$k] = v`, `$a[$k]++`, `$a[$k][] = v` and in `$a[$k]["x"] = v` */
+  @tailrec
+  def isWrittenElement(access: Call): Boolean =
+      access.name == Operators.indexAccess && access.argumentIndex == 1 &&
+          (access._argumentIn.nextOption() match
+            case Some(outer: Call)
+                if outer.name.startsWith(Operators.assignment) ||
+                    ChangesOperand.contains(outer.name) => true
+            case Some(outer: Call) => isWrittenElement(outer)
+            case _                 => false
+          )
+
+  /** `$o->p = v`, also of a part of the property, and of an object in an array: `$a[0]->p = v`. */
   def isPropertyWrite(target: StoredNode): Boolean =
-      pathOf(target).flatMap(_.keys.headOption).flatten.exists(_.startsWith("->"))
+      pathOf(target).exists(_.keys.flatten.exists(_.startsWith("->")))
+
+  /** Whether `node` is the variable, or a part of it, in a place where nothing is assigned to it.
+    */
+  def isReadOf(node: Expression, variable: String): Boolean =
+      pathOf(node).exists(_.variable == variable) && assignedBy(node).isEmpty
+
+  /** Whether `node` is a variable, or a part of one, in a place where nothing is assigned to it. */
+  def isRead(node: Expression): Boolean = pathOf(node).isDefined && assignedBy(node).isEmpty
+
+  private def assignedBy(target: Expression): Option[Call] =
+      if target.argumentIndex != 1 then None
+      else target.inCall.find(_.name.startsWith(Operators.assignment))
 
   /** Whether a definition of a parameter passed by value is not visible to the caller. */
   def staysInCallee(definition: StoredNode, param: List[MethodParameterIn]): Boolean =
@@ -384,7 +547,50 @@ private[reachingdef] object PhpDefUse:
                   access.name == Operators.indexAccess && !isPropertyWrite(access) &&
                   param.exists(p => ArrayTypes.contains(p.typeFullName.toLowerCase))
               case _ => false
-        case _ => false
+        // `sort($p)` sorts the array of the callee
+        case i: Identifier => i.inCall.exists(isWrittenBy(_, i))
+        case _             => false
+
+  /** Whether a function of PHP gives the argument, a variable, another value. */
+  def isWrittenBy(call: Call, argument: Expression): Boolean =
+      call.methodFullName == call.name &&
+          WritesVariable.get(call.name).exists(_ == argument.argumentIndex)
+
+  /** The functions of PHP that give one of their arguments, a variable, another value, and that do
+    * not change an object.
+    */
+  private val WritesVariable = scala.Predef.Map(
+    "preg_match"     -> 3,
+    "preg_match_all" -> 3,
+    "parse_str"      -> 2,
+    "similar_text"   -> 3,
+    "str_ireplace"   -> 4,
+    "str_replace"    -> 4
+  ) ++ List(
+    "array_multisort",
+    "array_pop",
+    "array_push",
+    "array_shift",
+    "array_splice",
+    "array_unshift",
+    "arsort",
+    "asort",
+    "end",
+    "krsort",
+    "ksort",
+    "natcasesort",
+    "natsort",
+    "next",
+    "prev",
+    "reset",
+    "rsort",
+    "settype",
+    "shuffle",
+    "sort",
+    "uasort",
+    "uksort",
+    "usort"
+  ).map(_ -> 1)
 
   private val ArrayTypes = scala.Predef.Set("any", "array", "?array", "mixed", "iterable")
 
@@ -412,7 +618,9 @@ private[reachingdef] object PhpDefUse:
             case _                                                  => None
         }
 
-  /** `$$name`, `${expr}`: a variable whose name is a value. */
+  /** `$$name`, `${expr}`: a variable whose name is a value. php2atom writes `$$x` as the identifier
+    * `x` with the code `$$x`, so its name alone does not tell it from `$x`.
+    */
   def isNamedAtRunTime(node: StoredNode): Boolean =
       node match
         case i: Identifier => i.code.startsWith("$$")

@@ -6,6 +6,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{GeneratedNodeStarterExt, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import io.shiftleft.semanticcpg.language.operatorextension.{allAssignmentTypes, allFieldAccessTypes}
 import io.shiftleft.semanticcpg.utils.MemberAccess.isFieldAccess
 import org.slf4j.LoggerFactory
@@ -21,7 +22,7 @@ object SourcesToStartingPoints:
 
   def sourceTravsToStartingPoints[NodeType](sourceTravs: IterableOnce[NodeType]*)
     : List[StartingPointWithSource] =
-    val fjp = new ForkJoinPool(Runtime.getRuntime.availableProcessors() / 2)
+    val fjp = new ForkJoinPool(numberOfThreads(Runtime.getRuntime.availableProcessors()))
     try
       fjp.invoke(new SourceTravsToStartingPointsTask(sourceTravs*)).distinct
     catch
@@ -29,6 +30,9 @@ object SourcesToStartingPoints:
           log.error("Unable to execute 'SourceTravsToStartingPoints` task", e); List()
     finally
       fjp.shutdown()
+
+  /** Half of the processors, but never none: a pool cannot be made with no threads. */
+  private[queryengine] def numberOfThreads(processors: Int): Int = math.max(1, processors / 2)
 
 class SourceTravsToStartingPointsTask[NodeType](sourceTravs: IterableOnce[NodeType]*)
     extends RecursiveTask[List[StartingPointWithSource]]:
@@ -106,6 +110,9 @@ class SourceToStartingPoints(src: StoredNode) extends RecursiveTask[List[CfgNode
 
   private def withFieldAndIndexAccesses(nodes: List[CfgNode]): List[CfgNode] =
       nodes.flatMap {
+          // In PHP the data dependence edges lead from the variable to the later reads of its
+          // elements, and not to those before it or after a new value.
+          case identifier: Identifier if ArgumentBinding.isPhp(identifier) => List(identifier)
           case identifier: Identifier =>
               List(identifier) ++ fieldAndIndexAccesses(identifier)
           case x => List(x)

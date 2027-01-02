@@ -9,6 +9,7 @@ import io.appthreat.x2cpg.passes.callgraph.{
     FunctionPointerCallLinker,
     MethodRefLinker,
     PhpCallLinker,
+    RubyBlockLinker,
     StaticCallLinker
 }
 import io.shiftleft.semanticcpg.layers.{LayerCreator, LayerCreatorContext, LayerCreatorOptions}
@@ -26,6 +27,8 @@ object CallGraph:
         if cpg.metaData.language.headOption.contains(Languages.PHP) then new PhpCallLinker(cpg)
         else new DynamicCallLinker(cpg),
         new FunctionPointerCallLinker(cpg)
+      ) ++ Option.when(cpg.metaData.language.headOption.contains(Languages.RUBYSRC))(
+        new RubyBlockLinker(cpg)
       )
 
 class CallGraph extends LayerCreator:
@@ -37,7 +40,6 @@ class CallGraph extends LayerCreator:
     val cpg = context.cpg
     CallGraph.passes(cpg).zipWithIndex.foreach { case (pass, index) =>
         runPass(pass, context, storeUndoInfo, index)
-        System.gc()
     }
 
   // LayerCreators need one-arg constructor, because they're called by reflection from io.appthreat.console.Run

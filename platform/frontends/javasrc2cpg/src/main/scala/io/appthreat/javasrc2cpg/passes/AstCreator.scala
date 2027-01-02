@@ -79,6 +79,7 @@ import com.github.javaparser.ast.stmt.{
     IfStmt,
     LabeledStmt,
     LocalClassDeclarationStmt,
+    LocalEnumDeclarationStmt,
     LocalRecordDeclarationStmt,
     ReturnStmt,
     Statement,
@@ -197,6 +198,7 @@ import scala.jdk.OptionConverters.RichOptional
 import scala.language.{existentials, implicitConversions}
 import scala.util.{Failure, Success, Try}
 import com.github.javaparser.ast.stmt.LocalClassDeclarationStmt
+import com.github.javaparser.ast.stmt.LocalEnumDeclarationStmt
 import io.appthreat.javasrc2cpg.passes
 import io.appthreat.javasrc2cpg.scope.{NodeTypeInfo, Scope}
 import io.appthreat.javasrc2cpg.scope.Scope.ScopeVariable
@@ -1842,6 +1844,7 @@ class AstCreator(
         case x: LabeledStmt                => astsForLabeledStatement(x)
         case x: LocalClassDeclarationStmt  => astForLocalTypeDeclaration(x.getClassDeclaration)
         case x: LocalRecordDeclarationStmt => astForLocalTypeDeclaration(x.getRecordDeclaration)
+        case x: LocalEnumDeclarationStmt   => astForLocalTypeDeclaration(x.getEnumDeclaration)
         case x: ReturnStmt                 => astForReturnNode(x)
         case x: SwitchStmt                 => astsForSwitchStatement(x)
         case x: SynchronizedStmt           => Seq(astForSynchronizedStatement(x))

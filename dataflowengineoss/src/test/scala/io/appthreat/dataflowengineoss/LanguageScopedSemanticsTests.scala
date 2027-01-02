@@ -1,7 +1,12 @@
 package io.appthreat.dataflowengineoss
 
 import io.appthreat.dataflowengineoss.semantics.{JavaFrameworkSemantics, PhpFrameworkSemantics}
-import io.appthreat.dataflowengineoss.semanticsloader.{FlowMapping, ParameterNode, Semantics}
+import io.appthreat.dataflowengineoss.semanticsloader.{
+    FlowMapping,
+    ParameterNode,
+    PassThroughMapping,
+    Semantics
+}
 import io.shiftleft.codepropertygraph.generated.{Languages, Operators}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -14,7 +19,11 @@ import org.scalatest.wordspec.AnyWordSpec
   */
 class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
-  private val phpSanitizerNames = PhpFrameworkSemantics.allSanitizerNames
+  private val phpSanitizerNames   = PhpFrameworkSemantics.allSanitizerNames
+  private val phpPartsOfArguments = PhpFrameworkSemantics.Php.partsOfArguments
+
+  /** What a call maps that reads its arguments by value and returns nothing of them. */
+  private val keptArguments = (1 to 4).map(i => FlowMapping(i, i)).toList
 
   /** C summaries whose bare names are the most likely to collide with a user function of the same
     * name in a non-C graph.
@@ -124,9 +133,46 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
       "return the PHP sanitizer flows for a PHP graph" in {
           val flows = DefaultSemantics.flowsForLanguage(Languages.PHP)
-          flows.map(_.methodFullName).toSet shouldBe phpSanitizerNames
-          // A sanitizer must declare no mapping at all, otherwise taint would flow to the return value.
-          flows.foreach(_.mappings shouldBe List.empty)
+          val (parts, others) =
+              flows.partition(f => phpPartsOfArguments.contains(f.methodFullName))
+          val sanitizers = others.filter(f => phpSanitizerNames.contains(f.methodFullName))
+          sanitizers.map(_.methodFullName).toSet shouldBe phpSanitizerNames
+          // A mapping to the return value would let taint through.
+          sanitizers.foreach(_.mappings shouldBe keptArguments)
+          parts.map(_.methodFullName).toSet shouldBe phpPartsOfArguments.keySet
+          parts.foreach(f =>
+              f.mappings shouldBe keptArguments ++
+                  phpPartsOfArguments(f.methodFullName).map(FlowMapping(_, -1))
+          )
+      }
+
+      "give a PHP graph one rule for each function that takes its arguments by value" in {
+          val php    = PhpFrameworkSemantics.Php
+          val flows  = DefaultSemantics.flowsForLanguage(Languages.PHP)
+          val byName = flows.groupBy(_.methodFullName)
+          // A second rule for a name would take the place of the first.
+          byName.filter(_._2.size > 1).keySet shouldBe empty
+          val byValue = php.functionsByValue -- phpSanitizerNames -- phpPartsOfArguments.keySet
+          (byName.keySet should contain).allElementsOf(
+            byValue ++ php.functionsWritingArgument.keySet
+          )
+          byValue.foreach(name =>
+              withClue(s"$name must write no argument: ") {
+                  byName(name).flatMap(_.mappings) shouldBe List(PassThroughMapping)
+              }
+          )
+          byName("preg_match").flatMap(_.mappings) should contain(FlowMapping(2, 3))
+      }
+
+      "keep the PHP rules from the graphs of other languages" in {
+          val php = PhpFrameworkSemantics.Php
+          // `sprintf` and `strlen` are also names of the C library, whose rules are its own.
+          Seq(Languages.PYTHONSRC, Languages.RUBYSRC, Languages.JSSRC, Languages.JAVASRC).foreach {
+              language =>
+                val names = DefaultSemantics.flowsForLanguage(language).map(_.methodFullName)
+                names.filter(php.functionsByValue.contains) shouldBe empty
+                names should not contain "encaps"
+          }
       }
 
       "return the C library flows for C/C++ graphs" in {
@@ -190,11 +236,17 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
       }
 
       "return nothing for graphs of other languages" in {
-          Seq(Languages.PYTHONSRC, Languages.RUBYSRC).foreach { language =>
-              withClue(s"$language must not receive PHP, Java or C flows: ") {
-                  DefaultSemantics.flowsForLanguage(language) shouldBe List.empty
-              }
-          }
+          DefaultSemantics.flowsForLanguage(Languages.PYTHONSRC) shouldBe List.empty
+      }
+
+      "give Ruby graphs the flows of Ruby's operators and no others" in {
+          val flows = DefaultSemantics.flowsForLanguage(Languages.RUBYSRC)
+          flows.map(_.methodFullName).filterNot(_.startsWith("<operator>")) shouldBe List.empty
+          // the element read at an index is not made of the index
+          flows.find(_.methodFullName == Operators.indexAccess).toList.flatMap(_.mappings)
+              .collect { case FlowMapping(ParameterNode(src, _), ParameterNode(dst, _)) =>
+                  src -> dst
+              } shouldBe List(1 -> -1, 2 -> 2)
       }
 
       "give JavaScript graphs the template-literal and fetch mappings and nothing of the other languages" in {
@@ -252,11 +304,11 @@ class LanguageScopedSemanticsTests extends AnyWordSpec with Matchers:
 
   "phpSemantics" should {
 
-      "declare every PHP sanitizer as taint clearing" in {
+      "give nothing of an argument to the result of a PHP sanitizer, and keep the argument" in {
           val semantics = DefaultSemantics.phpSemantics()
           phpSanitizerNames.foreach { name =>
               withClue(s"$name must be declared for PHP: ") {
-                  semantics.forMethod(name).map(_.mappings) shouldBe Some(List.empty)
+                  semantics.forMethod(name).map(_.mappings) shouldBe Some(keptArguments)
               }
           }
       }

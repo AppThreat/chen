@@ -1247,4 +1247,23 @@ class ControlStructureTests extends PhpCode2CpgFixture:
           echoCall.code shouldBe "echo $val"
       }
   }
+
+  "a foreach over the result of a call has that call once" in {
+      val cpg = code("""<?php
+      |function f(Repo $r) {
+      |  foreach ($r->all() as $k => $v) { echo $v; }
+      |  foreach ($this->r->some(g()) as &$v) { echo $v; }
+      |}
+      |""".stripMargin)
+      cpg.call.name("all", "some", "g").code.l.sorted shouldBe List(
+        "$r->all()",
+        "$this->r->some(g())",
+        "g()"
+      )
+      cpg.controlStructure.code("foreach.*").code.l shouldBe List(
+        "foreach ($r->all() as $k => $v)",
+        "foreach ($this->r->some(g()) as &$v)"
+      )
+  }
+
 end ControlStructureTests

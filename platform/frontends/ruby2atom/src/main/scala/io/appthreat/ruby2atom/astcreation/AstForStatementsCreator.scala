@@ -30,8 +30,11 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
       case node: MethodAccessModifier => astForMethodAccessModifier(node)
       case node: SingletonMethodDeclaration =>
           withTypedLocals(node)(astForSingletonMethodDeclaration(node))
-      case node: MultipleAssignment     => node.assignments.map(astForExpression)
-      case node: BreakExpression        => astForBreakExpression(node) :: Nil
+      case node: MultipleAssignment => node.assignments.map(astForExpression)
+      case node: BreakExpression    =>
+          // in a loop, the value of `break v` is evaluated first
+          val value = if loopDepth == 0 then None else node.value
+          value.toList.flatMap(astsForStatement) :+ astForBreakExpression(node)
       case node: SingletonStatementList => astForSingletonStatementList(node)
       case node: AliasStatement         => astForAliasStatement(node)
       case _                            => astForExpression(node) :: Nil
@@ -135,7 +138,7 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
 
   protected def astForDoBlock(block: Block & RubyExpression): Seq[Ast] =
       if closureToRefs.contains(block) then
-        closureToRefs(block).map(x => Ast(x.copy))
+        closureToRefs(block).map(ref => astForMethodReference(copyOfMethodReference(ref)))
       else
         val methodName = nextClosureName()
         // Create closure structures: [TypeRef, MethodRef]
@@ -158,7 +161,32 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
     val returnNode_  = returnNode(node, code(node))
     returnAst(returnNode_, argumentAsts)
 
+  /** How many loops of the current method or block surround the code being lowered. */
+  private var loopDepth = 0
+
+  /** Lowers the body of a loop, in which `next` and `break` belong to the loop. */
+  protected def inLoop[T](body: => T): T = atLoopDepth(loopDepth + 1)(body)
+
+  /** Lowers the body of a method or a block, which no loop around it has a `next` of. */
+  protected def outsideLoops[T](body: => T): T = atLoopDepth(0)(body)
+
+  private def atLoopDepth[T](depth: Int)(body: => T): T =
+    val around = loopDepth
+    loopDepth = depth
+    try body
+    finally loopDepth = around
+
+  /** `next v` and `break v` end a block: `v` is what the block hands back, or what the call of the
+    * method that was given the block returns.
+    */
+  private def astForEndOfBlock(node: RubyExpression, value: Option[RubyExpression]): Ast =
+    val nil = StaticLiteral(getBuiltInType(Defines.NilClass))(node.span.spanStart("nil"))
+    astForReturnExpression(ReturnExpression(value.getOrElse(nil) :: Nil)(node.span))
+
   protected def astForNextExpression(node: NextExpression): Ast =
+      if loopDepth == 0 then astForEndOfBlock(node, node.value) else astForContinue(node)
+
+  private def astForContinue(node: NextExpression): Ast =
     val nextNode = NewControlStructure()
         .controlStructureType(ControlStructureTypes.CONTINUE)
         .lineNumber(line(node))
@@ -203,14 +231,14 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
 
           expr match
             case x @ OperatorAssignment(lhs, op, rhs) =>
-                val loweredAssignment = lowerAssignmentOperator(lhs, rhs, op, x.span)
+                val loweredAssignment = lowerValueOfAssignmentOperator(lhs, rhs, op, x.span)
                 astsForStatement(transform(loweredAssignment))
             case x =>
                 astsForStatement(transform(expr))
       case node: MemberCallWithBlock => returnAstForRubyCall(node)
       case node: SimpleCallWithBlock => returnAstForRubyCall(node)
       case _: (LiteralExpr | BinaryExpression | UnaryExpression | SimpleIdentifier | SelfIdentifier | IndexAccess |
-              Association | YieldExpr | RubyCall | RubyFieldIdentifier | HereDocNode | Unknown) =>
+              Association | YieldExpr | RubyCall | RubyFieldIdentifier | HereDocNode | ProcOrLambdaExpr | Unknown) =>
           astForReturnExpression(ReturnExpression(List(node))(node.span)) :: Nil
       case node: SingleAssignment =>
           astForSingleAssignment(node) :: List(
@@ -220,7 +248,9 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
           )
       case node: DefaultMultipleAssignment =>
           astsForStatement(node) ++ astsForImplicitReturnStatement(
-            ArrayLiteral(node.assignments.map(_.lhs))(node.span)
+            ArrayLiteral(
+              node.assignments.map(_.lhs).filterNot(_.text.startsWith("<tmp-"))
+            )(node.span)
           )
       case node: GroupedParameterDesugaring =>
           // If the desugaring is the last expression, then we should return nil
@@ -237,19 +267,20 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
       case ret: ReturnExpression => astForReturnExpression(ret) :: Nil
       case node: (MethodDeclaration | SingletonMethodDeclaration) =>
           (astsForStatement(node) :+ astForReturnMethodDeclarationSymbolName(node)).toList
-      case stmtList: StatementList
-          if stmtList.statements.lastOption.exists(_.isInstanceOf[ReturnExpression]) =>
-          stmtList.statements.map(astForExpression)
-      case StatementList(stmts) =>
+      // `begin ... end`, or several statements in parentheses, have the value of the last one
+      case StatementList(stmts :+ last) =>
+          stmts.flatMap(astsForStatement) ++ astsForImplicitReturnStatement(last)
+      case _: StatementList =>
           val nilReturnSpan    = node.span.spanStart("return nil")
           val nilReturnLiteral = StaticLiteral(Defines.NilClass)(nilReturnSpan)
-          stmts.map(astForExpression) ++ astsForImplicitReturnStatement(nilReturnLiteral)
+          astsForImplicitReturnStatement(nilReturnLiteral)
       case x: RangeExpression =>
           astForReturnRangeExpression(x) :: Nil
       case node: AccessModifier =>
           val simpleIdent = node.toSimpleIdentifier
           val simpleCall  = SimpleCall(simpleIdent, List.empty)(simpleIdent.span)
           astForReturnExpression(ReturnExpression(List(simpleCall))(node.span)) :: Nil
+      case AccessModifiedMethod(_, method) => astsForImplicitReturnStatement(method)
       case node: MethodAccessModifier =>
           val simpleIdent = node.toSimpleIdentifier
 
@@ -302,6 +333,9 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
       returnAst(returnNode(node, code(node)), List(astForMemberAccess(node)))
 
   protected def astForBreakExpression(node: BreakExpression): Ast =
+      if loopDepth == 0 then astForEndOfBlock(node, node.value) else astForBreak(node)
+
+  private def astForBreak(node: BreakExpression): Ast =
     val _node = NewControlStructure()
         .controlStructureType(ControlStructureTypes.BREAK)
         .lineNumber(line(node))
@@ -328,8 +362,12 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
           case (head: ControlFlowClause) :: Nil    => clauseReturningLastExpression(head) :: Nil
           case (head: ControlFlowStatement) :: Nil => transform(head) :: Nil
           case (head: ReturnExpression) :: Nil     => head :: Nil
-          case head :: Nil  => ReturnExpression(head :: Nil)(head.span) :: Nil
-          case Nil          => List.empty
+          case (head: StatementList) :: Nil        => returnLastNode(head, transform) :: Nil
+          case head :: Nil => ReturnExpression(head :: Nil)(head.span) :: Nil
+          // a branch without statements has the value nil
+          case Nil =>
+              val nil = StaticLiteral(getBuiltInType(Defines.NilClass))(x.span.spanStart("nil"))
+              ReturnExpression(nil :: Nil)(x.span.spanStart("return nil")) :: Nil
           case head :: tail => head :: statementListReturningLastExpression(tail)
 
     def clauseReturningLastExpression(x: RubyExpression & ControlFlowClause): RubyExpression =
@@ -376,23 +414,23 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
   ): RubyExpression =
       node match
         case RescueExpression(body, rescueClauses, elseClause, ensureClause) =>
-            // Ensure never returns a value, only the main body, rescue & else clauses
+            // The value is that of the main body, or of the else clause when there is one, or of a
+            // rescue clause. Ensure never returns a value.
             RescueExpression(
-              transform(body),
+              if elseClause.isEmpty then transform(body) else body,
               rescueClauses.map(transform).collect { case x: RescueClause => x },
-              elseClause.map(transform).orElse(defaultElseBranch(node.span)).collect {
-                  case x: ElseClause => x
-              },
+              elseClause.map(transform).collect { case x: ElseClause => x },
               ensureClause
             )(node.span)
+        // A loop has the value of the `break` that ends it
         case WhileExpression(condition, body) =>
-            WhileExpression(condition, transform(body))(node.span)
+            WhileExpression(condition, withValuesOfBreaks(body, transform))(node.span)
         case DoWhileExpression(condition, body) =>
-            DoWhileExpression(condition, transform(body))(node.span)
+            DoWhileExpression(condition, withValuesOfBreaks(body, transform))(node.span)
         case UntilExpression(condition, body) =>
-            UntilExpression(condition, transform(body))(node.span)
+            UntilExpression(condition, withValuesOfBreaks(body, transform))(node.span)
         case OperatorAssignment(lhs, op, rhs) =>
-            val loweredNode = lowerAssignmentOperator(lhs, rhs, op, node.span)
+            val loweredNode = lowerValueOfAssignmentOperator(lhs, rhs, op, node.span)
             transformLastRubyNodeInControlFlowExpressionBody(
               loweredNode,
               transform,
@@ -412,7 +450,11 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
               falseBranch.map(transform).orElse(defaultElseBranch(node.span))
             )(node.span)
         case ForExpression(forVariable, iterableVariable, doBlock) =>
-            ForExpression(forVariable, iterableVariable, transform(doBlock))(node.span)
+            ForExpression(
+              forVariable,
+              iterableVariable,
+              withValuesOfBreaks(doBlock, transform)
+            )(node.span)
         case CaseExpression(expression, whenClauses, elseClause) =>
             CaseExpression(
               expression,
@@ -421,6 +463,41 @@ trait AstForStatementsCreator(implicit withSchemaValidation: ValidationMode):
             )(node.span)
         case next: NextExpression   => next
         case break: BreakExpression => break
+
+  /** Applies `transform` to the value of each `break` that ends the loop `body` is the body of. */
+  private def withValuesOfBreaks(
+    body: RubyExpression,
+    transform: RubyExpression => RubyExpression
+  ): RubyExpression =
+    def in(node: RubyExpression): RubyExpression = node match
+      case break @ BreakExpression(Some(value)) =>
+          StatementList(transform(value) :: BreakExpression()(break.span) :: Nil)(break.span)
+      case StatementList(statements) => StatementList(statements.map(in))(node.span)
+      case IfExpression(condition, thenClause, elsifClauses, elseClause) =>
+          IfExpression(condition, in(thenClause), elsifClauses.map(in), elseClause.map(in))(
+            node.span
+          )
+      case UnlessExpression(condition, trueBranch, falseBranch) =>
+          UnlessExpression(condition, in(trueBranch), falseBranch.map(in))(node.span)
+      case CaseExpression(expression, clauses, elseClause) =>
+          CaseExpression(expression, clauses.map(in), elseClause.map(in))(node.span)
+      case RescueExpression(body, rescueClauses, elseClause, ensureClause) =>
+          RescueExpression(
+            in(body),
+            rescueClauses.map(in).collect { case x: RescueClause => x },
+            elseClause.map(in).collect { case x: ElseClause => x },
+            ensureClause
+          )(node.span)
+      case RescueClause(classes, variables, thenClause) =>
+          RescueClause(classes, variables, in(thenClause))(node.span)
+      case ElsIfClause(condition, thenClause) => ElsIfClause(condition, in(thenClause))(node.span)
+      case ElseClause(thenClause)             => ElseClause(in(thenClause))(node.span)
+      case WhenClause(matches, splat, thenClause) =>
+          WhenClause(matches, splat, in(thenClause))(node.span)
+      case InClause(pattern, guard, body) => InClause(pattern, guard, in(body))(node.span)
+      case _                              => node
+    in(body)
+  end withValuesOfBreaks
 
   protected def astForAliasStatement(statement: AliasStatement): Seq[Ast] =
     val aliasMethodDecl = generateAliasMethodDecl(statement)

@@ -205,6 +205,9 @@ end AstType
 object AstType:
   def fromString(input: String): Option[AstType] = AstType.values.find(_.name == input)
 
+/** Operators that are calls in Ruby. `a && b` and `a or b` are none, so a call named `or` is one of
+  * a method: `User.where(a).or(b)`.
+  */
 object BinaryOperators:
   private val BinaryOperators: Set[String] =
       Set(
@@ -222,10 +225,6 @@ object BinaryOperators:
         ">",
         ">=",
         "<=>",
-        "&&",
-        "and",
-        "or",
-        "||",
         "&",
         "|",
         "^",
@@ -236,8 +235,9 @@ object BinaryOperators:
   def isBinaryOperatorName(op: String): Boolean = BinaryOperators.contains(op)
 end BinaryOperators
 
+/** `!a` and `not a` both call `!`. A call named `not` is one of a method: `User.where.not(a)`. */
 object UnaryOperators:
   private val UnaryOperators: Set[String] =
-      Set("!", "not", "~", "+", "-")
+      Set("!", "~", "+", "-", "+@", "-@")
 
   def isUnaryOperatorName(op: String): Boolean = UnaryOperators.contains(op)

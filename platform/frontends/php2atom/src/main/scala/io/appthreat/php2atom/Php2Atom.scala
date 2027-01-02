@@ -55,6 +55,7 @@ class Php2Atom extends X2CpgFrontend[Config]:
         ).createAndApply()
         new ConfigFileCreationPass(cpg).createAndApply()
         new AstParentInfoPass(cpg).createAndApply()
+        new GlobalFunctionPass(cpg).createAndApply()
         new AnyTypePass(cpg).createAndApply()
         TypeNodePass.withTypesFromCpg(cpg).createAndApply()
         LocalCreationPass.allLocalCreationPasses(cpg).foreach(_.createAndApply())

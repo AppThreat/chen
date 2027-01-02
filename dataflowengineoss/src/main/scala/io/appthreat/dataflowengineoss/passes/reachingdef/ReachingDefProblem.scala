@@ -4,6 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EdgeTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import io.shiftleft.semanticcpg.utils.MemberAccess.{isFieldAccess, isGenericMemberAccessName}
 import org.slf4j.{Logger, LoggerFactory}
 
@@ -49,7 +50,20 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
   private val firstOutputParam = firstParam.flatMap(_.asOutput.headOption)
   private val lastOutputParam  = method.parameter.sortBy(_.index).asOutput.lastOption
 
-  private val lastActualCfgNode = exitNode._cfgIn.nextOption()
+  private val isPhp  = ArgumentBinding.isPhp(method)
+  private val isRuby = ArgumentBinding.isRuby(method)
+
+  /** The nodes before the exit. All of them are known for PHP, where a method may return early in
+    * one place and write a property of its object in another, and those that can be reached for
+    * Ruby, where a method ends at an early `return` or `next` as well as at its end. For other
+    * languages it is one of them.
+    */
+  private val lastActualCfgNodes: List[StoredNode] =
+      if isPhp then exitNode._cfgIn.l
+      else if isRuby then
+        val reached = method.reversePostOrder.map(_.id).toSet
+        exitNode._cfgIn.filter(n => reached.contains(n.id)).toList
+      else exitNode._cfgIn.nextOption().toList
 
   val allNodesReversePostOrder: List[StoredNode] =
       List(entryNode) ++ method.parameter.toList ++ method.reversePostOrder.toList.filter(x =>
@@ -103,13 +117,20 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
           case param: MethodParameterIn => param -> previousParamOrEntry(param)
           case paramOut: MethodParameterOut =>
               paramOut -> previousOutputParamOrLastNodeOfBody(paramOut)
+          // the first node of the body follows itself when the body starts with a loop
           case n: CfgNode if method.cfgFirst.headOption.contains(n) =>
-              n -> List(lastParam.getOrElse(method))
+              n -> (lastParam.getOrElse(method) :: loopsBackTo(n))
           case n if n == exitNode     => n -> lastOutputParamOrLastNodeOfBody()
           case n @ (cfgNode: CfgNode) => n -> cfgNode.cfgPrev.l
           case n =>
               n -> List()
       }.toMap
+
+  /** The nodes of a PHP or Ruby method from which a loop goes back to the first node of its body:
+    * `foreach ($a as $k => $v) { $this->$k = $v; }` may be all there is to a method.
+    */
+  private def loopsBackTo(first: CfgNode): List[StoredNode] =
+      if isPhp || isRuby then first.cfgPrev.filterNot(_ == method).l else Nil
 
   private def firstParamOrBody(n: Method): List[StoredNode] =
       if firstParam.isDefined then
@@ -151,6 +172,8 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
           case _: Exception => List.empty
     if successors == List(exitNode) && firstOutputParam.isDefined then
       List(firstOutputParam.get)
+    else if (isPhp || isRuby) && firstOutputParam.isDefined then
+      successors.map(next => if next == exitNode then firstOutputParam.get else next)
     else
       successors
 
@@ -162,11 +185,11 @@ class ReachingDefFlowGraph(val method: Method) extends FlowGraph[StoredNode]:
   private def previousOutputParamOrLastNodeOfBody(paramOut: MethodParameterOut): List[StoredNode] =
     val prevParam = paramOut.method.parameter.index(paramOut.index - 1).asOutput.headOption
     if prevParam.isDefined then prevParam.toList
-    else lastActualCfgNode.toList
+    else lastActualCfgNodes
 
   private def lastOutputParamOrLastNodeOfBody(): List[StoredNode] =
       if lastOutputParam.isDefined then lastOutputParam.toList
-      else lastActualCfgNode.toList
+      else lastActualCfgNodes
 end ReachingDefFlowGraph
 
 /** For each node of the graph, this transfer function defines how it affects the propagation of
@@ -178,6 +201,8 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
   private val nodeToNumber = flowGraph.nodeToNumber
 
   val method: Method = flowGraph.method
+
+  private val isPhp = ArgumentBinding.isPhp(method)
 
   val gen: Map[StoredNode, mutable.BitSet] =
       initGen(method).withDefaultValue(mutable.BitSet())
@@ -285,13 +310,50 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
     * (`store.put(value)`).
     */
   private def isUnchangedByCall(argument: Expression): Boolean =
-      staticReceivers.isUnchangedByCall(argument) || (argument match
-        case c: Call =>
-            (c.argumentIndex > 0 || c.argumentName.isDefined) &&
-            !c.name.startsWith("<operator>") && callsByCode.getOrElse(c.code, 0) <= 1
-        case i: Identifier => PackageImports.isUnchangedByCall(i)
-        case _             => false
-      )
+      isRuby && RubyDefUse.isUnchangedByCall(argument) ||
+          staticReceivers.isUnchangedByCall(argument) || (argument match
+            case c: Call =>
+                (c.argumentIndex > 0 || c.argumentName.isDefined) &&
+                !c.name.startsWith("<operator>") && callsByCode.getOrElse(c.code, 0) <= 1
+            case i: Identifier => PackageImports.isUnchangedByCall(i)
+            case _             => false
+          )
+
+  private lazy val isRuby = ArgumentBinding.isRuby(method)
+
+  private def textOf(call: Call): String =
+      if isRuby then RubyDefUse.textOf(call) else call.code
+
+  /** The reads and writes of elements and attributes in a Ruby method, by the object around them.
+    */
+  private lazy val partsByObject: Map[String, List[Call]] =
+      if !isRuby then Map.empty
+      else
+        method.call.filter(c => isFieldAccess(c.name) || c.name == Operators.indexAccess).l
+            .flatMap(c => RubyDefUse.objectsAround(c).map(o => RubyDefUse.textOf(o) -> c))
+            .groupMap(_._1)(_._2)
+
+  /** What an assignment to a Ruby variable replaces along with it: `list[0]` in `list = []`. */
+  private def partsOf(assigned: Expression): Iterator[Call] =
+      if isRuby && RubyDefUse.isAssigned(assigned) then
+        partsByObject.getOrElse(RubyDefUse.textOf(assigned), Nil).iterator
+      else Iterator.empty
+
+  /** `list.clear`, which the frontend writes as an access, leaves nothing in the list. */
+  private def killsOfClear(
+    allIdentifiers: Map[String, List[CfgNode]]
+  ): List[(StoredNode, mutable.BitSet)] =
+      if !isRuby then Nil
+      else
+        method.call.filter(RubyDefUse.emptiesReceiver).l.flatMap { cleared =>
+            cleared.argumentOption(1).collect { case i: Identifier =>
+                val old =
+                    allIdentifiers.getOrElse(i.name, Nil) ++ partsByObject.getOrElse(i.name, Nil)
+                cleared -> mutable.BitSet(old.collect {
+                    case x if nodeToNumber.contains(x) => Definition.fromNode(x, nodeToNumber)
+                }*)
+            }
+        }
 
   private lazy val staticReceivers = StaticReceivers(method)
 
@@ -357,7 +419,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
               .filter { call =>
                   call != null && call.code != null
               }
-              .groupBy(_.code)
+              .groupBy(textOf)
               .withDefaultValue(List.empty[Call])
         catch
           case _: Exception => Map.empty[String, List[Call]].withDefaultValue(List.empty[Call])
@@ -381,7 +443,9 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                 if call != null && call.name == Operators.fieldAccess && call.ast != null then
                   val identifiers = call.ast.isIdentifier
                   if identifiers != null then
-                    identifiers.name.toSet.foreach { name =>
+                    // a new `$k` does not take away what was written to `$this->$k`
+                    val written = if isPhp then PhpDefUse.pathOf(call).map(_.variable) else None
+                    written.fold(identifiers.name.toSet)(Set(_)).foreach { name =>
                         results.put(name, call :: results.getOrElse(name, Nil))
                     }
               catch
@@ -395,7 +459,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
     // We filter out field accesses to ensure that they propagate
     // taint unharmed.
 
-    method.call
+    val kills = method.call
         .filterNot { call =>
             try
               call == null || isGenericMemberAccessName(call.name)
@@ -410,7 +474,7 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                   // If we can't process this call, return empty kill set
                   call -> mutable.BitSet()
         }
-        .toMap
+    (kills ++ killsOfClear(allIdentifiers)).toMap
   end initKill
 
   /** The only way in which a call can kill another definition is by generating a new definition for
@@ -445,10 +509,15 @@ class ReachingDefTransferFunction(flowGraph: ReachingDefFlowGraph)
                 catch
                   case _: Exception => Iterator.empty
 
-            sameIdentifiers ++ sameObjects
+            sameIdentifiers ++ sameObjects ++ partsOf(identifier)
         case call: Call =>
-            allCalls(call.code).iterator
-                .filter(x => x.id != call.id)
+            // `self.name` in Ruby can be the attribute that is assigned and a call that reads it
+            // and `list[i]` is another element once `i` has changed
+            (if isRuby && RubyDefUse.hasComputedKey(call) then Iterator.empty
+             else
+               allCalls(textOf(call)).iterator
+                   .filter(x => x.id != call.id && (!isRuby || x.name == call.name))
+            ) ++ partsOf(call)
         case _ => Iterator.empty
       definedNodes
           // It can happen that the CFG is broken and contains isolated nodes,

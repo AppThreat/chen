@@ -343,16 +343,16 @@ class CallSiteShapesTests extends PhpCode2CpgFixture:
           val cpg = code("""<?php
               |namespace App;
               |use Ramsey\Uuid\Uuid;
-              |$r = Uuid::uuid4() |> strval(...) |> (new Logger(...)) |> abs(...);
+              |$r = Uuid::uuid4() |> collect(...) |> (new Logger(...)) |> abs(...);
               |""".stripMargin)
           cpg.call.name("uuid4").methodFullName.l shouldBe List("Ramsey\\Uuid\\Uuid::uuid4")
           // unqualified in a namespace: the namespace's function, else the global one
-          cpg.call.name("strval").methodFullName.l shouldBe List("App\\strval")
-          cpg.call.name("strval").dynamicTypeHintFullName.l shouldBe List("strval")
+          cpg.call.name("collect").methodFullName.l shouldBe List("App\\collect")
+          cpg.call.name("collect").dynamicTypeHintFullName.l shouldBe List("collect")
           cpg.call.name("abs").methodFullName.l shouldBe List("abs")
           cpg.call.name("__construct").methodFullName.l shouldBe List("App\\Logger->__construct")
           // the left side is the call's argument
-          cpg.call.name("strval").argument.argumentIndex(1).code.l shouldBe List(
+          cpg.call.name("collect").argument.argumentIndex(1).code.l shouldBe List(
             "Ramsey\\Uuid\\Uuid::uuid4()"
           )
       }

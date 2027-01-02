@@ -71,6 +71,7 @@ object DefaultSemantics:
         case lang if JvmLanguages.contains(lang) =>
             javaRequestReaderFlows
         case Languages.JSSRC | Languages.JAVASCRIPT => javaScriptFlows
+        case Languages.RUBYSRC                      => rubyFlows
         case _                                      => List.empty
 
   /** JavaScript: a template literal (`<operator>.formatString(quasi, value, quasi, ...)`) is built
@@ -88,6 +89,29 @@ object DefaultSemantics:
         // chain's result comes from its receiver
         F("fetch", List((0, -1), (1, -1)))
       )
+
+  /** Ruby's operators make a new value of their operands and leave these as they are. As in
+    * [[javaScriptFlows]], parts beyond the 40th are left to the default. The index of an element is
+    * read, `Dir[path]` and `f[x]` being calls, and is not part of the element.
+    */
+  private def rubyFlows: List[FlowSemantic] =
+    val fromParts = (1 to 40).toList.map(i => (i, -1))
+    F(Operators.indexAccess, List((1, -1), (2, 2))) ::
+        List(
+          Operators.formatString,
+          Operators.formattedValue,
+          Operators.arrayInitializer,
+          Operators.logicalOr,
+          Operators.logicalAnd,
+          Operators.modulo,
+          Operators.multiplication,
+          Operators.subtraction,
+          Operators.or,
+          Operators.and,
+          Operators.range,
+          "<operator>.association",
+          "<operator>.splat"
+        ).map(F(_, fromParts))
 
   private def F = (x: String, y: List[(Int, Int)]) => FlowSemantic.from(x, y)
 
@@ -532,11 +556,11 @@ object DefaultSemantics:
 
   /** Semantic summaries for PHP framework sanitizers (Laravel, Symfony, WordPress).
     *
-    * These entries model the taint-clearing behaviour of common framework sanitizers. A sanitizer
-    * is declared with an EMPTY mapping list: because a declared semantic is authoritative, only the
-    * mappings listed propagate taint. With no mapping, the argument does NOT flow to the return, so
-    * a value that is passed through the sanitizer before reaching a sink breaks the tainted flow
-    * (see MethodFlowSummary: an undeclared parameter is treated as sanitized).
+    * These entries model the taint-clearing behaviour of common framework sanitizers. Because a
+    * declared semantic is authoritative, only the mappings listed propagate taint. No argument is
+    * mapped to the return, so a value that is passed through the sanitizer before reaching a sink
+    * breaks the tainted flow. Each argument is mapped to itself, because PHP passes it by value:
+    * after `echo esc_html($x);` the variable holds what it held before.
     *
     * The `methodFullName` values match how php2atom names free-function calls: a builtin or bare
     * function call `foo(...)` is named `foo` (its own name is used as the fullName). The names come
@@ -555,7 +579,41 @@ object DefaultSemantics:
     * added per graph by [[flowsForLanguage]].
     */
   def phpFlows: List[FlowSemantic] =
-      PhpFrameworkSemantics.allSanitizerNames.toList.sorted.map(F(_, List.empty[(Int, Int)]))
+      (PhpFrameworkSemantics.allSanitizerNames ++ PhpFrameworkSemantics.Php.dateConstructors)
+          .toList.sorted.map(F(_, keptArguments)) ++
+          PhpFrameworkSemantics.Php.partsOfArguments.toList.sortBy(_._1).map { (name, from) =>
+              F(name, keptArguments ++ from.map(_ -> -1))
+          } ++ phpOperatorFlows ++ phpFunctionFlows
+
+  private def phpFunctionFlows: List[FlowSemantic] =
+    val php   = PhpFrameworkSemantics.Php
+    val named = PhpFrameworkSemantics.allSanitizerNames ++ php.partsOfArguments.keySet
+    (php.functionsByValue.toList.map(_ -> Nil) ++ php.functionsWritingArgument)
+        .filterNot((name, _) => named.contains(name)).sortBy(_._1)
+        .map((name, written) => PTF(name, written))
+
+  /** The operators that only PHP has. Each operand flows into the result and into no other operand.
+    * `encaps` is a string with variables in it, which can have any number of parts.
+    */
+  private def phpOperatorFlows: List[FlowSemantic] =
+      List(
+        "<operator>.coalesce",
+        "<operator>.concat",
+        "<operator>.identical",
+        "<operator>.logicalXor",
+        "<operator>.notIdentical",
+        "<operator>.spaceship",
+        // `$a + $b` joins two arrays
+        Operators.plus,
+        "encaps"
+      ).map(PTF(_)) ++
+          List("<operator>.assignmentCoalesce", "<operator>.assignmentConcat")
+              .map(F(_, List((2, 1), (1, 1), (1, -1), (2, -1))))
+
+  /** The mappings of a call that leaves its arguments as they are. No PHP sanitizer has more than
+    * four parameters.
+    */
+  private def keptArguments: List[(Int, Int)] = (1 to 4).map(i => (i, i)).toList
 
   /** Request-reader summaries for Java graphs, from
     * [[io.appthreat.dataflowengineoss.semantics.JavaFrameworkSemantics.RequestReaders]]: the value

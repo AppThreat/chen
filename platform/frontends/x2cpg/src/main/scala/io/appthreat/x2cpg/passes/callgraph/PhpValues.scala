@@ -4,7 +4,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{EvaluationStrategies, ModifierTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.utils.{ArgumentBinding, PhpCallbacks}
+import io.shiftleft.semanticcpg.utils.{ArgumentBinding, Limits, PhpCallbacks, PhpConstants}
 
 import java.util.Locale
 import scala.collection.mutable
@@ -121,7 +121,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
             val result =
                 try
                   val all = compute
-                  if all.sizeIs > MaxValues then mostTelling(all) + Unknown else all
+                  if all.sizeIs <= MaxValues then all
+                  else
+                    val kept = mostTelling(all)
+                    if kept.sizeIs < all.size then kept + Unknown else all
                 finally
                   nested -= 1
                   unfinished -= key
@@ -132,12 +135,28 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
               steps = 0
             result
 
-  /** As many values as are kept, the objects and functions before the texts, of which a variable
-    * may hold any number.
+  /** As many values as are kept. Functions and arrays are kept apart from the others: an
+    * application registers its routes and handlers as `[$this, "show"]` or `"show"` in one table,
+    * which has hundreds of them. The names of classes are kept apart too, for `new $name`. Of the
+    * others, the objects whose class a `new` names come first, then the other objects, and last the
+    * texts, of which a variable may hold any number.
     */
   private def mostTelling(all: Values): Values =
-    val (texts, others) = all.partition(_.isInstanceOf[Text])
-    (others.iterator ++ texts.iterator).take(MaxValues).toSet
+    val (registered, others) = all.toList.partition {
+        case _: Function | _: Elements => true
+        case text: Text                => classes.functions(List(text)).nonEmpty
+        case _                         => false
+    }
+    val (classNames, rest) = others.partition {
+        case Text(name) => classes.isClass(name)
+        case _          => false
+    }
+    val telling = rest.sortBy {
+        case Instance(_, exact) => if exact then 0 else 1
+        case _: Text            => 3
+        case _                  => 2
+    }
+    (registered.take(MaxRegistered) ++ classNames.take(MaxValues) ++ telling.take(MaxValues)).toSet
 
   /** Forgets every answer. They may have been given before all handlers of the hooks were known. */
   def forget(): Unit =
@@ -223,6 +242,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       mutable.HashMap.empty[String, mutable.ListBuffer[(Call, Expression)]]
   private val propertyElements =
       mutable.HashMap.empty[String, mutable.ListBuffer[(Call, (Option[String], Expression))]]
+
+  /** The arrays inside of arrays that an element is written to: `$a["x"]` in `$a["x"][] = $f`. */
+  private val innerArrays =
+      mutable.LongMap.empty[mutable.ListBuffer[(Option[String], Expression)]]
   private val globalsOf      = mutable.HashMap.empty[Long, Set[String]]
   private val globalWrites   = mutable.HashMap.empty[String, mutable.ListBuffer[Expression]]
   private val checkedAgainst = mutable.HashMap.empty[Target, mutable.ListBuffer[Expression]]
@@ -325,7 +348,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         case i: Identifier if i.code.startsWith("$$") => methodsNamingAtRunTime += methodId(i)
         case i: Identifier =>
             if i.method != null && i.method.name == ConstantsMethod then
-              val cls = i.method.fullName.stripSuffix(ConstantsMethod).stripSuffix("::")
+              // `N\<clinit>` has those of a namespace, outside of any class
+              val cls = i.method.fullName.stripSuffix(ConstantsMethod) match
+                case named if named.endsWith("::") => named.stripSuffix("::")
+                case _                             => ""
               writeConstant(lower(cls), i.name, value)
             variableWrites.getOrElseUpdate(
               (methodId(i), i.name),
@@ -362,6 +388,10 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
                   mutable.ListBuffer.empty
                 ) += ((c, (key, value)))
             )
+        case c: Call if c.name == Operators.indexAccess =>
+            if !innerArrays.contains(c.id()) then
+              c.argumentOption(1).foreach(writeElement(_, literalAt(c), c))
+            innerArrays.getOrElseUpdate(c.id(), mutable.ListBuffer.empty) += ((key, value))
         case _ =>
 
   private def literalAt(access: Call): Option[String] =
@@ -417,19 +447,74 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
     val writtenElsewhere =
         variablesByReference.contains(key) || capturedByReference.contains(name) ||
             methodsNamingAtRunTime.contains(method.id()) ||
-            method.name == GlobalMethod && globalWrites.get(name).exists(_.size > written.size)
+            method.name == GlobalMethod &&
+            globalWrites.get(name).exists(_.size > written.size) && !isOwn(method, name, written)
 
     val all = assigned ++ passed ++ shared ++ captured ++
         Option.when(writtenElsewhere)(Unknown)
-    if all.exists(_.isInstanceOf[Instance]) then all
-    else
-      // `if ($x instanceof C)` is written for the objects that are one
-      val checked = checkedAgainst.get(key).toList.flatten.flatMap(of(_, depth, in)).collect {
-          case Text(cls) => classes.named(cls, method)
-      }.flatten
-      if checked.isEmpty then all
-      else (all - Open) ++ checked.map(Instance(_, exact = false))
+    val objects = all.collect { case Instance(td, _) => td }
+    // `if ($x instanceof C)` is written for the objects that are one
+    def checked = checkedAgainst.get(key).toList.flatten.flatMap(of(_, depth, in)).collect {
+        case Text(cls) => classes.named(cls, method)
+    }.flatten
+    // and so is `if (is_c($x))`, also where the objects found are others
+    val told = classesTold.getOrElse(key, Nil)
+        .filterNot(td => objects.exists(classes.related(_, td)))
+    val more = if objects.isEmpty then checked ++ told else told
+    if more.isEmpty || all.nonEmpty && all.forall(isSettled) then all
+    else (all - Open) ++ more.map(Instance(_, exact = false))
   end computeVariable
+
+  /** Whether the code of a file always gives the variable a value of its own, and nothing else can
+    * change it: the file includes no other, and no function declares the variable `global` and
+    * writes it. Scripts that run on their own often use the same names.
+    */
+  private def isOwn(file: Method, name: String, written: List[Expression]): Boolean =
+      !including.contains(file.id()) && written.exists(PhpConstants.isAlwaysDefined) &&
+          globalWrites(name).forall(value =>
+              Option(value.method).forall(_.name == GlobalMethod)
+          )
+
+  /** The methods that include a file. */
+  private lazy val including: Set[Long] =
+      cpg.call.filter(c => Includes.contains(c.name)).map(methodId).toSet
+
+  /** The functions that only tell whether their parameter is an object of a class, by name, with
+    * the position of the parameter and the class: WordPress's `is_wp_error`.
+    */
+  private lazy val classTests: Map[String, (Int, List[TypeDecl])] =
+      cpg.call.nameExact(Operators.instanceOf).flatMap { test =>
+        val method = test.method
+        for
+          tested <- test.argumentOption(1).collect { case i: Identifier => i }
+          cls    <- test.argumentOption(2).collect { case t: TypeRef => t }
+          if isFunction(method)
+          param <- parametersOf(method).get(tested.name)
+          if !variableWrites.contains((method.id(), tested.name))
+          returned = returnsOf(method)
+          if returned.nonEmpty && returned.forall(isResultOf(test, _))
+        yield lower(method.name) -> (param.index, classes.named(cls.typeFullName, method))
+      }.toMap
+
+  /** Whether it is a function with a name, not a method, a closure or the code of a file. */
+  private def isFunction(method: Method): Boolean =
+      method != null && !method.name.startsWith("<") && !method.fullName.contains("::") &&
+          !method.fullName.contains("->")
+
+  /** Whether an expression is the test, or a variable that holds nothing else. */
+  private def isResultOf(test: Call, e: Expression): Boolean =
+      e match
+        case i: Identifier =>
+            variableWrites.get((methodId(i), i.name)).exists(_.forall(_ == test))
+        case other => other == test
+
+  /** The classes that calls to the [[classTests]] name for a variable. */
+  private lazy val classesTold: Map[Target, List[TypeDecl]] =
+      classTests.toList.flatMap { case (name, (index, found)) =>
+          callsByName.getOrElse(name, Nil).filter(_.argumentOption(0).isEmpty)
+              .flatMap(_.argumentOption(index))
+              .collect { case i: Identifier => (methodId(i), i.name) -> found }
+      }.groupMap(_._1)(_._2).view.mapValues(_.flatten.distinct).toMap
 
   private val parameterCache = mutable.LongMap.empty[Map[String, MethodParameterIn]]
 
@@ -530,7 +615,9 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         val holders =
             access.argumentOption(1).fold(Nothing)(ownersOf(_, access.method, depth, in))
         val owners = holders.collect { case Instance(td, _) => td }
-        if owners.nonEmpty then
+        if name == "value" && owners.nonEmpty && owners.forall(isEnum) then
+          backingValues(access.argumentOption(1), owners, depth)
+        else if owners.nonEmpty then
           memoised(properties, (name, owners.map(_.id())), depth)(
             propertyOf(name, owners, depth + 1)
           ) ++ Option.when(holders.exists(h => !h.isInstanceOf[Instance]))(Unknown)
@@ -538,14 +625,17 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       }
 
   /** What a constant holds: `C::NAME`, `static::NAME` or `NAME`. The case of an enumeration is an
-    * object and not looked for here.
+    * object of it, whatever its backing value.
     */
   private def ofConstant(access: Call, depth: Int, in: In): Values =
     def valuesOf(cls: String, name: String): Option[Values] =
-        constants.get((cls, name)).map(_.toList.flatMap(of(_, depth)).toSet)
+        constants.get((cls, name)).map(written =>
+            PhpConstants.readBy(access, written.toList).flatMap(of(_, depth)).toSet
+        )
 
     def inherited(td: TypeDecl, name: String, seen: Set[TypeDecl]): Values =
-        if seen.contains(td) || td.code.startsWith("enum ") then Nothing
+        if seen.contains(td) then Nothing
+        else if isCase(td, name) then Set(Instance(td, exact = true))
         else
           valuesOf(lower(td.fullName), name).getOrElse(
             td.inheritsFromTypeFullName.toList.flatMap(classes.named(_, access.method))
@@ -574,6 +664,24 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         case _ => Nothing
     end if
   end ofConstant
+
+  private def isEnum(td: TypeDecl): Boolean = td.code.startsWith("enum ")
+
+  /** `E::A->value` is what the enumeration gives the case `A`, and `$e->value` that of any case. */
+  private def backingValues(base: Option[Expression], enums: Set[TypeDecl], depth: Int): Values =
+    val named = base.collect { case c: Call => c }.flatMap(memberName)
+        .filter(name => enums.exists(isCase(_, name)))
+    orNotKnown(enums.flatMap { td =>
+      val cases = named.toList match
+        case Nil  => td.member.filter(m => isCase(td, m.name)).name.l
+        case some => some
+      cases.flatMap(name => constants.get((lower(td.fullName), name)).toList.flatten)
+          .flatMap(of(_, depth))
+    })
+
+  private def isCase(td: TypeDecl, name: String): Boolean =
+      isEnum(td) &&
+          td.member.exists(m => m.name == name && m.code.startsWith("case "))
 
   /** The class before a `::`, or the objects before a `->`. */
   private def ownersOf(base: Expression, method: Method, depth: Int, in: In = None): Values =
@@ -655,6 +763,7 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
         call.argumentOption(index).fold(Nothing)(of(_, depth, in))
     def anyArgument: Values = call.argument.l.flatMap(of(_, depth, in)).toSet
     call.name match
+      case Operators.alloc       => created(call, depth, in)
       case Operators.assignment  => argument(2)
       case Operators.conditional => argument(2) ++ argument(3)
       case CoalesceAssignment | "<operator>.elvis" | "<operator>.coalesce" => anyArgument
@@ -669,7 +778,12 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
       case name if name.startsWith("<operator") => NotKnown
       case _ if call.argument.isIdentifier.exists(isPlaceholder) =>
           classes.callees(call, depth).map(Function(_)).toSet
-      case "fromCallable" => classes.functions(argument(1)).map(Function(_)).toSet
+      case "fromCallable" =>
+          val named = argument(1)
+          // the name of a function that the project does not have stays a name
+          classes.functions(named).map(Function(_)).toSet ++ named.filter(v =>
+              v.isInstanceOf[Text] && classes.functions(List(v)).isEmpty
+          )
       case "bind" if call.code.contains("Closure::") => argument(1)
       case "bindTo"                                  => argument(0)
       case "current" if call.methodFullName == "Iterator.current" =>
@@ -744,12 +858,18 @@ private[callgraph] class PhpValues(cpg: Cpg, classes: PhpValues.Classes):
                   entries.filter((k, _) => keys.isEmpty || k.isEmpty || keys.get.contains(k.get))
               // none is written under a key that was passed: the array has others too
               if matching.isEmpty && !isWritten then
-                NotKnown ++ entries.flatMap((_, value) => of(value, depth, in))
+                NotKnown ++ entries.flatMap((_, value) => ofEntry(value, depth, in))
               else if matching.isEmpty then NotKnown
-              else matching.flatMap((_, value) => of(value, depth, in))
+              else matching.flatMap((_, value) => ofEntry(value, depth, in))
           case Open => Set(Open)
           case _    => NotKnown
       }
+
+  /** What an array holds under one of its keys, where `value` is what was written there. */
+  private def ofEntry(value: Expression, depth: Int, in: In): Values =
+      innerArrays.get(value.id()) match
+        case Some(entries) => Set(Elements(entries.toList))
+        case None          => of(value, depth, in)
 
   /** What the functions a call runs return. */
   private def returned(call: Call, depth: Int, in: In): Values =
@@ -855,6 +975,9 @@ private[callgraph] object PhpValues:
     /** the classes a name means in a method, `self`, `static` and `parent` included */
     def named(name: String, method: Method): List[TypeDecl]
 
+    /** whether a class of the project has the name */
+    def isClass(name: String): Boolean
+
     /** the classes `$this` has in a method */
     def enclosing(method: Method): List[TypeDecl]
 
@@ -878,14 +1001,18 @@ private[callgraph] object PhpValues:
     def functions(found: Iterable[PhpValue]): List[Method]
   end Classes
 
-  private val MaxDepth   = 16
-  private val MaxSteps   = 4000
+  private val Includes   = Set("include", "include_once", "require", "require_once")
+  private def MaxDepth   = Limits.PhpDepth
+  private def MaxSteps   = Limits.PhpSteps
   private val MaxNesting = 200
-  private val MaxValues  = 32
-  private val MaxCallers = 100
+  private def MaxValues  = Limits.PhpValues
+  private def MaxCallers = Limits.PhpCallers
+
+  /** The most functions and arrays that one expression is taken to hold. */
+  private def MaxRegistered = Limits.PhpRegistered
 
   /** The steps after which no function is looked at for a single call any more. */
-  private val MaxStepsInCalls = MaxSteps / 2
+  private def MaxStepsInCalls = MaxSteps / 2
 
   /** The most calls a function is looked at for one within the other. */
   private val MaxContexts = 3

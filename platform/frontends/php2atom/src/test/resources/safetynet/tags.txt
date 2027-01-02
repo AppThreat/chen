@@ -1,0 +1,156 @@
+<unknown>:-:METHOD:<empty> of GuzzleHttp\Client->__construct {pkg:composer/guzzlehttp/guzzle@7.8.1}
+<unknown>:-:METHOD:<empty> of GuzzleHttp\Client->get {pkg:composer/guzzlehttp/guzzle@7.8.1}
+<unknown>:-:METHOD:<empty> of GuzzleHttp\Client->send {pkg:composer/guzzlehttp/guzzle@7.8.1}
+<unknown>:-:METHOD:<empty> of GuzzleHttp\Psr7\Request->__construct {comp-type:framework, pkg:composer/guzzlehttp/psr7@2.6.2}
+<unknown>:-:METHOD_PARAMETER_IN:p1 of add_action {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p1 of add_action {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p1 of add_filter {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p1 of add_filter {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p2 of add_action {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p2 of add_action {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p2 of add_filter {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p2 of add_filter {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p3 of add_action {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p3 of add_filter {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p4 of add_action {framework-input}
+<unknown>:-:METHOD_PARAMETER_IN:p4 of add_filter {framework-input}
+bookshop.php:13:LITERAL:"bookshop_init" {framework-route}
+bookshop.php:14:BLOCK:<empty> {framework-route}
+bookshop.php:15:BLOCK:<empty> {framework-route}
+bookshop.php:16:METHOD_PARAMETER_IN:$level {parameter-kind=optional}
+bookshop.php:16:METHOD_REF:bookshop.php:<global>-><lambda>0 {framework-route}
+bookshop.php:17:CALL:echo "<p class=\'" . $level . "\'>" . $message . "</p>" {framework-output}
+bookshop.php:20:LITERAL:"bookshop_filter_title" {framework-route}
+bookshop.php:21:BLOCK:<empty> {framework-route}
+bookshop.php:22:METHOD_REF:bookshop.php:<global>-><lambda>1 {framework-route}
+bookshop.php:26:CALL:$_GET["id"] {framework-input}
+bookshop.php:27:CALL:$_POST["author"] {framework-input}
+bookshop.php:27:CALL:$_POST["note"] {framework-input}
+bookshop.php:28:CALL:$_REQUEST["notice"] {framework-input}
+bookshop.php:8:CALL:require_once __DIR__ . "/includes/functions.php" {code-execution, file-io}
+bookshop.php:9:CALL:require_once __DIR__ . "/includes/hooks.php" {code-execution, file-io}
+includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')") {framework-output, sql}
+includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'") {framework-output, sql}
+includes/functions.php:4:METHOD_PARAMETER_IN:$kind {parameter-kind=optional}
+includes/functions.php:56:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/functions.php:56:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/functions.php:56:CALL:$iter_tmp0->next() {callsites-synthetic}
+includes/functions.php:56:CALL:is_null($word) {callsites-synthetic}
+includes/functions.php:7:CALL:echo $line {framework-output}
+includes/functions.php:8:CALL:print($text) {framework-output}
+includes/hooks.php:10:CALL:$_GET["suffix"] {framework-input}
+includes/hooks.php:10:CALL:$_GET["title"] {framework-input}
+includes/hooks.php:12:CALL:$_GET["subtitle"] {framework-input}
+includes/hooks.php:18:CALL:$_POST["first"] {framework-input}
+includes/hooks.php:19:CALL:$_POST["second"] {framework-input}
+includes/hooks.php:20:CALL:$_POST["third"] {framework-input}
+includes/hooks.php:21:CALL:$_POST["escaped"] {framework-input}
+includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"] {framework-input}
+includes/hooks.php:27:CALL:$_COOKIE["name"] {framework-input}
+includes/hooks.php:30:CALL:$_GET["words"] {framework-input}
+includes/hooks.php:30:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/hooks.php:30:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/hooks.php:30:CALL:$iter_tmp0->next() {callsites-synthetic}
+includes/hooks.php:30:CALL:is_null($word) {callsites-synthetic}
+includes/hooks.php:37:CALL:$_GET["page"] {framework-input}
+includes/hooks.php:37:CALL:include __DIR__ . "/pages/" . $_GET["page"] . ".php" {code-execution, file-io}
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix {framework-input}
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title {framework-input}
+src/Http/Controller.php:10:MEMBER:$covers {callsites-type={"type":"Bookshop\\Http\\CoverClient","line":10,"col":12,"kind":"decltype","member":""}}
+src/Http/Controller.php:12:METHOD_PARAMETER_IN:$books {callsites-type={"type":"Bookshop\\Storage\\BookRepository","line":12,"col":40,"kind":"decltype","member":""}}
+src/Http/Controller.php:12:METHOD_PARAMETER_IN:$theme {parameter-kind=optional}
+src/Http/Controller.php:19:CALL:$_COOKIE["last"] {framework-input}
+src/Http/Controller.php:19:CALL:$iter_tmp1->current() {callsites-synthetic}
+src/Http/Controller.php:19:CALL:$iter_tmp1->current() {callsites-synthetic}
+src/Http/Controller.php:19:CALL:$iter_tmp1->next() {callsites-synthetic}
+src/Http/Controller.php:19:CALL:$this->books->rows($id,$_COOKIE["last"]) {callsites-name={"line":19,"col":31}}
+src/Http/Controller.php:19:CALL:is_null($row) {callsites-synthetic}
+src/Http/Controller.php:20:CALL:echo $row {framework-output}
+src/Http/Controller.php:22:CALL:$_GET["cover"] {framework-input}
+src/Http/Controller.php:22:CALL:$this->covers->fetch($_GET["cover"]) {callsites-name={"line":22,"col":28}}
+src/Http/Controller.php:22:CALL:echo $this->covers->fetch($_GET["cover"]) {framework-output}
+src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')") {framework-output, sql}
+src/Http/Controller.php:39:CALL:$_POST["kind"] {framework-input}
+src/Http/Controller.php:39:CALL:$_POST["title"] {framework-input}
+src/Http/Controller.php:40:CALL:$_POST["note"] {framework-input}
+src/Http/Controller.php:40:CALL:$this->books->save($entity,$_POST["note"]) {callsites-name={"line":40,"col":22}}
+src/Http/Controller.php:41:CALL:echo $entity->render("Saved ") {framework-output}
+src/Http/Controller.php:43:CALL:$_POST["format"] {framework-input}
+src/Http/Controller.php:43:CALL:$_POST["title"] {framework-input}
+src/Http/Controller.php:44:CALL:$book->label() {callsites-name={"line":44,"col":20}}
+src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix() {framework-output}
+src/Http/Controller.php:47:CALL:$_POST["title"] {framework-input}
+src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"]) {framework-output}
+src/Http/Controller.php:48:CALL:$_POST["subtitle"] {framework-input}
+src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"]) {framework-output}
+src/Http/Controller.php:53:CALL:$_GET["title"] {framework-input}
+src/Http/Controller.php:54:CALL:$iter_tmp5->current() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->current() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->key() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->key() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->next() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:is_null($field) {callsites-synthetic}
+src/Http/Controller.php:58:CALL:$_GET["title"] {framework-input}
+src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"]) {callsites-name={"line":59,"col":29}}
+src/Http/CoverClient.php:10:MEMBER:$client {callsites-type={"type":"GuzzleHttp\\Client","line":10,"col":12,"kind":"decltype","member":""}}
+src/Http/CoverClient.php:12:METHOD_PARAMETER_IN:$client {callsites-type={"type":"GuzzleHttp\\Client","line":12,"col":33,"kind":"decltype","member":""}, parameter-kind=optional}
+src/Http/CoverClient.php:14:CALL:$tmp0 = GuzzleHttp\Client.<alloc>() {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:14:CALL:GuzzleHttp\Client.<alloc>() {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:14:IDENTIFIER:$tmp0 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:14:IDENTIFIER:$tmp0 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:14:IDENTIFIER:$tmp0 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:19:CALL:$tmp2 = GuzzleHttp\Psr7\Request.<alloc>() {comp-type:framework, pkg:composer/guzzlehttp/psr7@2.6.2}
+src/Http/CoverClient.php:19:CALL:GuzzleHttp\Psr7\Request.<alloc>() {comp-type:framework, pkg:composer/guzzlehttp/psr7@2.6.2}
+src/Http/CoverClient.php:19:IDENTIFIER:$tmp2 {pkg:composer/guzzlehttp/psr7@2.6.2}
+src/Http/CoverClient.php:19:IDENTIFIER:$tmp2 {pkg:composer/guzzlehttp/psr7@2.6.2}
+src/Http/CoverClient.php:19:IDENTIFIER:$tmp2 {pkg:composer/guzzlehttp/psr7@2.6.2}
+src/Http/CoverClient.php:20:CALL:$this->client->send($request) {callsites-name={"line":20,"col":35}}
+src/Http/CoverClient.php:24:METHOD_PARAMETER_IN:$client {callsites-type={"type":"GuzzleHttp\\Client","line":24,"col":32,"kind":"decltype","member":""}, pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:26:CALL:$client->get($url) {callsites-name={"line":26,"col":29}}
+src/Http/CoverClient.php:27:CALL:echo $response {framework-output}
+src/Http/CoverClient.php:32:CALL:$_GET["host"] {framework-input}
+src/Http/CoverClient.php:32:CALL:$tmp3 = GuzzleHttp\Client.<alloc>() {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:32:CALL:GuzzleHttp\Client.<alloc>() {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:32:IDENTIFIER:$tmp3 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:32:IDENTIFIER:$tmp3 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Http/CoverClient.php:32:IDENTIFIER:$tmp3 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+src/Model/Book.php:-:METHOD:VIRTUAL PUBLIC STATIC function <global>() of src/Model/Book.php:<global> {callsites-type={"type":"Bookshop\\Model\\Book","line":26,"col":29,"kind":"extends","member":""}, callsites-type={"type":"Bookshop\\Model\\Entity","line":5,"col":19,"kind":"extends","member":""}}
+src/Model/Book.php:10:METHOD_PARAMETER_IN:$format {callsites-type={"type":"Bookshop\\Model\\Format","line":10,"col":15,"kind":"decltype","member":""}, callsites-type={"type":"Bookshop\\Model\\Format","line":10,"col":32,"kind":"ref","member":"Paper"}, parameter-kind=optional}
+src/Model/Book.php:9:METHOD_PARAMETER_IN:$price {parameter-kind=optional}
+src/Model/Entity.php:-:METHOD:VIRTUAL PUBLIC STATIC function <global>() of src/Model/Entity.php:<global> {callsites-type={"type":"Bookshop\\Support\\LogsEvents","line":9,"col":8,"kind":"use","member":""}, callsites-type={"type":"Bookshop\\Support\\Renderable","line":7,"col":33,"kind":"implements","member":""}}
+src/Model/Entity.php:12:MEMBER:$parent {callsites-type={"type":"Bookshop\\Model\\Entity","line":12,"col":12,"kind":"decltype","member":""}}
+src/Model/Entity.php:16:METHOD_PARAMETER_IN:$price {parameter-kind=optional}
+src/Model/EntityFactory.php:12:IDENTIFIER:$class {reflection}
+src/Model/EntityFactory.php:15:METHOD_RETURN:RET of Bookshop\Model\EntityFactory->build {callsites-type={"type":"Bookshop\\Model\\Entity","line":15,"col":57,"kind":"decltype","member":""}}
+src/Model/EntityFactory.php:19:IDENTIFIER:$class {reflection}
+src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make {callsites-type={"type":"Bookshop\\Model\\Entity","line":9,"col":62,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:12:METHOD_PARAMETER_IN:$db {callsites-type={"type":"wpdb","line":12,"col":40,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id) {framework-output, sql}
+src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where) {callsites-name={"line":30,"col":26}, framework-output, sql}
+src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$entity {callsites-type={"type":"Bookshop\\Model\\Entity","line":33,"col":25,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:35:CALL:$entity->label() {callsites-name={"line":35,"col":26}}
+src/Storage/BookRepository.php:40:CALL:$this->db->query($sql) {callsites-name={"line":40,"col":33}, framework-output, sql}
+src/Storage/BookRepository.php:43:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->rows {callsites-type={"type":"Generator","line":43,"col":42,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->key() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->key() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->next() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:is_null($id) {callsites-synthetic}
+src/Support/LogsEvents.php:10:METHOD_PARAMETER_IN:$detail {parameter-kind=optional}
+src/Support/LogsEvents.php:12:CALL:$this->events[] = $event . ":" . $detail {callsites-synthetic}
+templates/list.php:10:IDENTIFIER:$_POST {framework-input}
+templates/list.php:14:CALL:echo "</h1>\\n" {framework-output}
+templates/list.php:14:CALL:echo "<h1>" {framework-output}
+templates/list.php:14:CALL:echo $issue->label() {framework-output}
+templates/list.php:15:CALL:$iter_tmp1->current() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->current() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->key() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->key() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->next() {callsites-synthetic}
+templates/list.php:15:CALL:is_null($name) {callsites-synthetic}
+templates/list.php:16:CALL:echo "    <li>" {framework-output}
+templates/list.php:16:CALL:echo "</li>\\n" {framework-output}
+templates/list.php:16:CALL:echo $index . $name {framework-output}
+templates/list.php:20:CALL:echo $second {framework-output}
+templates/list.php:23:CALL:echo htmlspecialchars($second) {framework-output}

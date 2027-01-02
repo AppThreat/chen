@@ -34,4 +34,65 @@ class SinkTagsTests extends PhpCode2CpgFixture():
           tagsOf("file_get_contents") should contain("file-io")
       }
   }
+
+  "functions, methods and classes that a variable names" should {
+      val dynamic = code("""<?php
+        |$f = $_GET["f"];
+        |$f("x");
+        |new $f;
+        |$o->$f($y);
+        |usort($list, $f);
+        |usort($list, $_GET["f"]);
+        |$known = function ($x) { return $x; };
+        |$known($y);
+        |usort($list, "strcmp");
+        |""".stripMargin)
+      new EasyTagsPass(dynamic).createAndApply()
+
+      def lines =
+          dynamic.tag.nameExact("reflection").identifier.map(i => i.name -> i.lineNumber.get)
+              .toSet
+
+      "be tagged, without what they are given" in {
+          lines shouldBe Set("f" -> 3, "f" -> 4, "f" -> 5, "f" -> 6)
+      }
+
+      "be tagged at the call when the name is read in place" in {
+          dynamic.tag.nameExact("reflection").call.lineNumber.l shouldBe List(7)
+      }
+  }
+
+  "a call that runs a function named in place" should {
+      val named = code("""<?php
+        |array_map("system", $_GET);
+        |call_user_func_array("\\\\exec", $_GET);
+        |array_walk($_GET, system(...));
+        |function one($x) { $f = "system"; $f($x); }
+        |function two($x, $y) { $f = $y ? "exec" : "passthru"; $f($x); }
+        |function three($x, $y) { $f = "system"; if ($y) { $f = $y; } $f($x); }
+        |function four($x) { $f = "strlen"; $f($x); }
+        |array_map("strlen", $_GET);
+        |array_filter($_GET, "trim");
+        |""".stripMargin.replace("\\\\", "\\"))
+      new EasyTagsPass(named).createAndApply()
+
+      "be tagged as a call of that function" in {
+          named.tag.nameExact("code-execution").call.lineNumber.toSet shouldBe
+              Set(2, 3, 4, 5, 6)
+      }
+  }
+
+  "objects that open a file, a URL or XML" should {
+      "be tagged at their constructor" in {
+          val made = code("""<?php
+            |new SplFileObject($a);
+            |new SoapClient($a);
+            |new SimpleXMLElement($a);
+            |new Foo($a);
+            |""".stripMargin)
+          new EasyTagsPass(made).createAndApply()
+          made.call.nameExact("__construct").map(_.tag.name.l).l shouldBe
+              List(List("file-io"), List("http-client"), List("xxe"), Nil)
+      }
+  }
 end SinkTagsTests

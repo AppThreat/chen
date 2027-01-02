@@ -22,6 +22,51 @@ import scala.util.{Failure, Success, Try, Using}
   */
 case class BatchParsedFile(sourcePath: String, phpFile: PhpFile)
 
+/** The AST documents of one batch run, read when they are asked for. A decoded AST takes many times
+  * the memory of its source, so those of a whole project are not held at once.
+  *
+  * Safe to use from several threads.
+  */
+class BatchOutput private[parser] (
+  inputDir: String,
+  outputDir: File,
+  decode: File => Option[BatchParsedFile]
+):
+
+  private val documents: List[File] = PhpParser.astDocumentsIn(outputDir)
+
+  def size: Int        = documents.size
+  def isEmpty: Boolean = documents.isEmpty
+
+  /** The AST of a source file given by its canonical path, or `None` when the run has none. */
+  def astOf(sourcePath: String): Option[PhpFile] =
+      namedAfter(sourcePath).filter(_.isRegularFile).flatMap(decode)
+          .filter(parsed => canonical(parsed.sourcePath).contains(sourcePath))
+          .orElse(documentsByContent.get(sourcePath).flatMap(decode))
+          .map(_.phpFile)
+
+  /** Where phpastgen writes the AST of a source file: `src/a.php` becomes `src/a.php.json`. */
+  private def namedAfter(sourcePath: String): Option[File] =
+      Try(File(inputDir).relativize(File(sourcePath)).toString).toOption
+          .filterNot(_.startsWith(".."))
+          .map(relative => File(outputDir, s"$relative.json"))
+
+  /** The documents that are not named after a source file, by the canonical path of the source each
+    * of them states: those of another generator, and those of links to a file.
+    */
+  private lazy val documentsByContent: Map[String, File] =
+      documents.filterNot { document =>
+        val relative = outputDir.relativize(document).toString.stripSuffix(".json")
+        canonical(File(inputDir, relative).pathAsString).exists(source =>
+            File(source).exists && namedAfter(source).contains(document)
+        )
+      }.flatMap(document =>
+          decode(document).flatMap(parsed => canonical(parsed.sourcePath)).map(_ -> document)
+      ).toMap
+
+  private def canonical(path: String): Option[String] = Try(File(path).canonicalPath).toOption
+end BatchOutput
+
 class PhpParser private (
   phpParserPath: String,
   phpIniPath: String,
@@ -282,47 +327,45 @@ class PhpParser private (
     *   the per-file path — see [[parseInput]]).
     */
   def parseDirectory(inputDir: String, outputDir: String): Seq[BatchParsedFile] =
+      if runBatch(inputDir, outputDir) then
+        PhpParser.astDocumentsIn(File(outputDir))
+            .flatMap(decodeOrSkip(_, File(inputDir).canonicalPath))
+      else Seq.empty
+
+  /** Runs the generator as [[parseDirectory]] does and leaves its documents to be decoded one by
+    * one. `None` when the batch command could not be run.
+    */
+  def generateDirectory(inputDir: String, outputDir: String): Option[BatchOutput] =
+      Option.when(runBatch(inputDir, outputDir)) {
+          val inDir = File(inputDir).canonicalPath
+          new BatchOutput(inDir, File(File(outputDir).canonicalPath), decodeOrSkip(_, inDir))
+      }
+
+  private def runBatch(inputDir: String, outputDir: String): Boolean =
     val inDir  = File(inputDir).canonicalPath
     val outDir = File(outputDir)
     outDir.createDirectoryIfNotExists(createParents = true)
     val outDirPath = outDir.canonicalPath
 
-    batchCommand(inDir, outDirPath) match
-      case Some(command) =>
-          ExternalCommand.runWithResult(command, inDir).toTry match
-            case Success(_) =>
-                collectBatchAsts(inDir, outDir)
-            case Failure(exception) =>
-                logger.debug(
-                  s"Batch generation failed for input '$inDir' -> '$outDirPath': ${exception.getMessage}"
-                )
-                Seq.empty
-      case None =>
-          Seq.empty
+    batchCommand(inDir, outDirPath).exists { command =>
+        ExternalCommand.runWithResult(command, inDir).toTry match
+          case Success(_) => true
+          case Failure(exception) =>
+              logger.debug(
+                s"Batch generation failed for input '$inDir' -> '$outDirPath': ${exception.getMessage}"
+              )
+              false
+    }
 
-  /** Read and decode every AST `*.json` under `outputDir`, isolating per-file decode failures. */
-  private def collectBatchAsts(inputDir: String, outputDir: File): Seq[BatchParsedFile] =
-      if !outputDir.exists then
-        logger.debug(s"Batch output directory does not exist: ${outputDir.canonicalPath}")
-        Seq.empty
-      else
-        val jsonFiles = outputDir.listRecursively
-            .filter(_.isRegularFile)
-            .filter(f => f.extension.contains(".json")) // `.json` only; `.jsonl` is excluded here
-            .toList
-
-        jsonFiles.flatMap { astFile =>
-            decodeAstFile(astFile, inputDir) match
-              case Right(parsed) =>
-                  Some(parsed)
-              case Left(reason) =>
-                  // Per-file isolation: skip only this file's contribution and keep going. At
-                  // debug like every lost-file message: the per-file fallback may still parse the
-                  // file, so this is not something a default run should be told about loudly.
-                  logger.debug(s"Skipping AST file '${astFile.canonicalPath}': $reason")
-                  None
-        }
-  end collectBatchAsts
+  /** Decodes one document; one that cannot be read costs only its own file. */
+  private def decodeOrSkip(astFile: File, inputDir: String): Option[BatchParsedFile] =
+      decodeAstFile(astFile, inputDir) match
+        case Right(parsed) => Some(parsed)
+        case Left(reason)  =>
+            // At debug like every lost-file message: the per-file fallback may still parse the
+            // file, so this is not something a default run should be told about loudly.
+            logger.debug(s"Skipping AST file '${astFile.canonicalPath}': $reason")
+            None
 
   /** Decode a single AST json document, resolving its source path from the wrapper's
     * `rel_file_path` provenance (falling back to the AST file path). Returns `Left(reason)` on any
@@ -486,6 +529,13 @@ class PhpParser private (
 end PhpParser
 
 object PhpParser:
+
+  /** The AST documents a batch run wrote. `*.jsonl` files are side-records and no ASTs. */
+  private[parser] def astDocumentsIn(outputDir: File): List[File] =
+      if !outputDir.exists then Nil
+      else
+        outputDir.listRecursively.filter(f => f.isRegularFile && f.extension.contains(".json"))
+            .toList
 
   val PhpParserBinEnvVar = "PHP_PARSER_BIN"
 

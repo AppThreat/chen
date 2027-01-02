@@ -123,20 +123,26 @@ object Domain:
         modifiers.toSet.intersect(AccessModifiers).nonEmpty
 
     def getModifierSet(json: Value, modifierString: String = "flags"): List[String] =
-      val flags = json.objOpt.flatMap(_.get(modifierString)).map(_.num.toInt).getOrElse(0)
-      ModifierMasks.collect {
-          case (mask, typ) if (flags & mask) != 0 => typ
-      }
+        ofFlags(json.objOpt.flatMap(_.get(modifierString)).map(_.num.toInt).getOrElse(0))
+
+    def ofFlags(flags: Int): List[String] =
+        ModifierMasks.collect {
+            case (mask, typ) if (flags & mask) != 0 => typ
+        }
 
     /** Extract the PHP 8.4 asymmetric set-visibility keyword from a `flags` bitmask, or None when
       * no set-visibility bit is present. Resilient by contract: a missing/absent `flags` yields
       * None.
       */
     def getSetVisibility(json: Value, modifierString: String = "flags"): Option[String] =
-      val flags = json.objOpt.flatMap(_.get(modifierString)).map(_.num.toInt).getOrElse(0)
-      SetVisibilityMasks.collectFirst {
-          case (mask, keyword) if (flags & mask) != 0 => keyword
-      }
+        setVisibilityOfFlags(
+          json.objOpt.flatMap(_.get(modifierString)).map(_.num.toInt).getOrElse(0)
+        )
+
+    def setVisibilityOfFlags(flags: Int): Option[String] =
+        SetVisibilityMasks.collectFirst {
+            case (mask, keyword) if (flags & mask) != 0 => keyword
+        }
   end PhpModifiers
 
   sealed trait PhpNode:
@@ -207,8 +213,12 @@ object Domain:
     // TODO type
     flags: Int,
     attributeGroups: List[PhpAttributeGroup] = Nil,
-    attributes: PhpAttributes
-  ) extends PhpNode
+    attributes: PhpAttributes,
+    // PHP 8.4 property hooks of a constructor parameter that is also a property
+    hooks: List[PhpPropertyHook] = Nil
+  ) extends PhpNode:
+    /** Whether a constructor declares a property with this parameter. */
+    def isPromoted: Boolean = flags != 0 || hooks.nonEmpty
 
   sealed trait PhpArgument extends PhpNode
   final case class PhpArg(
@@ -759,10 +769,12 @@ object Domain:
   private def readFile(json: Value): PhpFile =
       json.objOpt.flatMap(_.get("ast")) match
         case Some(astArr: Arr) =>
+            DocTypes.addTo(astArr)
             PhpFile(readStmts(astArr), PhpProvenance.fromWrapper(json))
         case _ =>
             json match
               case arr: Arr =>
+                  DocTypes.addTo(arr)
                   PhpFile(readStmts(arr))
               case unhandled =>
                   logger.debug(
@@ -1580,7 +1592,8 @@ object Domain:
       default = json.obj.get("default").filterNot(_.isNull).map(readExpr),
       flags = json("flags").num.toInt,
       attributeGroups = readAttributeGroups(json),
-      attributes = PhpAttributes(json)
+      attributes = PhpAttributes(json),
+      hooks = readPropertyHooks(json)
     )
 
   private def readName(json: Value): PhpNameExpr =

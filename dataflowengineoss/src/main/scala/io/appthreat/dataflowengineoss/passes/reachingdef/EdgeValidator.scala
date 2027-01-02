@@ -16,9 +16,11 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     ControlStructure,
     CfgNode,
     Expression,
+    Identifier,
     StoredNode
 }
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
 object EdgeValidator:
 
@@ -30,6 +32,9 @@ object EdgeValidator:
         case (childNode: Expression, parentNode)
             if isAssignedStatementValue(childNode) && !isArgOfSameCall(parentNode, childNode) =>
             true
+        case (childNode: Identifier, parentNode)
+            if isNameOfPhpMember(childNode) && !isArgOfSameCall(parentNode, childNode) =>
+            !isCallRetval(parentNode)
         case (childNode: Expression, parentNode)
             if isCallRetval(parentNode) || !isValidEdgeToExpression(parentNode, childNode) =>
             false
@@ -38,15 +43,17 @@ object EdgeValidator:
             // e.g. foo(x), but there are semantics for `foo` that don't taint its return value
             // in which case we don't want `x` to taint `foo(x)`.
             false
+        case (childNode: Call, parentNode: Expression)
+            if isPhpFunctionWithoutFlow(childNode, parentNode) => false
         case (childNode: Expression, parentNode: Expression)
             if parentNode.isArgToSameCallWith(
               childNode
             ) && childNode.isDefined && parentNode.isUsed =>
             parentNode.hasDefinedFlowTo(childNode)
-        case (_: Expression, _: Expression)                  => true
-        case (childNode: Expression, _) if !childNode.isUsed => false
-        case (_: Expression, _)                              => true
-        case (_, parentNode)                                 => !isCallRetval(parentNode)
+        case (_: Expression, _: Expression)                   => true
+        case (childNode: Expression, _) if !isRead(childNode) => false
+        case (_: Expression, _)                               => true
+        case (_, parentNode)                                  => !isCallRetval(parentNode)
 
   /** The target of an assignment whose value is a statement, PHP's `$x = yield` and `$x = match
     * (...)`: what the statement evaluates to reaches the target from outside the call.
@@ -57,6 +64,28 @@ object EdgeValidator:
             _.isInstanceOf[ControlStructure]
           )
       )
+
+  /** `$name` in `$o->$name`. An access is said to use its object only, since the member is a fixed
+    * name in most languages.
+    */
+  private def isNameOfPhpMember(node: Identifier): Boolean =
+      node.argumentIndex == 2 && node.inCall.exists(_.name == Operators.fieldAccess) &&
+          ArgumentBinding.isPhp(node)
+
+  /** Whether the semantics of a PHP function say that its result holds nothing of an argument, as
+    * that of `substr($s, 0, $n)` holds nothing of `$n`. The argument itself keeps its value.
+    */
+  private def isPhpFunctionWithoutFlow(call: Call, argument: Expression)(implicit
+    semantics: Semantics
+  ): Boolean =
+      !call.name.startsWith("<operator>") && argument.argumentIndex > 0 &&
+          ArgumentBinding.isPhp(call) && semantics.forMethod(call.methodFullName).exists(
+            !_.mappings.exists {
+                case FlowMapping(ParameterNode(src, _), ParameterNode(dst, _)) =>
+                    src == argument.argumentIndex && dst == -1
+                case _ => true
+            }
+          ) && call.argument.contains(argument)
 
   private def isArgOfSameCall(node: CfgNode, target: Expression): Boolean =
       node match
@@ -70,9 +99,17 @@ object EdgeValidator:
         case parentNode: Expression =>
             val sameCallSite = parentNode.inCall.l == curNode.start.inCall.l
             !(sameCallSite && isOutputArgOfInternalMethod(parentNode)) &&
-            (sameCallSite && parentNode.isUsed && curNode.isDefined || !sameCallSite && curNode.isUsed)
+            (sameCallSite && parentNode.isUsed && curNode.isDefined || !sameCallSite && isRead(
+              curNode
+            ))
         case _ =>
-            curNode.isUsed
+            isRead(curNode)
+
+  /** An access is said to use its object only. The key of a PHP element that is written is asked
+    * for as well, by a `foreach` over the keys.
+    */
+  private def isRead(node: Expression)(implicit semantics: Semantics): Boolean =
+      node.isUsed || PhpDefUse.isWrittenKey(node) || RubyDefUse.isGivenItsArguments(node)
 
   private def isCallRetval(parentNode: StoredNode)(implicit semantics: Semantics): Boolean =
       parentNode match

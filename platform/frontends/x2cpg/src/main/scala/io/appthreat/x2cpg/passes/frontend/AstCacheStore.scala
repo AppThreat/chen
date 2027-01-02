@@ -170,6 +170,13 @@ class AstCacheStore(
     if fragments then processFragment(diffGraph, partHash, registerUsedTypes, createAst)
     else processClassic(diffGraph, partHash, registerUsedTypes, createAst)
 
+  private val sharedValues = new SharedValues
+
+  /** Adds a part's nodes and edges to the pass's diff. */
+  private def add(part: DiffGraphBuilder, diffGraph: DiffGraphBuilder): Unit =
+    sharedValues.shareIn(part)
+    diffGraph.absorb(part)
+
   /** Fragment codec active when requested explicitly by this store or enabled globally (atom
     * `--flux` / `-Dchen.cache.fragments=true`). Read at runtime so toggling needs no frontend
     * recompile.
@@ -188,7 +195,10 @@ class AstCacheStore(
           // Re-register types regardless of onlyAstCache so the global type table matches a
           // fresh parse; only the graph population is skipped in cache-warming mode.
           registerUsedTypes(bitcode.usedTypes)
-          if !onlyAstCache then AstCache.storeInDiffGraph(bitcode, diffGraph)
+          if !onlyAstCache then
+            val staging = new DiffGraphBuilder
+            AstCache.storeInDiffGraph(bitcode, staging)
+            add(staging, diffGraph)
           true
       case None =>
           val parsed = createAst
@@ -203,7 +213,7 @@ class AstCacheStore(
                         saveToCache(bitcode.copy(usedTypes = unit.usedTypes.toList), hash)
                     )
             }
-            if !onlyAstCache then diffGraph.absorb(unit.diffGraph)
+            if !onlyAstCache then add(unit.diffGraph, diffGraph)
           }
           parsed.isDefined
     end match
@@ -227,7 +237,7 @@ class AstCacheStore(
           AstFragment.decodeIntoDiffGraph(bytes, staging) match
             case Some(usedTypes) =>
                 registerUsedTypes(usedTypes)
-                if !onlyAstCache then diffGraph.absorb(staging)
+                if !onlyAstCache then add(staging, diffGraph)
                 true
             case None => false // corrupt / incompatible -> fall through to reparse
         }
@@ -239,7 +249,7 @@ class AstCacheStore(
         partHash.foreach { hash =>
             AstFragment.encode(unit.diffGraph, unit.usedTypes).foreach(saveFragmentBytes(_, hash))
         }
-        if !onlyAstCache then diffGraph.absorb(unit.diffGraph)
+        if !onlyAstCache then add(unit.diffGraph, diffGraph)
       }
       parsed.isDefined
   end processFragment

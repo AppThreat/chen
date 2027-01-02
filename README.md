@@ -133,6 +133,12 @@ bundled JavaScript; the classic solver remains available with `useFluxEngine = f
 either, per-method flow summaries let the engine skip calls it can prove carry no taint. The
 [engine comparison](docs/FLOW_ENGINE_COMPARISON.md) explains both.
 
+For PHP and Ruby, chen stops looking after a number of values, callers or call targets, so that
+large programs finish. Each of these limits can be changed without a new build, as a Java property
+such as `-Dchen.limit.php-values=512` or in the environment as `CHEN_LIMIT_PHP_VALUES=512`. They are
+described in [Limits.scala](semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/Limits.scala).
+A higher limit can find more flows. It can also add false ones, and it costs time and memory.
+
 The graph is stored in [overflowdb2](https://github.com/AppThreat/overflowdb2), which keeps nodes
 on the heap while there is room and moves them to disk when there is not, so graphs larger than
 the heap can be built and queried. Its schema comes from [cpg2](https://github.com/AppThreat/cpg2).

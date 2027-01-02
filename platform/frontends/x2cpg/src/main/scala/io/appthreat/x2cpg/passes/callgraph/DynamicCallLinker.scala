@@ -14,6 +14,7 @@ import io.shiftleft.codepropertygraph.generated.{
     DispatchTypes,
     EdgeTypes,
     Languages,
+    ModifierTypes,
     Operators,
     PropertyNames
 }
@@ -134,7 +135,8 @@ class DynamicCallLinker(cpg: Cpg, symbolIndex: Option[SymbolIndex] = None) exten
             // the subclass
             sc._methodViaAstOut.filter(isCppDestructor).fullName.headOption
         case Some(sc) =>
-            val sameName = sc._methodViaAstOut.nameExact(baseMethod.name).l
+            val sameName =
+                sc._methodViaAstOut.nameExact(baseMethod.name).filter(isOfSameKind(_, baseMethod)).l
             sameName.find(_.signature == baseMethod.signature).map(_.fullName).orElse {
                 sameName.filter(m =>
                     parameterCount(m.signature) == parameterCount(
@@ -145,6 +147,18 @@ class DynamicCallLinker(cpg: Cpg, symbolIndex: Option[SymbolIndex] = None) exten
                   case _            => None
             }
         case None => None
+
+  private lazy val isRuby: Boolean =
+      cpg.metaData.language.headOption.contains(Languages.RUBYSRC)
+
+  /** A Ruby class can have `def self.call` and `def call`, which have no signature to tell them
+    * apart. One never overrides the other.
+    */
+  private def isOfSameKind(method: Method, other: Method): Boolean =
+      !isRuby || isStatic(method) == isStatic(other)
+
+  private def isStatic(method: Method): Boolean =
+      method._modifierViaAstOut.exists(_.modifierType == ModifierTypes.STATIC)
 
   private def isCppDestructor(method: Method): Boolean =
       method.name.startsWith("~") && method.name.length > 1
@@ -179,11 +193,13 @@ class DynamicCallLinker(cpg: Cpg, symbolIndex: Option[SymbolIndex] = None) exten
     // happens to share the method's name, turning `com.log.Child.log` into `com.Child` and losing
     // every inherited-method edge in such a package.
     val typeDeclFullName = fullName.stripSuffix(s".${call.name}")
+    lazy val named       = methodMap.get(call.methodFullName)
     val candidates = cpg.typeDecl
         .fullNameExact(allSuperClasses(typeDeclFullName).toIndexedSeq*)
         .astChildren
         .isMethod
         .nameExact(call.name)
+        .filter(m => !isRuby || named.forall(isOfSameKind(m, _)))
         .and(_.signatureExact(signature))
         .fullName
         .l

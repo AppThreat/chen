@@ -13,8 +13,9 @@ import io.shiftleft.codepropertygraph.generated.EvaluationStrategies
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.codepropertygraph.generated.{DispatchTypes, EdgeTypes, Operators, PropertyNames}
 import io.shiftleft.semanticcpg.language.*
-import io.shiftleft.semanticcpg.accesspath.MatchResult
+import io.shiftleft.semanticcpg.accesspath.{AccessPath, MatchResult, TrackedBase}
 import io.shiftleft.semanticcpg.language.operatorextension.allAssignmentTypes
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import overflowdb.BatchedUpdate.DiffGraphBuilder
 
 import scala.collection.{Set, mutable}
@@ -57,10 +58,18 @@ class DdgGenerator(
     val javaScript = sharedCache.isJavaScript(method)
     // PHP writes and reads variables and elements whose names it computes
     val isPhp = sharedCache.isPhp(method)
+    // RubySharedValuePass links what the blocks of a Ruby method share with it
+    val isRuby = ArgumentBinding.isRuby(method)
     val php = Option.when(isPhp)(new PhpDefUse(method, in, numberToNode))
         .filterNot(_.isTrivial)
     val usageAnalyzer =
-        new UsageAnalyzer(problem, in, matchBaseChain = javaScript, php = php)
+        new UsageAnalyzer(problem, in, matchBaseChain = javaScript, php = php, isRuby)
+
+    def addEdge(from: StoredNode, to: StoredNode, variable: String = ""): Unit =
+        if !(isRuby && (RubyDefUse.holdsNothing(to) || RubyDefUse.isReadOfField(from, to) ||
+              RubyDefUse.isReplaced(to) && !RubyDefUse.isSameCall(from, to)))
+        then
+          this.addEdge(from, to, variable)
 
     /** Add an edge from the entry node to each node that does not have other incoming definitions.
       */
@@ -74,27 +83,51 @@ class DdgGenerator(
 
     // This handles `foo(new Bar()) or return new Bar()`
     def addEdgeForBlock(block: Block, towards: StoredNode): Unit =
-        block.astChildren.lastOption match
+        block.astChildren.filterNot(c => isRuby && c.isInstanceOf[Local]).lastOption match
           case None => // Do nothing
           case Some(node: Identifier) =>
               val edgesToAdd = in(node).toList
                   .flatMap(numberToNode.get)
                   .filter(inDef => usageAnalyzer.isUsing(node, inDef))
                   .collect {
-                      case identifier: Identifier => identifier
-                      case call: Call             => call
+                      case identifier: Identifier             => identifier
+                      case call: Call                         => call
+                      case param: MethodParameterIn if isRuby => param
                   }
               edgesToAdd.foreach { inNode =>
                   addEdge(inNode, block, nodeToEdgeLabel(inNode))
               }
-              if edgesToAdd.nonEmpty then
+              // what a Ruby block takes from around it arrives at the variable itself
+              if isRuby then addEdge(node, block, nodeToEdgeLabel(node))
+              if isRuby || edgesToAdd.nonEmpty then
                 addEdge(block, towards)
           case Some(node: Call) =>
+              // `x = (log; options[:name])`
+              if isRuby && usageAnalyzer.isContainerAccess(node) then
+                usageAnalyzer.definitionsUsed(node, node).foreach(addDefinition(_, node, node))
               addEdge(node, block, nodeToEdgeLabel(node))
               addEdge(block, towards)
+          // `x = (a; b.strip; begin; c; end)`
+          case Some(node: Block) if isRuby =>
+              addEdgeForBlock(node, block)
+              addEdge(block, towards)
+          // `x = begin; a; rescue; b; ensure; c; end` is `a` or `b`
+          case Some(node: ControlStructure) if isRuby =>
+              node.ast.isControlStructure.filter(c =>
+                  c == node || c.astParent == node &&
+                      c.controlStructureType != "FINALLY"
+              )
+                  .astChildren.collectAll[Block].foreach(addEdgeForBlock(_, block))
+              addEdge(block, towards)
+          case Some(node: MethodRef) if isRuby =>
+              addEdge(node, block)
+              addEdge(block, towards)
           case _ => // Do nothing
-    def addDefinition(definition: StoredNode, use: StoredNode): Unit =
-      val seen = if isPhp then PhpDefUse.elementSeen(definition, use) else Some(definition)
+    def addDefinition(definition: StoredNode, use: StoredNode, at: StoredNode): Unit =
+      val seen =
+          if !isPhp then Some(definition)
+          else if php.exists(_.isReplaced(definition, use, at)) then None
+          else PhpDefUse.elementSeen(definition, use)
       seen.filter(_ != use).foreach(d => addEdge(d, use, nodeToEdgeLabel(d)))
 
     def addEdgesFromUncertainWrites(names: PhpDefUse, node: StoredNode): Unit =
@@ -114,7 +147,7 @@ class DdgGenerator(
           ins.foreach { in =>
             val inNode = numberToNode(in)
             if inNode != use then
-              addDefinition(inNode, use)
+              addDefinition(inNode, use, call)
           }
       }
       php.foreach { names =>
@@ -129,7 +162,9 @@ class DdgGenerator(
       usageAnalyzer.uses(call).foreach { use =>
           gen(call).foreach { g =>
             val genNode = numberToNode(g)
-            if use != genNode && isDdgNode(use) then
+            if use != genNode && isDdgNode(use) &&
+              (!isRuby || RubyDefUse.passes(use, genNode, call))
+            then
               addEdge(use, genNode, nodeToEdgeLabel(use))
           }
       }
@@ -151,7 +186,10 @@ class DdgGenerator(
       if usageAnalyzer.isContainerAccess(call) then
         call.argument.headOption.foreach {
             case operand: Call => addEdge(operand, call, nodeToEdgeLabel(operand))
-            case _             =>
+            // `text.strip` is a call of a method on the whole value, not a part of it
+            case operand: Identifier if isRuby && RubyDefUse.isCallOnValue(call) =>
+                addEdge(operand, call, nodeToEdgeLabel(operand))
+            case _ =>
         }
 
       // This handles `foo(new Bar())`, which is lowered to
@@ -173,7 +211,7 @@ class DdgGenerator(
                   .filterNot(x => numberToNode.get(x).contains(use))
                   .flatMap(numberToNode.get)
                   .foreach { inElemNode =>
-                      addDefinition(inElemNode, use)
+                      addDefinition(inElemNode, use, ret)
                   }
               if inElements.isEmpty then
                 addEdge(method, ret)
@@ -190,7 +228,7 @@ class DdgGenerator(
       usageAnalyzer.usedIncomingDefs(yielded).foreach { (use, inElements) =>
         addEdge(use, yielded, nodeToEdgeLabel(use))
         inElements.flatMap(numberToNode.get).filter(_ != use).foreach { inNode =>
-            addDefinition(inNode, use)
+            addDefinition(inNode, use, yielded)
         }
       }
       php.foreach(addEdgesFromUncertainWrites(_, yielded))
@@ -207,7 +245,12 @@ class DdgGenerator(
           inElements.foreach { inElement =>
             val inElemNode = numberToNode(inElement)
             val edgeLabel  = nodeToEdgeLabel(inElemNode)
-            addEdge(inElemNode, paramOut, edgeLabel)
+            // `list = list.to_a` in a Ruby method gives its own variable another object
+            val isOwn = isRuby && (inElemNode match
+              case i: Identifier => RubyDefUse.isAssigned(i)
+              case _             => false
+            )
+            if !isOwn then addEdge(inElemNode, paramOut, edgeLabel)
           }
       }
 
@@ -241,16 +284,31 @@ class DdgGenerator(
               value match
                 case block: Block =>
                     block.astChildren.lastOption.collect { case i: Identifier => i }.foreach { i =>
-                        addDefinitionsOf(i, block)
+                        addDefinitionsOf(i, block, at = i)
                     }
-                case i: Identifier => addDefinitionsOf(i, i)
-                case _             =>
+                case i: Identifier => addDefinitionsOf(i, i, at = i)
+                // `raise text[0..9]`
+                case part: Call if isRuby && usageAnalyzer.isContainerAccess(part) =>
+                    usageAnalyzer.definitionsUsed(part, part).foreach(addDefinition(_, part, part))
+                case _ =>
               PhpDefUse.takerOf(statement).foreach(addEdge(value, _, nodeToEdgeLabel(value)))
             }
         }
 
-    def addDefinitionsOf(use: Identifier, target: StoredNode): Unit =
-        in(use).toList.flatMap(numberToNode.get)
+    /** `$name` in `$o->$name` is the name of a property or method, and read like any variable. So
+      * is the key in `$a[$k] = 1`, which a `foreach` over the array hands out again.
+      */
+    def addEdgesToNamesOfMembers(): Unit =
+        method._callViaContainsOut.filter(access =>
+            access.name == Operators.fieldAccess || PhpDefUse.isWrittenElement(access)
+        ).foreach { access =>
+            access.argumentOption(2).collect { case name: Identifier => name }.foreach { name =>
+                addDefinitionsOf(name, name, at = access)
+            }
+        }
+
+    def addDefinitionsOf(use: Identifier, target: StoredNode, at: StoredNode): Unit =
+        in(at).toList.flatMap(numberToNode.get)
             .filter(d => d != use && usageAnalyzer.isUsing(use, d))
             .foreach(d => addEdge(d, target, nodeToEdgeLabel(d)))
 
@@ -479,8 +537,9 @@ class DdgGenerator(
         case _                                     =>
     }
 
-    if isPhp then addEdgesToStatementValues()
-    addEdgesToCapturedIdentifiersAndParameters()
+    if isPhp || isRuby then addEdgesToStatementValues()
+    if isPhp then addEdgesToNamesOfMembers()
+    if !isRuby then addEdgesToCapturedIdentifiersAndParameters()
     addEdgesToExitNode(method.methodReturn)
     addEdgesFromLoneIdentifiersToExit(method)
   end addReachingDefEdges
@@ -549,11 +608,13 @@ private class UsageAnalyzer(
   problem: DataFlowProblem[StoredNode, mutable.BitSet],
   in: Map[StoredNode, Set[Definition]],
   matchBaseChain: Boolean = false,
-  php: Option[PhpDefUse] = None
+  php: Option[PhpDefUse] = None,
+  isRuby: Boolean = false
 ):
 
-  val numberToNode: Map[Definition, StoredNode] =
-      problem.flowGraph.asInstanceOf[ReachingDefFlowGraph].numberToNode
+  private val flowGraph = problem.flowGraph.asInstanceOf[ReachingDefFlowGraph]
+
+  val numberToNode: Map[Definition, StoredNode] = flowGraph.numberToNode
 
   // `*p` reaches the object `p` points to as `p[0]` does: a read of `*p` uses `p`'s definition,
   // and a write through `*p` reaches later uses of `p`
@@ -566,6 +627,95 @@ private class UsageAnalyzer(
         Operators.indirection
       )
   private val indirectionAccessSet = Set(Operators.addressOf, Operators.indirection)
+
+  /** What [[isUsing]] reads of a node when the node is the use. A method compares each of its uses
+    * with every definition that reaches it, so each node is read once and kept here.
+    *
+    * These fields have to come before `usedIncomingDefs`, which fills them.
+    */
+  private final class UseFacts(use: StoredNode):
+    val text: Option[String]          = nodeToString(use)
+    lazy val passedOn: Option[String] = addressOrCastOf(use).flatMap(nodeToString)
+
+    /** whether only a part of the Ruby object is read that `definition` does not write */
+    def isOtherPart(definition: DefinitionFacts): Boolean = isRuby && (use match
+      case base: Expression => definition.part.exists(RubyDefUse.isOtherPart(base, _))
+      case _                => false
+    )
+    def mayBeSameElement(definition: DefinitionFacts): Boolean = isRuby && (use match
+      case element: Call => definition.part.exists(RubyDefUse.mayBeSameElement(element, _))
+      case _             => false
+    )
+    lazy val isWhole: Boolean = use match
+      case object_ : Expression => RubyDefUse.isWhole(object_)
+      case _                    => true
+
+    /** the bases that the use is a part of, empty when it is no container access */
+    val bases: List[Option[String]] =
+        use match
+          case call: Call if containerSet.contains(call.name) =>
+              call.argument.headOption.toList.flatMap(baseChain).map(nodeToString)
+          case _ => Nil
+    lazy val path: Option[(TrackedBase, AccessPath)] = accessPathOf(use)
+    val isNamedAtRunTime: Boolean = php.isDefined && PhpDefUse.isNamedAtRunTime(use)
+  end UseFacts
+
+  /** What [[isUsing]] reads of a node when the node is the definition. */
+  private final class DefinitionFacts(definition: StoredNode):
+    /** the attribute of an object that a Ruby call changes through a temporary */
+    private def changedPlace: Option[Call] = definition match
+      case identifier: Identifier if isRuby => RubyDefUse.changedPlace(identifier)
+      case _                                => None
+
+    /** the texts of a use of the same variable */
+    val names: List[String] =
+        definition match
+          case param: MethodParameterIn => List(param.name, param.code).distinct
+          case call: Call if indirectionAccessSet.contains(call.name) =>
+              call.argumentOption(1).map(_.code).toList
+          case call: Call if isRuby && call.name == Operators.formattedValue => Nil
+          // another `Mail.new { ... }` makes another object
+          case call: Call if isRuby && call.name == "initialize" => Nil
+          case call: Call                                        => List(textOf(call))
+          case identifier: Identifier =>
+              List(identifier.name, identifier.code).distinct ++ changedPlace.map(textOf)
+          case _ => Nil
+
+    /** the access to a part of an object that the definition writes */
+    val part: Option[Call] =
+        definition match
+          case call: Call if containerSet.contains(call.name) => Some(call)
+          case _ => changedPlace.filter(p => containerSet.contains(p.name))
+
+    /** the container that the definition writes a part of */
+    val container: Option[String] = part.flatMap(_.argument.headOption).flatMap(nodeToString)
+
+    /** the objects that hold the container in Ruby: `config` of `config.mail.host` */
+    val outerContainers: List[String] =
+        if isRuby then part.toList.flatMap(RubyDefUse.outerObjects).flatMap(nodeToString) else Nil
+
+    /** the object that a call writes through a pointer moved by pointer arithmetic */
+    val pointedTo: Option[String] =
+        definition match
+          case call: Call if !containerSet.contains(call.name) =>
+              pointerOperandOf(call).flatMap(nodeToString)
+          case _ => None
+
+    /** the variable that a use may be a part of */
+    val whole: Option[String] =
+        definition match
+          case param: MethodParameterIn => Some(param.name)
+          case identifier: Identifier   => Some(identifier.name)
+          case _                        => None
+    lazy val path: Option[(TrackedBase, AccessPath)] = accessPathOf(definition)
+    val isNamedAtRunTime: Boolean = php.isDefined && PhpDefUse.isNamedAtRunTime(definition)
+  end DefinitionFacts
+
+  private val factsOfUses = mutable.LongMap.empty[UseFacts]
+
+  /** by the number of the definition */
+  private val factsOfDefinitions = new Array[DefinitionFacts](numberToNode.size)
+
   val usedIncomingDefs: Map[StoredNode, Map[StoredNode, Set[Definition]]] = initUsedIncomingDefs()
 
   /** Only `Call`, `Return`, `yield` and `MethodParameterOut` nodes ever have non-empty `uses` (see
@@ -588,36 +738,68 @@ private class UsageAnalyzer(
 
   private def usedIncomingDefsForNode(node: StoredNode): Map[StoredNode, Set[Definition]] =
       uses(node).map { use =>
-          use -> in(node).filter { inElement =>
-            val inElemNode = numberToNode(inElement)
-            isUsing(use, inElemNode)
-          }
+        val facts = factsOf(use)
+        use -> in(node).filter(d => isUsing(facts, factsOfDefinition(d)))
       }.toMap
 
-  def isUsing(use: StoredNode, inElemNode: StoredNode): Boolean =
-      !php.exists(_.confusesNames(use, inElemNode)) &&
-          (sameVariable(use, inElemNode) || isContainer(use, inElemNode) ||
-              isPart(use, inElemNode) || isAlias(use, inElemNode))
+  private def factsOf(use: StoredNode): UseFacts =
+      factsOfUses.getOrElseUpdate(use.id(), new UseFacts(use))
 
-  /** Determine whether the node `use` describes a container for `inElement`, e.g., use = `ptr`
-    * while inElement = `ptr->foo`, or use = `buf` while inElement = `buf + len`: a call that writes
+  private def factsOfDefinition(definition: Definition): DefinitionFacts =
+    val known = factsOfDefinitions(definition)
+    if known != null then known
+    else
+      val facts = new DefinitionFacts(numberToNode(definition))
+      factsOfDefinitions(definition) = facts
+      facts
+
+  def isUsing(use: StoredNode, inElemNode: StoredNode): Boolean =
+      isUsing(factsOf(use), factsOfDefinition(flowGraph.nodeToNumber(inElemNode)))
+
+  private def isUsing(use: UseFacts, definition: DefinitionFacts): Boolean =
+      use.isNamedAtRunTime == definition.isNamedAtRunTime &&
+          (sameVariable(use, definition) || isContainer(use, definition) ||
+              use.mayBeSameElement(definition) ||
+              isPart(use, definition) || isAlias(use, definition))
+
+  /** Compares arguments of calls with incoming definitions to see if they refer to the same
+    * variable
+    */
+  private def sameVariable(use: UseFacts, definition: DefinitionFacts): Boolean =
+      use.text.exists(definition.names.contains)
+
+  /** Determine whether the node `use` describes a container for the definition, e.g., use = `ptr`
+    * while the definition is `ptr->foo`, or use = `buf` while it is `buf + len`: a call that writes
     * through a pointer moved by pointer arithmetic (`strncat(buf + len, src, n)`) writes the object
     * the pointer operand points to.
     */
-  private def isContainer(use: StoredNode, inElement: StoredNode): Boolean =
-      inElement match
-        case call: Call if containerSet.contains(call.name) =>
-            call.argument.headOption.exists { base =>
-                nodeToString(use) == nodeToString(base)
-            }
-        case call: Call =>
-            pointerOperandOf(call).exists { base =>
-              val written = nodeToString(base)
-              nodeToString(use) == written || addressOrCastOf(use).exists(
-                nodeToString(_) == written
-              )
-            }
+  private def isContainer(use: UseFacts, definition: DefinitionFacts): Boolean =
+      definition.container.isDefined && definition.container == use.text && !use.isOtherPart(
+        definition
+      ) ||
+          definition.outerContainers.nonEmpty && use.isWhole &&
+          use.text.exists(definition.outerContainers.contains) ||
+          definition.pointedTo.isDefined &&
+          (definition.pointedTo == use.text || definition.pointedTo == use.passedOn)
+
+  /** Determine whether `use` is a part of the definition, e.g., use = `argv[0]` while the
+    * definition is `argv`
+    */
+  private def isPart(use: UseFacts, definition: DefinitionFacts): Boolean =
+      use.bases.nonEmpty && definition.whole.isDefined && use.bases.contains(definition.whole)
+
+  private def isAlias(use: UseFacts, definition: DefinitionFacts): Boolean =
+      (use.path, definition.path) match
+        case (Some((useBase, useAccessPath)), Some((inBase, inAccessPath))) =>
+            useBase == inBase && useAccessPath.matchAndDiff(
+              inAccessPath.elements
+            )._1 == MatchResult.EXACT_MATCH
         case _ => false
+
+  private def accessPathOf(node: StoredNode): Option[(TrackedBase, AccessPath)] =
+      node match
+        case call: Call => Some(toTrackedBaseAndAccessPathSimple(call))
+        case _          => None
 
   /** The pointer a use passes on unchanged but for its address or type: `&buf` (a callee that is
     * given `&buf` reads the buffer through `*p`) or `(char *)buf`.
@@ -641,21 +823,6 @@ private class UsageAnalyzer(
             case v if v.startsWith("add:") || v.startsWith("sub:") => v.drop(4).toIntOption
         }.flatten.flatMap(call.argumentOption)
 
-  /** Determine whether `use` is a part of `inElement`, e.g., use = `argv[0]` while inElement =
-    * `argv`
-    */
-  private def isPart(use: StoredNode, inElement: StoredNode): Boolean =
-      use match
-        case call: Call if containerSet.contains(call.name) =>
-            val bases = call.argument.headOption.toList.flatMap(baseChain)
-            inElement match
-              case param: MethodParameterIn =>
-                  bases.exists(base => nodeToString(base).contains(param.name))
-              case identifier: Identifier =>
-                  bases.exists(base => nodeToString(base).contains(identifier.name))
-              case _ => false
-        case _ => false
-
   def isContainerAccess(call: Call): Boolean = containerSet.contains(call.name)
 
   /** The base of a container access, and - for JavaScript - the bases under it: `e.data.html` is a
@@ -668,19 +835,6 @@ private class UsageAnalyzer(
             base :: inner.argument.headOption.toList.flatMap(baseChain)
         case _ => List(base)
 
-  private def isAlias(use: StoredNode, inElement: StoredNode): Boolean =
-      use match
-        case useCall: Call =>
-            inElement match
-              case inCall: Call =>
-                  val (useBase, useAccessPath) = toTrackedBaseAndAccessPathSimple(useCall)
-                  val (inBase, inAccessPath)   = toTrackedBaseAndAccessPathSimple(inCall)
-                  useBase == inBase && useAccessPath.matchAndDiff(
-                    inAccessPath.elements
-                  )._1 == MatchResult.EXACT_MATCH
-              case _ => false
-        case _ => false
-
   def uses(node: StoredNode): Set[StoredNode] =
     val n: Set[StoredNode] = node match
       case ret: Return => ret.astChildren.collect { case x: Expression => x }.toSet
@@ -691,28 +845,18 @@ private class UsageAnalyzer(
       case _                            => Set()
     n.filterNot(_.isInstanceOf[FieldIdentifier])
 
-  /** Compares arguments of calls with incoming definitions to see if they refer to the same
-    * variable
-    */
-  private def sameVariable(use: StoredNode, inElement: StoredNode): Boolean =
-      inElement match
-        case param: MethodParameterIn =>
-            nodeToString(use).contains(param.name) || nodeToString(use).contains(param.code)
-        case call: Call if indirectionAccessSet.contains(call.name) =>
-            call.argumentOption(1).exists(x => nodeToString(use).contains(x.code))
-        case call: Call =>
-            nodeToString(use).contains(call.code)
-        case identifier: Identifier =>
-            nodeToString(use).contains(identifier.name) || nodeToString(use).contains(
-              identifier.code
-            )
-        case _ => false
+  private def textOf(expression: Expression): String =
+      if isRuby then RubyDefUse.textOf(expression) else expression.code
 
   private def nodeToString(node: StoredNode): Option[String] =
       node match
-        case ident: Identifier     => Some(ident.name)
-        case exp: Expression       => Some(exp.code)
-        case p: MethodParameterIn  => Some(p.name)
-        case p: MethodParameterOut => Some(p.name)
-        case _                     => None
+        // the text `a` in `"a #{b}"`, which Ruby's frontend writes without quotes, is no variable
+        case _: Literal if isRuby                                          => None
+        case part: Call if isRuby && part.name == Operators.formattedValue => None
+        case _: Block if isRuby                                            => None
+        case ident: Identifier                                             => Some(ident.name)
+        case exp: Expression                                               => Some(textOf(exp))
+        case p: MethodParameterIn                                          => Some(p.name)
+        case p: MethodParameterOut                                         => Some(p.name)
+        case _                                                             => None
 end UsageAnalyzer

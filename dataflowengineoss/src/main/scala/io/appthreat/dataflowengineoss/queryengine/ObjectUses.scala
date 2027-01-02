@@ -6,6 +6,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
+import scala.annotation.tailrec
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
 
@@ -14,9 +15,10 @@ import scala.collection.mutable
   * The walk can only skip the writes to other fields while every write to the asked field is one it
   * meets: an assignment to `o.p` in the method that declares `o`, or in a method that `o` is passed
   * to and that is in the graph. The answer is read from the uses of the name. A field is open when
-  * it is written in a closure, through a second name or with brackets, or when a method is called
-  * on the field's value. The whole object is open when it is handed to a call that is not in the
-  * graph, stored somewhere else, or written with a computed key.
+  * it is written in a closure, through a second name or with brackets (which write an element of
+  * the field's own array in PHP), or when a method is called on the field's value. The whole object
+  * is open when it is handed to a call that is not in the graph, stored somewhere else, or written
+  * with a computed key.
   *
   * One object can be held by two fields, as after `o.b = o.a`. Where a field was given a value that
   * existed before and something is written through such a field, all of those fields are open.
@@ -75,7 +77,39 @@ private[queryengine] object ObjectUses:
     "<operator>.isNot"
   )
 
-  private val Temporary = "_tmp_\\d+".r
+  private val PhpUnresolved = "<unresolvedNamespace>"
+
+  /** Functions of PHP that look at an object without calling its methods. `foreach` makes a call of
+    * `is_null` for each element.
+    */
+  val PhpReadOnly: Set[String] = Set(
+    "is_null",
+    "is_object",
+    "is_array",
+    "is_string",
+    "is_int",
+    "is_bool",
+    "is_numeric",
+    "is_callable",
+    "is_iterable",
+    "is_a",
+    "clone",
+    "is_subclass_of",
+    "isset",
+    "gettype",
+    "get_class",
+    "get_debug_type",
+    "get_object_vars",
+    "method_exists",
+    "property_exists",
+    "spl_object_id",
+    "spl_object_hash"
+  )
+
+  private val TakesReference = "=\\s*&\\s*\\$".r
+
+  private val Temporary    = "_tmp_\\d+".r
+  private val PhpTemporary = "tmp\\d+".r
 
   /** The method name of the call that the JavaScript frontend makes of a rest element. */
   val RestElement = "<operator>.rest"
@@ -127,8 +161,13 @@ private[queryengine] object ObjectUses:
                   enclosingMethod(access).map(method => (method, access.code))
               case _ => None
             of(node)(first) || within.exists { (method, name) =>
-                open(node.graph, method, (name :: members).mkString("."))(field)
+                open(node.graph, method, written(node, name, members))(field)
             }
+
+  /** The members of an object as the code writes them, `o.a.b` or PHP's `$o->a->b`. */
+  private def written(node: AstNode, name: String, members: List[String]): String =
+      if !ArgumentBinding.isPhp(node) then (name :: members).mkString(".")
+      else ((if name.startsWith("$") then name else "$" + name) :: members).mkString("->")
 
   /** Whether `value` is the object in a member access. Bytecode numbers that argument -1. */
   private def isBase(value: Expression): Boolean =
@@ -163,7 +202,9 @@ private[queryengine] object ObjectUses:
     * declaration of `o.a` is that of `o`.
     */
   private def declaring(method: Method, name: String): Method =
-    val root = name.takeWhile(c => c != '.' && c != '-' && c != '?' && c != '!')
+    // `$this->p` is a property of what PHP's graph calls `this`; in JavaScript `$` is a letter
+    val variable = if ArgumentBinding.isPhp(method) then name.stripPrefix("$") else name
+    val root     = variable.takeWhile(c => c != '.' && c != '-' && c != '?' && c != '!')
     @scala.annotation.tailrec
     def from(inner: Method): Method =
         if !inner.local.nameExact(root).exists(_.closureBindingId.isDefined) then inner
@@ -267,6 +308,7 @@ private[queryengine] object ObjectUses:
         case Some(call: Call) if call.name == Operators.assignment =>
             if value.argumentIndex == 1 && !value.isInstanceOf[Identifier] then Unused
             else aliasUse(scope, value, call)
+        case Some(call: Call) if PhpTexts.isTextOf(call, value)     => Unused
         case Some(call: Call) if SameValue.contains(call.name)      => objectUse(scope, call)
         case Some(call: Call) if call.methodFullName == RestElement => restUse(scope, value, call)
         case Some(call: Call) if isOperator(call) =>
@@ -276,6 +318,11 @@ private[queryengine] object ObjectUses:
         case Some(call: Call) =>
             // every constructor in bytecode calls this one, which has no field to write
             if call.methodFullName.startsWith("java.lang.Object.<init>") then Unused
+            else if PhpReadOnly.contains(call.name.toLowerCase) && ArgumentBinding.isPhp(call) &&
+              call.argumentOption(0).isEmpty
+            then Unused
+            else if returnsItself(value, call) then
+              passedTo(scope, value, call) ++ objectUse(scope, call)
             else passedTo(scope, value, call)
         case Some(block: Block) =>
             // The value of an object literal is the temporary at the end of its block. Storing it
@@ -289,10 +336,28 @@ private[queryengine] object ObjectUses:
                 case _ => objectUse(scope, block)
         // a caller sees the writes to an object its callee made, but not to one the callee was
         // given or took from the method around it
+        case Some(_: Return) if scope.calls > 0 && isThisOfPhp(value) =>
+            // the caller reads what is done with the result of the call, see `returnsItself`
+            Unused
         case Some(_: Return) =>
             if scope.calls > 0 || !enclosingMethod(value).contains(scope.home) then Escapes
             else Unused
         case _ => Unused
+
+  private def isThisOfPhp(value: Expression): Boolean =
+      value match
+        case i: Identifier => i.name == "this" && ArgumentBinding.isPhp(i)
+        case _             => false
+
+  /** Whether a method that `call` runs on the PHP object `value` ends with `return $this`. */
+  private def returnsItself(value: Expression, call: Call): Boolean =
+      value.argumentIndex == 0 && ArgumentBinding.isPhp(call) &&
+          call._callOut.collectAll[Method].exists(
+            _.methodReturn.toReturn.exists(_.astChildren.exists {
+                case e: Expression => isThisOfPhp(e)
+                case _             => false
+            })
+          )
 
   /** `const { a, ...rest } = o` makes a new object for `rest` and hands it the other fields of `o`.
     * What is done with `rest` says what may happen to them.
@@ -319,11 +384,16 @@ private[queryengine] object ObjectUses:
       assignment.argumentOption(1) match
         case Some(target: Identifier) => follow(target.name)
         // handed to a member or an element, where it is found under another object
+        case _ if ArgumentBinding.isPhp(value) =>
+            PhpPropertyWrites.names(scope.graph).fold(Escapes)(changed =>
+                Use(open = Open(fields = changed), written = Open(fields = changed))
+            )
         case _ => Escapes
     else
       assignment.argumentOption(2) match
         case Some(literal: Block) => Use(shared = sharedIn(literal))
         case source               => source.flatMap(nameOf).fold(Unused)(follow)
+  end aliasUse
 
   /** Whether `value` may be held somewhere else than where it is written to here. */
   private def mayBeHeld(value: Expression): Boolean =
@@ -368,7 +438,7 @@ private[queryengine] object ObjectUses:
         if !flag then Closed else field.fold(Everything)(f => Open(fields = Set(f)))
     // a view of the whole object, and a setter, work on other fields than the one named
     if field.exists(FieldAccessors.isWholeView) ||
-      isWritten(access) && field.exists(FieldAccessors.isAccessor(access.graph, _))
+      isWritten(access) && field.exists(FieldAccessors.isAccessor(access, _))
     then Escapes
     else if isWritten(access) && givesOutCaptured(access) then Escapes
     else if !isWritten(access) && isTaken(scope, access) then Escapes
@@ -379,13 +449,37 @@ private[queryengine] object ObjectUses:
       val shared = sharedBy(access)
       if seenByWalk then Use(written = only(), shared = shared)
       else Use(open = only(), written = only(), shared = shared)
+    else if elementWritten(access).exists(e => !givesOutCaptured(e) && !takesReference(e)) then
+      val seenByWalk = field.isDefined && enclosingMethod(access).contains(scope.home)
+      Use(open = only(!seenByWalk), written = only(), through = field.toSet)
     else
       // a field starts with an empty set, and the fields passed on below it share that set
       val asked   = if scope.fields > 0 then scope else scope.copy(seen = mutable.Map.empty)
       val changed = changesValue(asked, access, aliased = false)
       val through = changed || isWrittenThrough(access)
       Use(open = only(changed), through = field.filter(_ => through).toSet)
+    end if
   end memberUse
+
+  /** `$o->list["a"]` where it or an element of it is written and `value` is `$o->list`. An array is
+    * a value in PHP, so that this is a write to the property like `$o->list = ...`.
+    */
+  @tailrec
+  private def elementWritten(value: Call): Option[Call] =
+      value._astIn.nextOption() match
+        case Some(element: Call)
+            if element.name == Operators.indexAccess && isBase(value) &&
+                ArgumentBinding.isPhp(element) =>
+            if isWritten(element) then Some(element) else elementWritten(element)
+        // what the frontend makes of `$o->list[] = ...`
+        case Some(push: Call)
+            if push.name == "array_push" && isBase(value) && ArgumentBinding.isPhp(push) =>
+            Some(value)
+        case _ => None
+
+  /** `$o->list[] = &$x`, after which a write to `$x` changes the element. */
+  private def takesReference(element: Call): Boolean =
+      element.inCall.exists(c => TakesReference.findFirstIn(c.code).isDefined)
 
   /** Whether the write stores a function that captured something, or stores, in such a function,
     * something that it captured.
@@ -540,9 +634,15 @@ private[queryengine] object ObjectUses:
           }
       }
 
-  /** The methods of a call that the walk enters. None where any of them is not in the graph. */
+  /** The methods of a call that the walk enters. None where any of them is not in the graph. A PHP
+    * call on an object of unknown class has the methods of that name, and a stub for a class that
+    * is not in the graph. The walk is about an object of a class that is.
+    */
   private def callees(call: Call): List[Method] =
-    val methods = Engine.methodsForCall(call)
+    val found        = Engine.methodsForCall(call)
+    val (stubs, own) = found.partition(_.fullName.startsWith(PhpUnresolved))
+    val methods = if own.nonEmpty && stubs.nonEmpty && ArgumentBinding.isPhp(call) then own
+    else found
     if methods.forall(MethodExplorability.stopsWalkAtCallSite) then methods else Nil
 
   private def isOperator(call: Call): Boolean =
@@ -550,8 +650,10 @@ private[queryengine] object ObjectUses:
 
   private def isTemporary(node: Expression): Boolean =
       node match
-        case id: Identifier => Temporary.matches(id.name)
-        case _              => false
+        case id: Identifier =>
+            Temporary.matches(id.name) ||
+            PhpTemporary.matches(id.name) && ArgumentBinding.isPhp(id)
+        case _ => false
 
   private def isWritten(access: Call): Boolean =
       access.argumentIndex == 1 && access.inCall.exists(_.name.startsWith(Operators.assignment))

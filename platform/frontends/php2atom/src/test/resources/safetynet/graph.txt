@@ -1,0 +1,1727 @@
+## nodes per label
+BLOCK 181
+CALL 399
+CLOSURE_BINDING 2
+CONFIG_FILE 2
+CONTROL_STRUCTURE 17
+FIELD_IDENTIFIER 38
+FILE 14
+IDENTIFIER 338
+IMPORT 12
+JUMP_TARGET 4
+LITERAL 146
+LOCAL 86
+MEMBER 19
+META_DATA 1
+METHOD 135
+METHOD_PARAMETER_IN 228
+METHOD_PARAMETER_OUT 228
+METHOD_REF 3
+METHOD_RETURN 135
+MODIFIER 135
+NAMESPACE 5
+NAMESPACE_BLOCK 23
+RETURN 30
+TAG 124
+TYPE 36
+TYPE_DECL 48
+TYPE_REF 5
+## edges per label
+ARGUMENT 742
+AST 2196
+CALL 421
+CAPTURE 2
+CDG 152
+CFG 1143
+CONDITION 13
+CONTAINS 1236
+DOMINATE 1123
+EVAL_TYPE 1768
+INHERITS_FROM 4
+PARAMETER_LINK 228
+POST_DOMINATE 1123
+REACHING_DEF 2721
+RECEIVER 65
+REF 397
+SOURCE_FILE 102
+TAGGED_BY 124
+## edges per label and ends
+ARGUMENT CALL->BLOCK 15
+ARGUMENT CALL->CALL 197
+ARGUMENT CALL->CONTROL_STRUCTURE 1
+ARGUMENT CALL->FIELD_IDENTIFIER 38
+ARGUMENT CALL->IDENTIFIER 310
+ARGUMENT CALL->LITERAL 144
+ARGUMENT CALL->METHOD_REF 3
+ARGUMENT CALL->TYPE_REF 5
+ARGUMENT RETURN->BLOCK 3
+ARGUMENT RETURN->CALL 20
+ARGUMENT RETURN->CONTROL_STRUCTURE 1
+ARGUMENT RETURN->IDENTIFIER 5
+AST BLOCK->BLOCK 1
+AST BLOCK->CALL 169
+AST BLOCK->CONTROL_STRUCTURE 15
+AST BLOCK->IDENTIFIER 19
+AST BLOCK->IMPORT 8
+AST BLOCK->JUMP_TARGET 4
+AST BLOCK->LITERAL 2
+AST BLOCK->LOCAL 86
+AST BLOCK->METHOD 13
+AST BLOCK->NAMESPACE_BLOCK 9
+AST BLOCK->RETURN 30
+AST CALL->BLOCK 15
+AST CALL->CALL 197
+AST CALL->CONTROL_STRUCTURE 1
+AST CALL->FIELD_IDENTIFIER 38
+AST CALL->IDENTIFIER 310
+AST CALL->LITERAL 144
+AST CALL->METHOD_REF 3
+AST CALL->TYPE_REF 5
+AST CONTROL_STRUCTURE->BLOCK 25
+AST CONTROL_STRUCTURE->CALL 13
+AST CONTROL_STRUCTURE->IDENTIFIER 4
+AST MEMBER->MODIFIER 22
+AST METHOD->BLOCK 135
+AST METHOD->METHOD_PARAMETER_IN 228
+AST METHOD->METHOD_PARAMETER_OUT 228
+AST METHOD->METHOD_RETURN 135
+AST METHOD->MODIFIER 111
+AST NAMESPACE_BLOCK->BLOCK 2
+AST NAMESPACE_BLOCK->IMPORT 4
+AST NAMESPACE_BLOCK->METHOD 70
+AST NAMESPACE_BLOCK->TYPE_DECL 48
+AST RETURN->BLOCK 3
+AST RETURN->CALL 20
+AST RETURN->CONTROL_STRUCTURE 1
+AST RETURN->IDENTIFIER 5
+AST TYPE_DECL->MEMBER 19
+AST TYPE_DECL->METHOD 52
+AST TYPE_DECL->MODIFIER 2
+CALL CALL->METHOD 421
+CAPTURE METHOD_REF->CLOSURE_BINDING 2
+CDG CALL->BLOCK 1
+CDG CALL->CALL 60
+CDG CALL->CONTROL_STRUCTURE 2
+CDG CALL->IDENTIFIER 60
+CDG CALL->LITERAL 8
+CDG CALL->RETURN 9
+CDG IDENTIFIER->CALL 3
+CDG IDENTIFIER->CONTROL_STRUCTURE 1
+CDG IDENTIFIER->IDENTIFIER 2
+CDG IDENTIFIER->JUMP_TARGET 4
+CDG IDENTIFIER->LITERAL 2
+CFG BLOCK->CALL 13
+CFG BLOCK->IDENTIFIER 2
+CFG BLOCK->LITERAL 1
+CFG BLOCK->METHOD_RETURN 2
+CFG BLOCK->RETURN 3
+CFG CALL->CALL 120
+CFG CALL->CONTROL_STRUCTURE 3
+CFG CALL->IDENTIFIER 193
+CFG CALL->LITERAL 50
+CFG CALL->METHOD_RETURN 24
+CFG CALL->RETURN 21
+CFG CALL->TYPE_REF 5
+CFG CONTROL_STRUCTURE->CALL 1
+CFG CONTROL_STRUCTURE->IDENTIFIER 1
+CFG CONTROL_STRUCTURE->METHOD_RETURN 2
+CFG FIELD_IDENTIFIER->CALL 38
+CFG IDENTIFIER->BLOCK 19
+CFG IDENTIFIER->CALL 112
+CFG IDENTIFIER->CONTROL_STRUCTURE 1
+CFG IDENTIFIER->FIELD_IDENTIFIER 38
+CFG IDENTIFIER->IDENTIFIER 74
+CFG IDENTIFIER->JUMP_TARGET 4
+CFG IDENTIFIER->LITERAL 86
+CFG IDENTIFIER->METHOD_REF 1
+CFG IDENTIFIER->RETURN 6
+CFG JUMP_TARGET->IDENTIFIER 2
+CFG JUMP_TARGET->LITERAL 2
+CFG LITERAL->CALL 110
+CFG LITERAL->IDENTIFIER 27
+CFG LITERAL->LITERAL 5
+CFG LITERAL->METHOD_REF 2
+CFG LITERAL->RETURN 2
+CFG METHOD->BLOCK 2
+CFG METHOD->IDENTIFIER 47
+CFG METHOD->LITERAL 3
+CFG METHOD->METHOD_RETURN 83
+CFG METHOD_REF->CALL 2
+CFG METHOD_REF->IDENTIFIER 1
+CFG RETURN->METHOD_RETURN 30
+CFG TYPE_REF->CALL 3
+CFG TYPE_REF->IDENTIFIER 2
+CONDITION CONTROL_STRUCTURE->CALL 11
+CONDITION CONTROL_STRUCTURE->IDENTIFIER 2
+CONTAINS METHOD->BLOCK 181
+CONTAINS METHOD->CALL 399
+CONTAINS METHOD->CONTROL_STRUCTURE 17
+CONTAINS METHOD->FIELD_IDENTIFIER 38
+CONTAINS METHOD->IDENTIFIER 338
+CONTAINS METHOD->JUMP_TARGET 4
+CONTAINS METHOD->LITERAL 146
+CONTAINS METHOD->METHOD 13
+CONTAINS METHOD->METHOD_REF 3
+CONTAINS METHOD->RETURN 30
+CONTAINS METHOD->TYPE_DECL 10
+CONTAINS METHOD->TYPE_REF 5
+CONTAINS TYPE_DECL->METHOD 52
+DOMINATE BLOCK->CALL 13
+DOMINATE BLOCK->IDENTIFIER 2
+DOMINATE BLOCK->LITERAL 1
+DOMINATE BLOCK->METHOD_RETURN 2
+DOMINATE BLOCK->RETURN 3
+DOMINATE CALL->CALL 120
+DOMINATE CALL->CONTROL_STRUCTURE 3
+DOMINATE CALL->IDENTIFIER 182
+DOMINATE CALL->LITERAL 49
+DOMINATE CALL->METHOD_RETURN 27
+DOMINATE CALL->RETURN 21
+DOMINATE CALL->TYPE_REF 5
+DOMINATE CONTROL_STRUCTURE->CALL 1
+DOMINATE CONTROL_STRUCTURE->IDENTIFIER 1
+DOMINATE CONTROL_STRUCTURE->METHOD_RETURN 1
+DOMINATE FIELD_IDENTIFIER->CALL 38
+DOMINATE IDENTIFIER->BLOCK 19
+DOMINATE IDENTIFIER->CALL 112
+DOMINATE IDENTIFIER->CONTROL_STRUCTURE 1
+DOMINATE IDENTIFIER->FIELD_IDENTIFIER 38
+DOMINATE IDENTIFIER->IDENTIFIER 74
+DOMINATE IDENTIFIER->JUMP_TARGET 4
+DOMINATE IDENTIFIER->LITERAL 86
+DOMINATE IDENTIFIER->METHOD_REF 1
+DOMINATE IDENTIFIER->METHOD_RETURN 1
+DOMINATE IDENTIFIER->RETURN 6
+DOMINATE JUMP_TARGET->IDENTIFIER 2
+DOMINATE JUMP_TARGET->LITERAL 2
+DOMINATE LITERAL->CALL 110
+DOMINATE LITERAL->IDENTIFIER 27
+DOMINATE LITERAL->LITERAL 5
+DOMINATE LITERAL->METHOD_REF 2
+DOMINATE METHOD->BLOCK 2
+DOMINATE METHOD->IDENTIFIER 47
+DOMINATE METHOD->LITERAL 3
+DOMINATE METHOD->METHOD_RETURN 83
+DOMINATE METHOD_REF->CALL 2
+DOMINATE METHOD_REF->IDENTIFIER 1
+DOMINATE RETURN->METHOD_RETURN 21
+DOMINATE TYPE_REF->CALL 3
+DOMINATE TYPE_REF->IDENTIFIER 2
+EVAL_TYPE BLOCK->TYPE 181
+EVAL_TYPE CALL->TYPE 399
+EVAL_TYPE IDENTIFIER->TYPE 338
+EVAL_TYPE LITERAL->TYPE 146
+EVAL_TYPE LOCAL->TYPE 86
+EVAL_TYPE MEMBER->TYPE 19
+EVAL_TYPE METHOD_PARAMETER_IN->TYPE 228
+EVAL_TYPE METHOD_PARAMETER_OUT->TYPE 228
+EVAL_TYPE METHOD_REF->TYPE 3
+EVAL_TYPE METHOD_RETURN->TYPE 135
+EVAL_TYPE TYPE_REF->TYPE 5
+INHERITS_FROM TYPE_DECL->TYPE 4
+PARAMETER_LINK METHOD_PARAMETER_IN->METHOD_PARAMETER_OUT 228
+POST_DOMINATE BLOCK->IDENTIFIER 19
+POST_DOMINATE BLOCK->METHOD 2
+POST_DOMINATE CALL->BLOCK 13
+POST_DOMINATE CALL->CALL 120
+POST_DOMINATE CALL->CONTROL_STRUCTURE 1
+POST_DOMINATE CALL->FIELD_IDENTIFIER 38
+POST_DOMINATE CALL->IDENTIFIER 112
+POST_DOMINATE CALL->LITERAL 110
+POST_DOMINATE CALL->METHOD_REF 2
+POST_DOMINATE CALL->TYPE_REF 3
+POST_DOMINATE CONTROL_STRUCTURE->CALL 3
+POST_DOMINATE CONTROL_STRUCTURE->IDENTIFIER 1
+POST_DOMINATE FIELD_IDENTIFIER->IDENTIFIER 38
+POST_DOMINATE IDENTIFIER->BLOCK 2
+POST_DOMINATE IDENTIFIER->CALL 174
+POST_DOMINATE IDENTIFIER->CONTROL_STRUCTURE 1
+POST_DOMINATE IDENTIFIER->IDENTIFIER 74
+POST_DOMINATE IDENTIFIER->JUMP_TARGET 2
+POST_DOMINATE IDENTIFIER->LITERAL 27
+POST_DOMINATE IDENTIFIER->METHOD 47
+POST_DOMINATE IDENTIFIER->METHOD_REF 1
+POST_DOMINATE IDENTIFIER->TYPE_REF 2
+POST_DOMINATE LITERAL->BLOCK 1
+POST_DOMINATE LITERAL->CALL 48
+POST_DOMINATE LITERAL->IDENTIFIER 86
+POST_DOMINATE LITERAL->JUMP_TARGET 2
+POST_DOMINATE LITERAL->LITERAL 5
+POST_DOMINATE LITERAL->METHOD 3
+POST_DOMINATE METHOD_REF->IDENTIFIER 1
+POST_DOMINATE METHOD_REF->LITERAL 2
+POST_DOMINATE METHOD_RETURN->BLOCK 2
+POST_DOMINATE METHOD_RETURN->CALL 29
+POST_DOMINATE METHOD_RETURN->CONTROL_STRUCTURE 2
+POST_DOMINATE METHOD_RETURN->IDENTIFIER 1
+POST_DOMINATE METHOD_RETURN->METHOD 83
+POST_DOMINATE METHOD_RETURN->RETURN 30
+POST_DOMINATE RETURN->BLOCK 3
+POST_DOMINATE RETURN->CALL 20
+POST_DOMINATE RETURN->IDENTIFIER 6
+POST_DOMINATE RETURN->LITERAL 2
+POST_DOMINATE TYPE_REF->CALL 5
+REACHING_DEF BLOCK->CALL 31
+REACHING_DEF BLOCK->IDENTIFIER 7
+REACHING_DEF BLOCK->RETURN 6
+REACHING_DEF CALL->BLOCK 14
+REACHING_DEF CALL->CALL 207
+REACHING_DEF CALL->CONTROL_STRUCTURE 2
+REACHING_DEF CALL->IDENTIFIER 107
+REACHING_DEF CALL->METHOD_PARAMETER_OUT 30
+REACHING_DEF CALL->METHOD_RETURN 386
+REACHING_DEF CALL->RETURN 20
+REACHING_DEF CONTROL_STRUCTURE->METHOD_RETURN 3
+REACHING_DEF CONTROL_STRUCTURE->RETURN 1
+REACHING_DEF IDENTIFIER->BLOCK 10
+REACHING_DEF IDENTIFIER->CALL 244
+REACHING_DEF IDENTIFIER->CONTROL_STRUCTURE 2
+REACHING_DEF IDENTIFIER->IDENTIFIER 128
+REACHING_DEF IDENTIFIER->METHOD_PARAMETER_OUT 56
+REACHING_DEF IDENTIFIER->METHOD_RETURN 132
+REACHING_DEF IDENTIFIER->RETURN 5
+REACHING_DEF LITERAL->CALL 106
+REACHING_DEF LITERAL->IDENTIFIER 6
+REACHING_DEF LITERAL->RETURN 2
+REACHING_DEF METHOD->BLOCK 21
+REACHING_DEF METHOD->CALL 8
+REACHING_DEF METHOD->IDENTIFIER 269
+REACHING_DEF METHOD->LITERAL 100
+REACHING_DEF METHOD->METHOD_PARAMETER_IN 228
+REACHING_DEF METHOD->METHOD_REF 3
+REACHING_DEF METHOD->RETURN 5
+REACHING_DEF METHOD->TYPE_REF 5
+REACHING_DEF METHOD_PARAMETER_IN->CALL 17
+REACHING_DEF METHOD_PARAMETER_IN->IDENTIFIER 90
+REACHING_DEF METHOD_PARAMETER_IN->METHOD_PARAMETER_OUT 251
+REACHING_DEF METHOD_PARAMETER_IN->METHOD_RETURN 179
+REACHING_DEF METHOD_REF->CALL 3
+REACHING_DEF RETURN->METHOD_RETURN 30
+REACHING_DEF TYPE_REF->CALL 7
+RECEIVER CALL->CALL 12
+RECEIVER CALL->IDENTIFIER 53
+REF CLOSURE_BINDING->LOCAL 1
+REF IDENTIFIER->LOCAL 219
+REF IDENTIFIER->MEMBER 5
+REF IDENTIFIER->METHOD_PARAMETER_IN 110
+REF METHOD_REF->METHOD 3
+REF NAMESPACE_BLOCK->NAMESPACE 23
+REF TYPE->TYPE_DECL 36
+SOURCE_FILE METHOD->FILE 65
+SOURCE_FILE NAMESPACE_BLOCK->FILE 14
+SOURCE_FILE TYPE_DECL->FILE 23
+TAGGED_BY CALL->TAG 98
+TAGGED_BY IDENTIFIER->TAG 1
+TAGGED_BY MEMBER->TAG 3
+TAGGED_BY METHOD->TAG 4
+TAGGED_BY METHOD_PARAMETER_IN->TAG 15
+TAGGED_BY METHOD_RETURN->TAG 3
+## methods
+<empty>#$class->__construct signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#<operator>.addressOf signature [] external true modifiers [] returns ANY
+<empty>#<operator>.alloc signature [] external true modifiers [] returns ANY
+<empty>#<operator>.assignment signature [] external true modifiers [] returns ANY
+<empty>#<operator>.cast signature [] external true modifiers [] returns ANY
+<empty>#<operator>.coalesce signature [] external true modifiers [] returns ANY
+<empty>#<operator>.concat signature [] external true modifiers [] returns ANY
+<empty>#<operator>.elvis signature [] external true modifiers [] returns ANY
+<empty>#<operator>.fieldAccess signature [] external true modifiers [] returns ANY
+<empty>#<operator>.identical signature [] external true modifiers [] returns ANY
+<empty>#<operator>.indexAccess signature [] external true modifiers [] returns ANY
+<empty>#<operator>.logicalNot signature [] external true modifiers [] returns ANY
+<empty>#<operator>.multiplication signature [] external true modifiers [] returns ANY
+<empty>#<operator>.postIncrement signature [] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$book->format->suffix signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$controller->search signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$entity->render signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$issue->label signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$response->getBody signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->$action signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->all signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter("author",$safe)->all signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->find signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->format->suffix signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->label signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$this->log signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$wpdb->get_results signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#<unresolvedNamespace>\$wpdb->query signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#Bookshop\Http\call_user_func signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#Bookshop\Http\trim signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#Bookshop\Model\Book::$method signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#Bookshop\Model\Format::tryFrom signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#Bookshop\Model\Magazine::create signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#Bookshop\Model\strtolower signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#Bookshop\Support\array_push signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#Bookshop\Support\end signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#GuzzleHttp\Client->__construct signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#GuzzleHttp\Client->get signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#GuzzleHttp\Client->send signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#GuzzleHttp\Psr7\Request->__construct signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#Iterator.current signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#Iterator.key signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#Iterator.next signature [void()] external true modifiers [] returns ANY
+<empty>#add_action signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#add_action signature [<unresolvedSignature>(4)] external true modifiers [] returns ANY
+<empty>#add_filter signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#add_filter signature [<unresolvedSignature>(4)] external true modifiers [] returns ANY
+<empty>#apply_filters signature [<unresolvedSignature>(2)] external true modifiers [] returns mixed
+<empty>#apply_filters signature [<unresolvedSignature>(3)] external true modifiers [] returns mixed
+<empty>#array_map signature [<unresolvedSignature>(2)] external true modifiers [] returns array
+<empty>#array_slice signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#do_action signature [<unresolvedSignature>(2)] external true modifiers [] returns 
+<empty>#do_action signature [<unresolvedSignature>(3)] external true modifiers [] returns 
+<empty>#echo signature [] external true modifiers [] returns void
+<empty>#encaps signature [] external true modifiers [] returns ANY
+<empty>#esc_html signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#explode signature [<unresolvedSignature>(2)] external true modifiers [] returns array
+<empty>#global signature [] external true modifiers [] returns ANY
+<empty>#htmlspecialchars signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#include signature [] external true modifiers [] returns ANY
+<empty>#is_null signature [] external true modifiers [] returns bool
+<empty>#parent::label signature [<unresolvedSignature>(0)] external true modifiers [] returns ANY
+<empty>#print signature [] external true modifiers [] returns ANY
+<empty>#require_once signature [] external true modifiers [] returns ANY
+<empty>#sanitize_text_field signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#static->__construct signature [<unresolvedSignature>(2)] external true modifiers [] returns ANY
+<empty>#unset signature [] external true modifiers [] returns ANY
+<empty>#wpdb->get_results signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+<empty>#wpdb->query signature [<unresolvedSignature>(1)] external true modifiers [] returns ANY
+bookshop.php#bookshop.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+bookshop.php#bookshop.php:<global>-><lambda>0 signature [<unresolvedSignature>(2)] external false modifiers [LAMBDA, PUBLIC] returns ANY
+bookshop.php#bookshop.php:<global>-><lambda>1 signature [<unresolvedSignature>(1)] external false modifiers [LAMBDA, PUBLIC] returns ANY
+bookshop.php#bookshop_init signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns void
+includes/functions.php#bookshop_append signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns void
+includes/functions.php#bookshop_audit signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns ANY
+includes/functions.php#bookshop_even signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ANY
+includes/functions.php#bookshop_odd signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ANY
+includes/functions.php#bookshop_print signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ANY
+includes/functions.php#bookshop_tag signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ANY
+includes/functions.php#bookshop_words signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns iterable
+includes/functions.php#bookshop_wrap signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ANY
+includes/functions.php#includes/functions.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+includes/hooks.php#bookshop_filter_title signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ANY
+includes/hooks.php#bookshop_forms signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns ANY
+includes/hooks.php#bookshop_page signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns ANY
+includes/hooks.php#bookshop_page_title signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns ANY
+includes/hooks.php#includes/hooks.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Http/Controller.php#Bookshop\Http\Controller->__construct signature [<unresolvedSignature>(2)] external false modifiers [CONSTRUCTOR, PUBLIC] returns ANY
+src/Http/Controller.php#Bookshop\Http\Controller->decorate signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns ANY
+src/Http/Controller.php#Bookshop\Http\Controller->search signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns array
+src/Http/Controller.php#Bookshop\Http\Controller->show signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns ANY
+src/Http/Controller.php#Bookshop\Http\Controller->store signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns void
+src/Http/Controller.php#Bookshop\Http\Controller::saveNote signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC, STATIC] returns ANY
+src/Http/Controller.php#src/Http/Controller.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Http/CoverClient.php#Bookshop\Http\CoverClient->__construct signature [<unresolvedSignature>(1)] external false modifiers [CONSTRUCTOR, PUBLIC] returns ANY
+src/Http/CoverClient.php#Bookshop\Http\CoverClient->fetch signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns string
+src/Http/CoverClient.php#Bookshop\Http\CoverClient::proxy signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC] returns void
+src/Http/CoverClient.php#Bookshop\Http\CoverClient::warm signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC, STATIC] returns void
+src/Http/CoverClient.php#src/Http/CoverClient.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Model/Book.php#Bookshop\Model\Book->__construct signature [<unresolvedSignature>(3)] external false modifiers [CONSTRUCTOR, PUBLIC] returns ANY
+src/Model/Book.php#Bookshop\Model\Book->label signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns string
+src/Model/Book.php#Bookshop\Model\Book->price signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns int|float|null
+src/Model/Book.php#Bookshop\Model\Magazine->__construct signature [<unresolvedSignature>(0)] external false modifiers [CONSTRUCTOR, PUBLIC, VIRTUAL] returns ANY
+src/Model/Book.php#Bookshop\Model\Magazine->label signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns string
+src/Model/Book.php#src/Model/Book.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Model/Entity.php#Bookshop\Model\Entity->__construct signature [<unresolvedSignature>(0)] external false modifiers [CONSTRUCTOR, PUBLIC, VIRTUAL] returns ANY
+src/Model/Entity.php#Bookshop\Model\Entity->label signature [<unresolvedSignature>(0)] external false modifiers [ABSTRACT, PUBLIC] returns string
+src/Model/Entity.php#Bookshop\Model\Entity->render signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns string
+src/Model/Entity.php#Bookshop\Model\Entity::create signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC, STATIC] returns static
+src/Model/Entity.php#src/Model/Entity.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory->__construct signature [<unresolvedSignature>(0)] external false modifiers [CONSTRUCTOR, PUBLIC, VIRTUAL] returns ANY
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory->build signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns ?Bookshop\Model\Entity
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory::<clinit> signature [void()] external false modifiers [STATIC] returns void
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory::make signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC, STATIC] returns Bookshop\Model\Entity
+src/Model/EntityFactory.php#src/Model/EntityFactory.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Model/Format.php#Bookshop\Model\Format->suffix signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns string
+src/Model/Format.php#Bookshop\Model\Format::<clinit> signature [void()] external false modifiers [STATIC] returns void
+src/Model/Format.php#Bookshop\Model\Format::fromInput signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC, STATIC] returns self
+src/Model/Format.php#src/Model/Format.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->__construct signature [<unresolvedSignature>(1)] external false modifiers [CONSTRUCTOR, PUBLIC] returns ANY
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->all signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns array
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns self
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->find signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns ANY
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->rows signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns Generator
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->save signature [<unresolvedSignature>(2)] external false modifiers [PUBLIC] returns bool
+src/Storage/BookRepository.php#src/Storage/BookRepository.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->lastEvent signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC] returns ?string
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->log signature [<unresolvedSignature>(2)] external false modifiers [PROTECTED] returns static
+src/Support/LogsEvents.php#src/Support/LogsEvents.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+src/Support/Renderable.php#Bookshop\Support\Renderable->render signature [<unresolvedSignature>(1)] external false modifiers [PUBLIC] returns string
+src/Support/Renderable.php#Bookshop\Support\Renderable::<clinit> signature [void()] external false modifiers [STATIC] returns void
+src/Support/Renderable.php#src/Support/Renderable.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+templates/list.php#templates/list.php:<global> signature [<unresolvedSignature>(0)] external false modifiers [PUBLIC, STATIC, VIRTUAL] returns ANY
+templates/list.php#templates/list.php:<global>-><lambda>0 signature [<unresolvedSignature>(1)] external false modifiers [LAMBDA, PUBLIC] returns string
+## type declarations
+<unknown>#$class external true inherits []
+<unknown>#?Bookshop\Model\Entity external true inherits []
+<unknown>#?GuzzleHttp\Client external true inherits []
+<unknown>#?string external true inherits []
+<unknown>#ANY external true inherits []
+<unknown>#BookRepository external true inherits []
+<unknown>#Entity external true inherits []
+<unknown>#Generator external true inherits []
+<unknown>#GuzzleHttp\Client external true inherits []
+<unknown>#GuzzleHttp\Psr7\Request external true inherits []
+<unknown>#Magazine external true inherits []
+<unknown>#array external true inherits []
+<unknown>#bool external true inherits []
+<unknown>#float external true inherits []
+<unknown>#int external true inherits []
+<unknown>#int|float|null external true inherits []
+<unknown>#int|string external true inherits []
+<unknown>#iterable external true inherits []
+<unknown>#mixed external true inherits []
+<unknown>#null external true inherits []
+<unknown>#self external true inherits []
+<unknown>#static external true inherits []
+<unknown>#string external true inherits []
+<unknown>#void external true inherits []
+<unknown>#wpdb external true inherits []
+bookshop.php#bookshop.php:<global> external false inherits []
+includes/functions.php#includes/functions.php:<global> external false inherits []
+includes/hooks.php#includes/hooks.php:<global> external false inherits []
+src/Http/Controller.php#Bookshop\Http\Controller external false inherits []
+src/Http/Controller.php#src/Http/Controller.php:<global> external false inherits []
+src/Http/CoverClient.php#Bookshop\Http\CoverClient external false inherits []
+src/Http/CoverClient.php#src/Http/CoverClient.php:<global> external false inherits []
+src/Model/Book.php#Bookshop\Model\Book external false inherits [Bookshop\Model\Entity]
+src/Model/Book.php#Bookshop\Model\Magazine external false inherits [Bookshop\Model\Book]
+src/Model/Book.php#src/Model/Book.php:<global> external false inherits []
+src/Model/Entity.php#Bookshop\Model\Entity external false inherits [Bookshop\Support\Renderable, Bookshop\Support\LogsEvents]
+src/Model/Entity.php#src/Model/Entity.php:<global> external false inherits []
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory external false inherits []
+src/Model/EntityFactory.php#src/Model/EntityFactory.php:<global> external false inherits []
+src/Model/Format.php#Bookshop\Model\Format external false inherits []
+src/Model/Format.php#src/Model/Format.php:<global> external false inherits []
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository external false inherits []
+src/Storage/BookRepository.php#src/Storage/BookRepository.php:<global> external false inherits []
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents external false inherits []
+src/Support/LogsEvents.php#src/Support/LogsEvents.php:<global> external false inherits []
+src/Support/Renderable.php#Bookshop\Support\Renderable external false inherits []
+src/Support/Renderable.php#src/Support/Renderable.php:<global> external false inherits []
+templates/list.php#templates/list.php:<global> external false inherits []
+## types
+$class
+?Bookshop\Model\Entity
+?GuzzleHttp\Client
+?string
+ANY
+ANY
+BookRepository
+Bookshop\Http\Controller
+Bookshop\Http\CoverClient
+Bookshop\Model\Book
+Bookshop\Model\Entity
+Bookshop\Model\EntityFactory
+Bookshop\Model\Format
+Bookshop\Model\Magazine
+Bookshop\Storage\BookRepository
+Bookshop\Support\LogsEvents
+Bookshop\Support\Renderable
+Entity
+Generator
+GuzzleHttp\Client
+GuzzleHttp\Psr7\Request
+Magazine
+array
+bool
+float
+int
+int|float|null
+int|string
+iterable
+mixed
+null
+self
+static
+string
+void
+wpdb
+## members
+Bookshop\Http\Controller.books: Bookshop\Storage\BookRepository
+Bookshop\Http\Controller.covers: Bookshop\Http\CoverClient
+Bookshop\Http\Controller.theme: ?string
+Bookshop\Http\CoverClient.client: GuzzleHttp\Client
+Bookshop\Model\Book.format: Bookshop\Model\Format
+Bookshop\Model\Book.price: int|float|null
+Bookshop\Model\Book.title: string
+Bookshop\Model\Entity.id: int|string
+Bookshop\Model\Entity.parent: ?Bookshop\Model\Entity
+Bookshop\Model\EntityFactory.KINDS: ANY
+Bookshop\Model\Format.Audio: ANY
+Bookshop\Model\Format.Fallback: ANY
+Bookshop\Model\Format.Paper: ANY
+Bookshop\Storage\BookRepository.db: wpdb
+Bookshop\Storage\BookRepository.table: string
+Bookshop\Storage\BookRepository.where: ?string
+Bookshop\Support\LogsEvents.events: array
+Bookshop\Support\LogsEvents.written: int
+Bookshop\Support\Renderable.FORMAT: ANY
+## parameters
+<empty>#$class->__construct 0 p0 BY_VALUE variadic false: ANY
+<empty>#$class->__construct 1 p1 BY_VALUE variadic false: ANY
+<empty>#$class->__construct 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.addressOf 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.alloc 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.assignment 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.assignment 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.cast 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.cast 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.coalesce 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.coalesce 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.concat 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.concat 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.elvis 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.elvis 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.fieldAccess 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.fieldAccess 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.identical 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.identical 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.indexAccess 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.indexAccess 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.logicalNot 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.multiplication 1 p1 BY_VALUE variadic false: ANY
+<empty>#<operator>.multiplication 2 p2 BY_VALUE variadic false: ANY
+<empty>#<operator>.postIncrement 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$book->format->suffix 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$book->format->suffix 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$controller->search 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$controller->search 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$entity->render 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$entity->render 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$entity->render 2 p2 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$issue->label 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$issue->label 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$response->getBody 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$response->getBody 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->$action 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->$action 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->$action 2 p2 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->all 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->all 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter 2 p2 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter 3 p3 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter("author",$safe)->all 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter("author",$safe)->all 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->find 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->find 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->find 2 p2 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->format->suffix 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->format->suffix 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->label 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->label 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->log 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->log 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->log 2 p2 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$this->log 3 p3 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$wpdb->get_results 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$wpdb->get_results 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$wpdb->get_results 2 p2 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$wpdb->query 0 p0 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$wpdb->query 1 p1 BY_VALUE variadic false: ANY
+<empty>#<unresolvedNamespace>\$wpdb->query 2 p2 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Http\call_user_func 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Http\call_user_func 2 p2 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Http\trim 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Model\Book::$method 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Model\Book::$method 2 p2 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Model\Format::tryFrom 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Model\Magazine::create 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Model\strtolower 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Support\array_push 1 p1 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Support\array_push 2 p2 BY_VALUE variadic false: ANY
+<empty>#Bookshop\Support\end 1 p1 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->__construct 0 p0 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->__construct 1 p1 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->__construct 2 p2 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->get 0 p0 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->get 1 p1 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->get 2 p2 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->send 0 p0 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->send 1 p1 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Client->send 2 p2 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Psr7\Request->__construct 0 p0 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Psr7\Request->__construct 1 p1 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Psr7\Request->__construct 2 p2 BY_VALUE variadic false: ANY
+<empty>#GuzzleHttp\Psr7\Request->__construct 3 p3 BY_VALUE variadic false: ANY
+<empty>#Iterator.current 0 p0 BY_VALUE variadic false: ANY
+<empty>#Iterator.current 1 p1 BY_VALUE variadic false: ANY
+<empty>#Iterator.key 0 p0 BY_VALUE variadic false: ANY
+<empty>#Iterator.key 1 p1 BY_VALUE variadic false: ANY
+<empty>#Iterator.next 0 p0 BY_VALUE variadic false: ANY
+<empty>#Iterator.next 1 p1 BY_VALUE variadic false: ANY
+<empty>#add_action 1 p1 BY_VALUE variadic false: ANY
+<empty>#add_action 1 p1 BY_VALUE variadic false: ANY
+<empty>#add_action 2 p2 BY_VALUE variadic false: ANY
+<empty>#add_action 2 p2 BY_VALUE variadic false: ANY
+<empty>#add_action 3 p3 BY_VALUE variadic false: ANY
+<empty>#add_action 4 p4 BY_VALUE variadic false: ANY
+<empty>#add_filter 1 p1 BY_VALUE variadic false: ANY
+<empty>#add_filter 1 p1 BY_VALUE variadic false: ANY
+<empty>#add_filter 2 p2 BY_VALUE variadic false: ANY
+<empty>#add_filter 2 p2 BY_VALUE variadic false: ANY
+<empty>#add_filter 3 p3 BY_VALUE variadic false: ANY
+<empty>#add_filter 4 p4 BY_VALUE variadic false: ANY
+<empty>#apply_filters 1 p1 BY_VALUE variadic false: string
+<empty>#apply_filters 1 p1 BY_VALUE variadic false: string
+<empty>#apply_filters 2 p2 BY_VALUE variadic false: mixed
+<empty>#apply_filters 2 p2 BY_VALUE variadic false: mixed
+<empty>#apply_filters 3 p3 BY_VALUE variadic false: mixed
+<empty>#array_map 1 p1 BY_VALUE variadic false: ANY hints [callable, null]
+<empty>#array_map 2 p2 BY_VALUE variadic false: array
+<empty>#array_slice 1 p1 BY_VALUE variadic false: ANY
+<empty>#array_slice 2 p2 BY_VALUE variadic false: ANY
+<empty>#do_action 1 p1 BY_VALUE variadic false: string
+<empty>#do_action 1 p1 BY_VALUE variadic false: string
+<empty>#do_action 2 p2 BY_VALUE variadic false: mixed
+<empty>#do_action 2 p2 BY_VALUE variadic false: mixed
+<empty>#do_action 3 p3 BY_VALUE variadic false: ANY
+<empty>#echo 1 p1 BY_VALUE variadic false: string
+<empty>#encaps 1 p1 BY_VALUE variadic false: ANY
+<empty>#encaps 2 p2 BY_VALUE variadic false: ANY
+<empty>#encaps 3 p3 BY_VALUE variadic false: ANY
+<empty>#encaps 4 p4 BY_VALUE variadic false: ANY
+<empty>#encaps 5 p5 BY_VALUE variadic false: ANY
+<empty>#encaps 6 p6 BY_VALUE variadic false: ANY
+<empty>#encaps 7 p7 BY_VALUE variadic false: ANY
+<empty>#esc_html 1 p1 BY_VALUE variadic false: ANY
+<empty>#explode 1 p1 BY_VALUE variadic false: string
+<empty>#explode 2 p2 BY_VALUE variadic false: string
+<empty>#global 1 p1 BY_VALUE variadic false: ANY
+<empty>#htmlspecialchars 1 p1 BY_VALUE variadic false: ANY
+<empty>#include 1 p1 BY_VALUE variadic false: ANY
+<empty>#is_null 1 p1 BY_VALUE variadic false: mixed
+<empty>#parent::label 1 p1 BY_VALUE variadic false: ANY
+<empty>#print 1 p1 BY_VALUE variadic false: ANY
+<empty>#require_once 1 p1 BY_VALUE variadic false: ANY
+<empty>#sanitize_text_field 1 p1 BY_VALUE variadic false: ANY
+<empty>#static->__construct 0 p0 BY_VALUE variadic false: ANY
+<empty>#static->__construct 1 p1 BY_VALUE variadic false: ANY
+<empty>#static->__construct 2 p2 BY_VALUE variadic false: ANY
+<empty>#static->__construct 3 p3 BY_VALUE variadic false: ANY
+<empty>#unset 1 p1 BY_VALUE variadic false: ANY
+<empty>#wpdb->get_results 0 p0 BY_VALUE variadic false: ANY
+<empty>#wpdb->get_results 1 p1 BY_VALUE variadic false: ANY
+<empty>#wpdb->get_results 2 p2 BY_VALUE variadic false: ANY
+<empty>#wpdb->query 0 p0 BY_VALUE variadic false: ANY
+<empty>#wpdb->query 1 p1 BY_VALUE variadic false: ANY
+<empty>#wpdb->query 2 p2 BY_VALUE variadic false: ANY
+bookshop.php#bookshop.php:<global>-><lambda>0 1 $message BY_VALUE variadic false: ANY
+bookshop.php#bookshop.php:<global>-><lambda>0 2 $level BY_VALUE variadic false: ANY
+bookshop.php#bookshop.php:<global>-><lambda>1 1 $price BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_append 1 &$target BY_REFERENCE variadic false: ANY
+includes/functions.php#bookshop_append 2 $value BY_VALUE variadic false: string
+includes/functions.php#bookshop_audit 1 $entry BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_even 1 $parts BY_VALUE variadic false: array
+includes/functions.php#bookshop_even 2 $found BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_odd 1 $parts BY_VALUE variadic false: array
+includes/functions.php#bookshop_odd 2 $found BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_print 1 $text BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_print 2 $kind BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_tag 1 $tag BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_tag 2 $body BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_words 1 $text BY_VALUE variadic false: string
+includes/functions.php#bookshop_wrap 1 $text BY_VALUE variadic false: ANY
+includes/functions.php#bookshop_wrap 2 $kind BY_VALUE variadic false: ANY
+includes/hooks.php#bookshop_filter_title 1 $title BY_VALUE variadic false: ANY
+includes/hooks.php#bookshop_filter_title 2 $suffix BY_VALUE variadic false: ANY
+src/Http/Controller.php#Bookshop\Http\Controller->__construct 0 this BY_SHARING variadic false: Bookshop\Http\Controller hints [Bookshop\Http\Controller]
+src/Http/Controller.php#Bookshop\Http\Controller->__construct 1 $books BY_VALUE variadic false: Bookshop\Storage\BookRepository
+src/Http/Controller.php#Bookshop\Http\Controller->__construct 2 $theme BY_VALUE variadic false: ?string
+src/Http/Controller.php#Bookshop\Http\Controller->decorate 0 this BY_SHARING variadic false: Bookshop\Http\Controller hints [Bookshop\Http\Controller]
+src/Http/Controller.php#Bookshop\Http\Controller->decorate 1 $title BY_VALUE variadic false: ANY
+src/Http/Controller.php#Bookshop\Http\Controller->search 0 this BY_SHARING variadic false: Bookshop\Http\Controller hints [Bookshop\Http\Controller]
+src/Http/Controller.php#Bookshop\Http\Controller->show 0 this BY_SHARING variadic false: Bookshop\Http\Controller hints [Bookshop\Http\Controller]
+src/Http/Controller.php#Bookshop\Http\Controller->show 1 $id BY_VALUE variadic false: ANY
+src/Http/Controller.php#Bookshop\Http\Controller->store 0 this BY_SHARING variadic false: Bookshop\Http\Controller hints [Bookshop\Http\Controller]
+src/Http/Controller.php#Bookshop\Http\Controller::saveNote 1 $note BY_VALUE variadic false: ANY
+src/Http/Controller.php#Bookshop\Http\Controller::saveNote 2 $author BY_VALUE variadic false: ANY
+src/Http/CoverClient.php#Bookshop\Http\CoverClient->__construct 0 this BY_SHARING variadic false: Bookshop\Http\CoverClient hints [Bookshop\Http\CoverClient]
+src/Http/CoverClient.php#Bookshop\Http\CoverClient->__construct 1 $client BY_VALUE variadic false: ?GuzzleHttp\Client
+src/Http/CoverClient.php#Bookshop\Http\CoverClient->fetch 0 this BY_SHARING variadic false: Bookshop\Http\CoverClient hints [Bookshop\Http\CoverClient]
+src/Http/CoverClient.php#Bookshop\Http\CoverClient->fetch 1 $url BY_VALUE variadic false: string
+src/Http/CoverClient.php#Bookshop\Http\CoverClient::warm 1 $client BY_VALUE variadic false: GuzzleHttp\Client
+src/Http/CoverClient.php#Bookshop\Http\CoverClient::warm 2 $url BY_VALUE variadic false: string
+src/Model/Book.php#Bookshop\Model\Book->__construct 0 this BY_SHARING variadic false: Bookshop\Model\Book hints [Bookshop\Model\Book]
+src/Model/Book.php#Bookshop\Model\Book->__construct 1 $title BY_VALUE variadic false: string
+src/Model/Book.php#Bookshop\Model\Book->__construct 2 $price BY_VALUE variadic false: int|float|null
+src/Model/Book.php#Bookshop\Model\Book->__construct 3 $format BY_VALUE variadic false: Bookshop\Model\Format
+src/Model/Book.php#Bookshop\Model\Book->label 0 this BY_SHARING variadic false: Bookshop\Model\Book hints [Bookshop\Model\Book]
+src/Model/Book.php#Bookshop\Model\Book->price 0 this BY_SHARING variadic false: Bookshop\Model\Book hints [Bookshop\Model\Book]
+src/Model/Book.php#Bookshop\Model\Magazine->__construct 0 this BY_SHARING variadic false: Bookshop\Model\Magazine hints [Bookshop\Model\Magazine]
+src/Model/Book.php#Bookshop\Model\Magazine->label 0 this BY_SHARING variadic false: Bookshop\Model\Magazine hints [Bookshop\Model\Magazine]
+src/Model/Entity.php#Bookshop\Model\Entity->__construct 0 this BY_SHARING variadic false: Bookshop\Model\Entity hints [Bookshop\Model\Entity]
+src/Model/Entity.php#Bookshop\Model\Entity->label 0 this BY_SHARING variadic false: Bookshop\Model\Entity hints [Bookshop\Model\Entity]
+src/Model/Entity.php#Bookshop\Model\Entity->render 0 this BY_SHARING variadic false: Bookshop\Model\Entity hints [Bookshop\Model\Entity]
+src/Model/Entity.php#Bookshop\Model\Entity->render 1 $prefix BY_VALUE variadic false: string
+src/Model/Entity.php#Bookshop\Model\Entity::create 1 $title BY_VALUE variadic false: string
+src/Model/Entity.php#Bookshop\Model\Entity::create 2 $price BY_VALUE variadic false: int|float|null
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory->__construct 0 this BY_SHARING variadic false: Bookshop\Model\EntityFactory hints [Bookshop\Model\EntityFactory]
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory->build 0 this BY_SHARING variadic false: Bookshop\Model\EntityFactory hints [Bookshop\Model\EntityFactory]
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory->build 1 $kind BY_VALUE variadic false: string
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory->build 2 $title BY_VALUE variadic false: string
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory::make 1 $kind BY_VALUE variadic false: string
+src/Model/EntityFactory.php#Bookshop\Model\EntityFactory::make 2 $title BY_VALUE variadic false: string
+src/Model/Format.php#Bookshop\Model\Format->suffix 0 this BY_SHARING variadic false: Bookshop\Model\Format hints [Bookshop\Model\Format]
+src/Model/Format.php#Bookshop\Model\Format::fromInput 1 $name BY_VALUE variadic false: string
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->__construct 0 this BY_SHARING variadic false: Bookshop\Storage\BookRepository hints [Bookshop\Storage\BookRepository]
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->__construct 1 $db BY_VALUE variadic false: wpdb
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->all 0 this BY_SHARING variadic false: Bookshop\Storage\BookRepository hints [Bookshop\Storage\BookRepository]
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter 0 this BY_SHARING variadic false: Bookshop\Storage\BookRepository hints [Bookshop\Storage\BookRepository]
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter 1 $column BY_VALUE variadic false: string
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter 2 $value BY_VALUE variadic false: mixed
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->find 0 this BY_SHARING variadic false: Bookshop\Storage\BookRepository hints [Bookshop\Storage\BookRepository]
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->find 1 $id BY_VALUE variadic false: ANY
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->rows 0 this BY_SHARING variadic false: Bookshop\Storage\BookRepository hints [Bookshop\Storage\BookRepository]
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->rows 1 ...$ids BY_VALUE variadic true: string
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->save 0 this BY_SHARING variadic false: Bookshop\Storage\BookRepository hints [Bookshop\Storage\BookRepository]
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->save 1 $entity BY_VALUE variadic false: Bookshop\Model\Entity
+src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->save 2 $note BY_VALUE variadic false: string
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->lastEvent 0 this BY_SHARING variadic false: Bookshop\Support\LogsEvents hints [Bookshop\Support\LogsEvents]
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->log 0 this BY_SHARING variadic false: Bookshop\Support\LogsEvents hints [Bookshop\Support\LogsEvents]
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->log 1 $event BY_VALUE variadic false: string
+src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->log 2 $detail BY_VALUE variadic false: ?string
+src/Support/Renderable.php#Bookshop\Support\Renderable->render 0 this BY_SHARING variadic false: Bookshop\Support\Renderable hints [Bookshop\Support\Renderable]
+src/Support/Renderable.php#Bookshop\Support\Renderable->render 1 $prefix BY_VALUE variadic false: string
+templates/list.php#templates/list.php:<global>-><lambda>0 1 $row BY_VALUE variadic false: array
+## locals
+bookshop.php:11 bookshop.php:<global> bookshop_controller: ANY
+bookshop.php:11 bookshop.php:<global> tmp0: ANY
+bookshop.php:11 bookshop.php:<global> tmp1: ANY
+bookshop.php:11 bookshop.php:<global> wpdb: ANY
+bookshop.php:14 bookshop.php:<global> tmp2: ANY
+bookshop.php:15 bookshop.php:<global> tmp3: ANY
+bookshop.php:16 bookshop.php:<global>-><lambda>0 bookshop_controller: ANY
+bookshop.php:21 bookshop.php:<global> tmp4: ANY
+bookshop.php:26 bookshop_init _GET: ANY
+bookshop.php:27 bookshop_init _POST: ANY
+bookshop.php:28 bookshop_init _REQUEST: ANY
+bookshop.php:8 bookshop.php:<global> <global>: ANY
+includes/functions.php:28 bookshop_audit wpdb: ANY
+includes/functions.php:56 bookshop_words iter_tmp0: ANY
+includes/functions.php:56 bookshop_words word: ANY
+includes/functions.php:57 bookshop_words kept: ANY
+includes/functions.php:6 bookshop_print line: ANY
+includes/hooks.php:10 bookshop_page_title _GET: ANY
+includes/hooks.php:12 bookshop_page_title subtitle: ANY
+includes/hooks.php:18 bookshop_forms _POST: ANY
+includes/hooks.php:23 bookshop_forms _SERVER: ANY
+includes/hooks.php:23 bookshop_forms path: ANY
+includes/hooks.php:26 bookshop_forms message: ANY
+includes/hooks.php:27 bookshop_forms _COOKIE: ANY
+includes/hooks.php:30 bookshop_forms _GET: ANY
+includes/hooks.php:30 bookshop_forms iter_tmp0: ANY
+includes/hooks.php:30 bookshop_forms word: ANY
+includes/hooks.php:37 bookshop_page <global>: ANY
+includes/hooks.php:37 bookshop_page _GET: ANY
+src/Http/Controller.php:14 Bookshop\Http\Controller->__construct tmp0: ANY
+src/Http/Controller.php:19 Bookshop\Http\Controller->show _COOKIE: ANY
+src/Http/Controller.php:19 Bookshop\Http\Controller->show iter_tmp1: ANY
+src/Http/Controller.php:19 Bookshop\Http\Controller->show row: ANY
+src/Http/Controller.php:22 Bookshop\Http\Controller->show _GET: ANY
+src/Http/Controller.php:27 Bookshop\Http\Controller::saveNote wpdb: ANY
+src/Http/Controller.php:39 Bookshop\Http\Controller->store _POST: ANY
+src/Http/Controller.php:39 Bookshop\Http\Controller->store entity: ANY
+src/Http/Controller.php:43 Bookshop\Http\Controller->store book: ANY
+src/Http/Controller.php:43 Bookshop\Http\Controller->store tmp2: ANY
+src/Http/Controller.php:46 Bookshop\Http\Controller->store action: ANY
+src/Http/Controller.php:48 Bookshop\Http\Controller->store tmp3: ANY
+src/Http/Controller.php:53 Bookshop\Http\Controller->search _GET: ANY
+src/Http/Controller.php:53 Bookshop\Http\Controller->search fields: ANY
+src/Http/Controller.php:53 Bookshop\Http\Controller->search tmp4: ANY
+src/Http/Controller.php:54 Bookshop\Http\Controller->search field: ANY
+src/Http/Controller.php:54 Bookshop\Http\Controller->search iter_tmp5: ANY
+src/Http/Controller.php:54 Bookshop\Http\Controller->search name: ANY
+src/Http/Controller.php:58 Bookshop\Http\Controller->search safe: ANY
+src/Http/CoverClient.php:14 Bookshop\Http\CoverClient->__construct tmp0: ANY
+src/Http/CoverClient.php:14 Bookshop\Http\CoverClient->__construct tmp1: ANY
+src/Http/CoverClient.php:19 Bookshop\Http\CoverClient->fetch request: ANY
+src/Http/CoverClient.php:19 Bookshop\Http\CoverClient->fetch tmp2: ANY
+src/Http/CoverClient.php:20 Bookshop\Http\CoverClient->fetch response: ANY
+src/Http/CoverClient.php:26 Bookshop\Http\CoverClient::warm response: ANY
+src/Http/CoverClient.php:32 Bookshop\Http\CoverClient::proxy _GET: ANY
+src/Http/CoverClient.php:32 Bookshop\Http\CoverClient::proxy tmp3: ANY
+src/Http/CoverClient.php:32 Bookshop\Http\CoverClient::proxy tmp4: ANY
+src/Model/Entity.php:18 Bookshop\Model\Entity::create tmp0: ANY
+src/Model/EntityFactory.php:11 Bookshop\Model\EntityFactory::make class: ANY
+src/Model/EntityFactory.php:11 Bookshop\Model\EntityFactory::make self: ANY
+src/Model/EntityFactory.php:12 Bookshop\Model\EntityFactory::make tmp1: ANY
+src/Model/EntityFactory.php:17 Bookshop\Model\EntityFactory->build class: ANY
+src/Model/EntityFactory.php:19 Bookshop\Model\EntityFactory->build tmp2: ANY
+src/Model/EntityFactory.php:21 Bookshop\Model\EntityFactory->build method: ANY
+src/Model/EntityFactory.php:7 Bookshop\Model\EntityFactory::<clinit> tmp0: ANY
+src/Model/Format.php:10 Bookshop\Model\Format::<clinit> self: ANY
+src/Model/Format.php:14 Bookshop\Model\Format::fromInput self: ANY
+src/Storage/BookRepository.php:24 Bookshop\Storage\BookRepository->find wpdb: ANY
+src/Storage/BookRepository.php:35 Bookshop\Storage\BookRepository->save label: ANY
+src/Storage/BookRepository.php:36 Bookshop\Storage\BookRepository->save sql: ANY
+src/Storage/BookRepository.php:45 Bookshop\Storage\BookRepository->rows iter_tmp0: ANY
+src/Storage/BookRepository.php:45 Bookshop\Storage\BookRepository->rows position: ANY
+src/Support/LogsEvents.php:13 Bookshop\Support\LogsEvents->log self: ANY
+templates/list.php:10 templates/list.php:<global> _POST: ANY
+templates/list.php:10 templates/list.php:<global> first: ANY
+templates/list.php:10 templates/list.php:<global> list_tmp0: ANY
+templates/list.php:10 templates/list.php:<global> second: ANY
+templates/list.php:11 templates/list.php:<global> copy: ANY
+templates/list.php:12 templates/list.php:<global> issue: ANY
+templates/list.php:15 templates/list.php:<global> index: ANY
+templates/list.php:15 templates/list.php:<global> iter_tmp1: ANY
+templates/list.php:15 templates/list.php:<global> name: ANY
+templates/list.php:6 templates/list.php:<global> controller: ANY
+templates/list.php:6 templates/list.php:<global> rows: ANY
+templates/list.php:7 templates/list.php:<global> names: ANY
+templates/list.php:7 templates/list.php:<global>-><lambda>0 prefix: ANY
+## identifiers
+bookshop.php:11 bookshop_controller: ANY
+bookshop.php:11 tmp0: Bookshop\Http\Controller
+bookshop.php:11 tmp0: Bookshop\Http\Controller
+bookshop.php:11 tmp0: Bookshop\Http\Controller
+bookshop.php:11 tmp1: Bookshop\Storage\BookRepository
+bookshop.php:11 tmp1: Bookshop\Storage\BookRepository
+bookshop.php:11 tmp1: Bookshop\Storage\BookRepository
+bookshop.php:11 wpdb: ANY
+bookshop.php:14 bookshop_controller: ANY
+bookshop.php:14 tmp2: ANY
+bookshop.php:14 tmp2: ANY
+bookshop.php:14 tmp2: array
+bookshop.php:15 tmp3: ANY
+bookshop.php:15 tmp3: ANY
+bookshop.php:15 tmp3: array
+bookshop.php:17 level: ANY
+bookshop.php:17 message: ANY
+bookshop.php:21 bookshop_controller: ANY
+bookshop.php:21 tmp4: ANY
+bookshop.php:21 tmp4: ANY
+bookshop.php:21 tmp4: array
+bookshop.php:22 price: ANY
+bookshop.php:26 _GET: ANY
+bookshop.php:27 _POST: ANY
+bookshop.php:27 _POST: ANY
+bookshop.php:28 _REQUEST: ANY
+bookshop.php:8 <global>: ANY
+bookshop.php:9 <global>: ANY
+includes/functions.php:10 line: ANY
+includes/functions.php:15 kind: ANY
+includes/functions.php:16 text: ANY
+includes/functions.php:18 kind: ANY
+includes/functions.php:18 text: ANY
+includes/functions.php:23 body: ANY
+includes/functions.php:23 tag: ANY
+includes/functions.php:23 tag: ANY
+includes/functions.php:28 wpdb: ANY
+includes/functions.php:29 entry: ANY
+includes/functions.php:29 wpdb: ANY
+includes/functions.php:30 entry: ANY
+includes/functions.php:30 wpdb: ANY
+includes/functions.php:35 parts: ANY
+includes/functions.php:36 found: ANY
+includes/functions.php:38 found: ANY
+includes/functions.php:38 parts: ANY
+includes/functions.php:38 parts: ANY
+includes/functions.php:43 parts: ANY
+includes/functions.php:44 found: ANY
+includes/functions.php:46 found: ANY
+includes/functions.php:46 parts: ANY
+includes/functions.php:51 target: ANY
+includes/functions.php:51 target: ANY
+includes/functions.php:51 value: ANY
+includes/functions.php:56 iter_tmp0: ANY
+includes/functions.php:56 iter_tmp0: ANY
+includes/functions.php:56 iter_tmp0: ANY
+includes/functions.php:56 iter_tmp0: ANY
+includes/functions.php:56 text: ANY
+includes/functions.php:56 word: ANY
+includes/functions.php:56 word: ANY
+includes/functions.php:56 word: ANY
+includes/functions.php:57 kept: ANY
+includes/functions.php:57 word: ANY
+includes/functions.php:58 kept: ANY
+includes/functions.php:6 kind: ANY
+includes/functions.php:6 line: ANY
+includes/functions.php:6 text: ANY
+includes/functions.php:7 line: ANY
+includes/functions.php:8 text: ANY
+includes/functions.php:9 text: ANY
+includes/hooks.php:10 _GET: ANY
+includes/hooks.php:10 _GET: ANY
+includes/hooks.php:10 title: ANY
+includes/hooks.php:11 title: ANY
+includes/hooks.php:12 _GET: ANY
+includes/hooks.php:12 subtitle: ANY
+includes/hooks.php:13 subtitle: ANY
+includes/hooks.php:18 _POST: ANY
+includes/hooks.php:19 _POST: ANY
+includes/hooks.php:20 _POST: ANY
+includes/hooks.php:21 _POST: ANY
+includes/hooks.php:23 _SERVER: ANY
+includes/hooks.php:23 path: ANY
+includes/hooks.php:24 path: ANY
+includes/hooks.php:26 message: ANY
+includes/hooks.php:27 _COOKIE: ANY
+includes/hooks.php:27 message: ANY
+includes/hooks.php:28 message: ANY
+includes/hooks.php:30 _GET: ANY
+includes/hooks.php:30 iter_tmp0: ANY
+includes/hooks.php:30 iter_tmp0: ANY
+includes/hooks.php:30 iter_tmp0: ANY
+includes/hooks.php:30 iter_tmp0: ANY
+includes/hooks.php:30 word: ANY
+includes/hooks.php:30 word: ANY
+includes/hooks.php:30 word: ANY
+includes/hooks.php:31 word: ANY
+includes/hooks.php:37 <global>: ANY
+includes/hooks.php:37 _GET: ANY
+includes/hooks.php:5 suffix: ANY
+includes/hooks.php:5 title: ANY
+src/Http/Controller.php:12 books: ANY
+src/Http/Controller.php:12 theme: ANY
+src/Http/Controller.php:12 this: ANY
+src/Http/Controller.php:12 this: ANY
+src/Http/Controller.php:14 this: ANY
+src/Http/Controller.php:14 tmp0: Bookshop\Http\CoverClient
+src/Http/Controller.php:14 tmp0: Bookshop\Http\CoverClient
+src/Http/Controller.php:14 tmp0: Bookshop\Http\CoverClient
+src/Http/Controller.php:19 _COOKIE: ANY
+src/Http/Controller.php:19 id: ANY
+src/Http/Controller.php:19 iter_tmp1: ANY
+src/Http/Controller.php:19 iter_tmp1: ANY
+src/Http/Controller.php:19 iter_tmp1: ANY
+src/Http/Controller.php:19 iter_tmp1: ANY
+src/Http/Controller.php:19 row: ANY
+src/Http/Controller.php:19 row: ANY
+src/Http/Controller.php:19 row: ANY
+src/Http/Controller.php:19 this: ANY
+src/Http/Controller.php:20 row: ANY
+src/Http/Controller.php:22 _GET: ANY
+src/Http/Controller.php:22 this: ANY
+src/Http/Controller.php:27 wpdb: ANY
+src/Http/Controller.php:28 author: ANY
+src/Http/Controller.php:28 note: ANY
+src/Http/Controller.php:28 wpdb: ANY
+src/Http/Controller.php:29 note: ANY
+src/Http/Controller.php:34 this: ANY
+src/Http/Controller.php:34 title: ANY
+src/Http/Controller.php:39 _POST: ANY
+src/Http/Controller.php:39 _POST: ANY
+src/Http/Controller.php:39 entity: ANY
+src/Http/Controller.php:40 _POST: ANY
+src/Http/Controller.php:40 entity: ANY
+src/Http/Controller.php:40 this: ANY
+src/Http/Controller.php:41 entity: ANY
+src/Http/Controller.php:43 _POST: ANY
+src/Http/Controller.php:43 _POST: ANY
+src/Http/Controller.php:43 book: ANY
+src/Http/Controller.php:43 tmp2: Bookshop\Model\Book
+src/Http/Controller.php:43 tmp2: Bookshop\Model\Book
+src/Http/Controller.php:43 tmp2: Bookshop\Model\Book
+src/Http/Controller.php:44 book: ANY
+src/Http/Controller.php:44 book: ANY
+src/Http/Controller.php:46 action: ANY
+src/Http/Controller.php:47 _POST: ANY
+src/Http/Controller.php:47 action: ANY
+src/Http/Controller.php:47 this: ANY
+src/Http/Controller.php:48 _POST: ANY
+src/Http/Controller.php:48 this: ANY
+src/Http/Controller.php:48 tmp3: ANY
+src/Http/Controller.php:48 tmp3: ANY
+src/Http/Controller.php:48 tmp3: array
+src/Http/Controller.php:53 _GET: ANY
+src/Http/Controller.php:53 fields: ANY
+src/Http/Controller.php:53 tmp4: ANY
+src/Http/Controller.php:53 tmp4: ANY
+src/Http/Controller.php:53 tmp4: array
+src/Http/Controller.php:54 field: ANY
+src/Http/Controller.php:54 field: ANY
+src/Http/Controller.php:54 field: ANY
+src/Http/Controller.php:54 fields: ANY
+src/Http/Controller.php:54 iter_tmp5: ANY
+src/Http/Controller.php:54 iter_tmp5: ANY
+src/Http/Controller.php:54 iter_tmp5: ANY
+src/Http/Controller.php:54 iter_tmp5: ANY
+src/Http/Controller.php:54 iter_tmp5: ANY
+src/Http/Controller.php:54 iter_tmp5: ANY
+src/Http/Controller.php:54 name: ANY
+src/Http/Controller.php:54 name: ANY
+src/Http/Controller.php:55 field: ANY
+src/Http/Controller.php:55 field: ANY
+src/Http/Controller.php:57 field: ANY
+src/Http/Controller.php:58 _GET: ANY
+src/Http/Controller.php:58 safe: ANY
+src/Http/Controller.php:59 fields: ANY
+src/Http/Controller.php:59 safe: ANY
+src/Http/Controller.php:59 this: ANY
+src/Http/CoverClient.php:14 client: ANY
+src/Http/CoverClient.php:14 this: ANY
+src/Http/CoverClient.php:14 tmp0: GuzzleHttp\Client
+src/Http/CoverClient.php:14 tmp0: GuzzleHttp\Client
+src/Http/CoverClient.php:14 tmp0: GuzzleHttp\Client
+src/Http/CoverClient.php:14 tmp1: ANY
+src/Http/CoverClient.php:14 tmp1: array
+src/Http/CoverClient.php:19 request: ANY
+src/Http/CoverClient.php:19 tmp2: GuzzleHttp\Psr7\Request
+src/Http/CoverClient.php:19 tmp2: GuzzleHttp\Psr7\Request
+src/Http/CoverClient.php:19 tmp2: GuzzleHttp\Psr7\Request
+src/Http/CoverClient.php:19 url: ANY
+src/Http/CoverClient.php:20 request: ANY
+src/Http/CoverClient.php:20 response: ANY
+src/Http/CoverClient.php:20 this: ANY
+src/Http/CoverClient.php:21 response: ANY
+src/Http/CoverClient.php:26 client: ANY
+src/Http/CoverClient.php:26 response: ANY
+src/Http/CoverClient.php:26 url: ANY
+src/Http/CoverClient.php:27 response: ANY
+src/Http/CoverClient.php:32 _GET: ANY
+src/Http/CoverClient.php:32 client: ANY
+src/Http/CoverClient.php:32 tmp3: GuzzleHttp\Client
+src/Http/CoverClient.php:32 tmp3: GuzzleHttp\Client
+src/Http/CoverClient.php:32 tmp3: GuzzleHttp\Client
+src/Http/CoverClient.php:32 tmp4: ANY
+src/Http/CoverClient.php:32 tmp4: array
+src/Http/CoverClient.php:33 client: ANY
+src/Model/Book.php:10 format: ANY
+src/Model/Book.php:10 this: ANY
+src/Model/Book.php:12 this: ANY
+src/Model/Book.php:12 title: ANY
+src/Model/Book.php:17 this: ANY
+src/Model/Book.php:22 this: ANY
+src/Model/Book.php:30 this: ANY
+src/Model/Book.php:30 this: Magazine hints [Magazine]
+src/Model/Book.php:8 this: ANY
+src/Model/Book.php:8 title: ANY
+src/Model/Book.php:9 price: ANY
+src/Model/Book.php:9 this: ANY
+src/Model/Entity.php:11 this: Entity hints [Entity]
+src/Model/Entity.php:12 this: Entity hints [Entity]
+src/Model/Entity.php:18 price: ANY
+src/Model/Entity.php:18 title: ANY
+src/Model/Entity.php:18 tmp0: static
+src/Model/Entity.php:18 tmp0: static
+src/Model/Entity.php:18 tmp0: static
+src/Model/Entity.php:23 prefix: ANY
+src/Model/Entity.php:23 this: ANY
+src/Model/Entity.php:24 prefix: ANY
+src/Model/Entity.php:24 this: ANY
+src/Model/EntityFactory.php:- KINDS: ANY
+src/Model/EntityFactory.php:11 class: ANY
+src/Model/EntityFactory.php:11 kind: ANY
+src/Model/EntityFactory.php:11 self: ANY
+src/Model/EntityFactory.php:12 class: ANY
+src/Model/EntityFactory.php:12 title: ANY
+src/Model/EntityFactory.php:12 tmp1: $class
+src/Model/EntityFactory.php:12 tmp1: $class
+src/Model/EntityFactory.php:12 tmp1: $class
+src/Model/EntityFactory.php:17 class: ANY
+src/Model/EntityFactory.php:18 kind: ANY
+src/Model/EntityFactory.php:19 class: ANY
+src/Model/EntityFactory.php:19 title: ANY
+src/Model/EntityFactory.php:19 tmp2: $class
+src/Model/EntityFactory.php:19 tmp2: $class
+src/Model/EntityFactory.php:19 tmp2: $class
+src/Model/EntityFactory.php:21 method: ANY
+src/Model/EntityFactory.php:22 method: ANY
+src/Model/EntityFactory.php:22 title: ANY
+src/Model/EntityFactory.php:7 tmp0: ANY
+src/Model/EntityFactory.php:7 tmp0: ANY
+src/Model/EntityFactory.php:7 tmp0: array
+src/Model/Format.php:- Audio: ANY
+src/Model/Format.php:- Fallback: ANY
+src/Model/Format.php:- Paper: ANY
+src/Model/Format.php:10 self: ANY
+src/Model/Format.php:14 name: ANY
+src/Model/Format.php:14 self: ANY
+src/Model/Format.php:19 this: ANY
+src/Storage/BookRepository.php:10 this: BookRepository hints [BookRepository]
+src/Storage/BookRepository.php:12 db: ANY
+src/Storage/BookRepository.php:12 this: ANY
+src/Storage/BookRepository.php:18 column: ANY
+src/Storage/BookRepository.php:18 this: ANY
+src/Storage/BookRepository.php:18 value: ANY
+src/Storage/BookRepository.php:19 this: ANY
+src/Storage/BookRepository.php:24 wpdb: ANY
+src/Storage/BookRepository.php:25 id: ANY
+src/Storage/BookRepository.php:25 wpdb: ANY
+src/Storage/BookRepository.php:30 this: ANY
+src/Storage/BookRepository.php:30 this: ANY
+src/Storage/BookRepository.php:30 this: ANY
+src/Storage/BookRepository.php:35 entity: ANY
+src/Storage/BookRepository.php:35 label: ANY
+src/Storage/BookRepository.php:36 sql: ANY
+src/Storage/BookRepository.php:37 this: ANY
+src/Storage/BookRepository.php:38 label: ANY
+src/Storage/BookRepository.php:38 note: ANY
+src/Storage/BookRepository.php:40 sql: ANY
+src/Storage/BookRepository.php:40 this: ANY
+src/Storage/BookRepository.php:45 id: ANY
+src/Storage/BookRepository.php:45 id: ANY
+src/Storage/BookRepository.php:45 id: ANY
+src/Storage/BookRepository.php:45 ids: ANY
+src/Storage/BookRepository.php:45 iter_tmp0: ANY
+src/Storage/BookRepository.php:45 iter_tmp0: ANY
+src/Storage/BookRepository.php:45 iter_tmp0: ANY
+src/Storage/BookRepository.php:45 iter_tmp0: ANY
+src/Storage/BookRepository.php:45 iter_tmp0: ANY
+src/Storage/BookRepository.php:45 iter_tmp0: ANY
+src/Storage/BookRepository.php:45 position: ANY
+src/Storage/BookRepository.php:45 position: ANY
+src/Storage/BookRepository.php:46 id: ANY
+src/Storage/BookRepository.php:46 position: ANY
+src/Storage/BookRepository.php:46 this: ANY
+src/Storage/BookRepository.php:48 this: ANY
+src/Storage/BookRepository.php:9 this: BookRepository hints [BookRepository]
+src/Support/LogsEvents.php:12 detail: ANY
+src/Support/LogsEvents.php:12 event: ANY
+src/Support/LogsEvents.php:12 this: ANY
+src/Support/LogsEvents.php:13 self: ANY
+src/Support/LogsEvents.php:14 this: ANY
+src/Support/LogsEvents.php:19 this: ANY
+src/Support/Renderable.php:- FORMAT: ANY
+templates/list.php:10 _POST: ANY
+templates/list.php:10 first: ANY
+templates/list.php:10 list_tmp0: ANY
+templates/list.php:10 list_tmp0: ANY
+templates/list.php:10 list_tmp0: ANY
+templates/list.php:10 list_tmp0: ANY
+templates/list.php:10 second: ANY
+templates/list.php:11 copy: ANY
+templates/list.php:11 first: ANY
+templates/list.php:12 copy: ANY
+templates/list.php:12 issue: ANY
+templates/list.php:14 issue: ANY
+templates/list.php:15 index: ANY
+templates/list.php:15 index: ANY
+templates/list.php:15 iter_tmp1: ANY
+templates/list.php:15 iter_tmp1: ANY
+templates/list.php:15 iter_tmp1: ANY
+templates/list.php:15 iter_tmp1: ANY
+templates/list.php:15 iter_tmp1: ANY
+templates/list.php:15 iter_tmp1: ANY
+templates/list.php:15 name: ANY
+templates/list.php:15 name: ANY
+templates/list.php:15 name: ANY
+templates/list.php:15 names: ANY
+templates/list.php:16 index: ANY
+templates/list.php:16 name: ANY
+templates/list.php:18 second: ANY
+templates/list.php:20 second: ANY
+templates/list.php:23 second: ANY
+templates/list.php:6 controller: ANY
+templates/list.php:6 rows: ANY
+templates/list.php:7 names: ANY
+templates/list.php:8 prefix: ANY
+templates/list.php:8 row: ANY
+templates/list.php:9 rows: ANY
+## calls
+bookshop.php:11:CALL:$bookshop_controller =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:11:CALL:$tmp0 = Bookshop\Http\Controller.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Http\Controller callees [<empty>#<operator>.assignment]
+bookshop.php:11:CALL:$tmp1 = Bookshop\Storage\BookRepository.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Storage\BookRepository callees [<empty>#<operator>.assignment]
+bookshop.php:11:CALL:Bookshop\Http\Controller->__construct() -> Bookshop\Http\Controller->__construct DYNAMIC_DISPATCH type ANY callees [src/Http/Controller.php#Bookshop\Http\Controller->__construct]
+bookshop.php:11:CALL:Bookshop\Http\Controller.<alloc>() -> <operator>.alloc STATIC_DISPATCH type Bookshop\Http\Controller callees [<empty>#<operator>.alloc]
+bookshop.php:11:CALL:Bookshop\Storage\BookRepository->__construct($wpdb) -> Bookshop\Storage\BookRepository->__construct DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->__construct]
+bookshop.php:11:CALL:Bookshop\Storage\BookRepository.<alloc>() -> <operator>.alloc STATIC_DISPATCH type Bookshop\Storage\BookRepository callees [<empty>#<operator>.alloc]
+bookshop.php:13:CALL:add_action("init","bookshop_init") -> add_action STATIC_DISPATCH type ANY callees [<empty>#add_action, <empty>#add_action]
+bookshop.php:14:CALL:$tmp2[0] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:14:CALL:$tmp2[0] = $bookshop_controller -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:14:CALL:$tmp2[1] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:14:CALL:$tmp2[1] = "show" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:14:CALL:add_action("bookshop_show",) -> add_action STATIC_DISPATCH type ANY callees [<empty>#add_action, <empty>#add_action]
+bookshop.php:15:CALL:$tmp3[0] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:15:CALL:$tmp3[0] = "Bookshop\\Http\\Controller" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:15:CALL:$tmp3[1] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:15:CALL:$tmp3[1] = "saveNote" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:15:CALL:add_action("bookshop_save",,10,2) -> add_action STATIC_DISPATCH type ANY callees [<empty>#add_action, <empty>#add_action]
+bookshop.php:16:CALL:add_action("bookshop_notice",bookshop.php:<global>-><lambda>0) -> add_action STATIC_DISPATCH type ANY callees [<empty>#add_action, <empty>#add_action]
+bookshop.php:17:CALL:"<p class=\'" . $level . "\'>" -> encaps STATIC_DISPATCH type string callees [<empty>#encaps]
+bookshop.php:17:CALL:"<p class=\'" . $level . "\'>" . $message -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+bookshop.php:17:CALL:"<p class=\'" . $level . "\'>" . $message . "</p>" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+bookshop.php:17:CALL:echo "<p class=\'" . $level . "\'>" . $message . "</p>" -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+bookshop.php:20:CALL:add_filter("bookshop_title","bookshop_filter_title",10,2) -> add_filter STATIC_DISPATCH type ANY callees [<empty>#add_filter, <empty>#add_filter]
+bookshop.php:21:CALL:$tmp4[0] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:21:CALL:$tmp4[0] = $bookshop_controller -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:21:CALL:$tmp4[1] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:21:CALL:$tmp4[1] = "decorate" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+bookshop.php:21:CALL:add_filter("bookshop_title",) -> add_filter STATIC_DISPATCH type ANY callees [<empty>#add_filter, <empty>#add_filter]
+bookshop.php:22:CALL:$price * 1.2 -> <operator>.multiplication STATIC_DISPATCH type ANY callees [<empty>#<operator>.multiplication]
+bookshop.php:22:CALL:add_filter("bookshop_price",bookshop.php:<global>-><lambda>1) -> add_filter STATIC_DISPATCH type ANY callees [<empty>#add_filter, <empty>#add_filter]
+bookshop.php:26:CALL:$_GET["id"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:26:CALL:do_action("bookshop_show",$_GET["id"]) -> do_action STATIC_DISPATCH type ANY callees [<empty>#do_action, <empty>#do_action, src/Http/Controller.php#Bookshop\Http\Controller->show]
+bookshop.php:27:CALL:$_POST["author"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:27:CALL:$_POST["note"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:27:CALL:do_action("bookshop_save",$_POST["note"],$_POST["author"]) -> do_action STATIC_DISPATCH type ANY callees [<empty>#do_action, <empty>#do_action, src/Http/Controller.php#Bookshop\Http\Controller::saveNote]
+bookshop.php:28:CALL:$_REQUEST["notice"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+bookshop.php:28:CALL:do_action("bookshop_notice",$_REQUEST["notice"]) -> do_action STATIC_DISPATCH type ANY callees [<empty>#do_action, <empty>#do_action, bookshop.php#bookshop.php:<global>-><lambda>0]
+bookshop.php:8:CALL:__DIR__ -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+bookshop.php:8:CALL:__DIR__ . "/includes/functions.php" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+bookshop.php:8:CALL:require_once __DIR__ . "/includes/functions.php" -> require_once STATIC_DISPATCH type ANY callees [<empty>#require_once]
+bookshop.php:9:CALL:__DIR__ -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+bookshop.php:9:CALL:__DIR__ . "/includes/hooks.php" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+bookshop.php:9:CALL:require_once __DIR__ . "/includes/hooks.php" -> require_once STATIC_DISPATCH type ANY callees [<empty>#require_once]
+includes/functions.php:10:CALL:bookshop_audit($line) -> bookshop_audit STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_audit]
+includes/functions.php:15:CALL:$kind === "raw" -> <operator>.identical STATIC_DISPATCH type ANY callees [<empty>#<operator>.identical]
+includes/functions.php:18:CALL:bookshop_tag($kind,$text) -> bookshop_tag STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_tag]
+includes/functions.php:23:CALL:"<" . $tag . ">" -> encaps STATIC_DISPATCH type string callees [<empty>#encaps]
+includes/functions.php:23:CALL:"<" . $tag . ">" . $body -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:23:CALL:"</" . $tag . ">" -> encaps STATIC_DISPATCH type string callees [<empty>#encaps]
+includes/functions.php:28:CALL:global $wpdb -> global STATIC_DISPATCH type void callees [<empty>#global]
+includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')") -> <unresolvedNamespace>\$wpdb->query DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$wpdb->query]
+includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'") -> <unresolvedNamespace>\$wpdb->query DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$wpdb->query]
+includes/functions.php:30:CALL:bookshop_wrap($entry,"raw") -> bookshop_wrap STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_wrap]
+includes/functions.php:35:CALL:!$parts -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+includes/functions.php:38:CALL:$found . $parts[0] -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:38:CALL:$parts[0] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/functions.php:38:CALL:array_slice($parts,1) -> array_slice STATIC_DISPATCH type ANY callees [<empty>#array_slice]
+includes/functions.php:38:CALL:bookshop_odd(array_slice($parts,1),$found . $parts[0]) -> bookshop_odd STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_odd]
+includes/functions.php:43:CALL:!$parts -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+includes/functions.php:46:CALL:array_slice($parts,1) -> array_slice STATIC_DISPATCH type ANY callees [<empty>#array_slice]
+includes/functions.php:46:CALL:bookshop_even(array_slice($parts,1),$found) -> bookshop_even STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_even]
+includes/functions.php:51:CALL:$target . $value -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/functions.php:51:CALL:$target = $target . $value -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/functions.php:56:CALL:!is_null($word) -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+includes/functions.php:56:CALL:$iter_tmp0 = explode(" ",$text) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/functions.php:56:CALL:$iter_tmp0->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+includes/functions.php:56:CALL:$iter_tmp0->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+includes/functions.php:56:CALL:$iter_tmp0->next() -> Iterator.next DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.next]
+includes/functions.php:56:CALL:$word = $iter_tmp0->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/functions.php:56:CALL:$word = $iter_tmp0->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/functions.php:56:CALL:explode(" ",$text) -> explode STATIC_DISPATCH type ANY callees [<empty>#explode]
+includes/functions.php:56:CALL:is_null($word) -> is_null STATIC_DISPATCH type bool callees [<empty>#is_null]
+includes/functions.php:57:CALL:$kept = yield $word -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/functions.php:58:CALL:$kept === false -> <operator>.identical STATIC_DISPATCH type ANY callees [<empty>#<operator>.identical]
+includes/functions.php:6:CALL:$line = bookshop_wrap($text,$kind) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/functions.php:6:CALL:bookshop_wrap($text,$kind) -> bookshop_wrap STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_wrap]
+includes/functions.php:7:CALL:echo $line -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+includes/functions.php:8:CALL:print($text) -> print STATIC_DISPATCH type int callees [<empty>#print]
+includes/functions.php:9:CALL:bookshop_audit($text) -> bookshop_audit STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_audit]
+includes/hooks.php:10:CALL:$_GET["suffix"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:10:CALL:$_GET["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:10:CALL:$title = apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"]) -> apply_filters STATIC_DISPATCH type ANY callees [<empty>#apply_filters, <empty>#apply_filters, includes/hooks.php#bookshop_filter_title, src/Http/Controller.php#Bookshop\Http\Controller->decorate]
+includes/hooks.php:11:CALL:bookshop_print($title,"h1") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:12:CALL:$_GET["subtitle"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:12:CALL:$subtitle = apply_filters("bookshop_unknown",$_GET["subtitle"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"]) -> apply_filters STATIC_DISPATCH type ANY callees [<empty>#apply_filters, <empty>#apply_filters]
+includes/hooks.php:13:CALL:bookshop_print($subtitle,"h2") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:18:CALL:$_POST["first"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:18:CALL:bookshop_print($_POST["first"]) -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:19:CALL:$_POST["second"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:19:CALL:bookshop_print($_POST["second"],"raw") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:20:CALL:$_POST["third"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:20:CALL:bookshop_print(bookshop_wrap($_POST["third"],"em"),"strong") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em") -> bookshop_wrap STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_wrap]
+includes/hooks.php:21:CALL:$_POST["escaped"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:21:CALL:bookshop_print(esc_html($_POST["escaped"])) -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:21:CALL:esc_html($_POST["escaped"]) -> esc_html STATIC_DISPATCH type ANY callees [<empty>#esc_html]
+includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:23:CALL:$path = bookshop_even(explode("/",$_SERVER["REQUEST_URI"]),"") -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:23:CALL:bookshop_even(explode("/",$_SERVER["REQUEST_URI"]),"") -> bookshop_even STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_even]
+includes/hooks.php:23:CALL:explode("/",$_SERVER["REQUEST_URI"]) -> explode STATIC_DISPATCH type ANY callees [<empty>#explode]
+includes/hooks.php:24:CALL:bookshop_print($path,"nav") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:26:CALL:$message = "Hello " -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:27:CALL:$_COOKIE["name"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:27:CALL:bookshop_append($message,$_COOKIE["name"]) -> bookshop_append STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_append]
+includes/hooks.php:28:CALL:bookshop_print($message) -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:30:CALL:!is_null($word) -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+includes/hooks.php:30:CALL:$_GET["words"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:30:CALL:$iter_tmp0 = bookshop_words($_GET["words"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:30:CALL:$iter_tmp0->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+includes/hooks.php:30:CALL:$iter_tmp0->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+includes/hooks.php:30:CALL:$iter_tmp0->next() -> Iterator.next DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.next]
+includes/hooks.php:30:CALL:$word = $iter_tmp0->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:30:CALL:$word = $iter_tmp0->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+includes/hooks.php:30:CALL:bookshop_words($_GET["words"]) -> bookshop_words STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_words]
+includes/hooks.php:30:CALL:is_null($word) -> is_null STATIC_DISPATCH type bool callees [<empty>#is_null]
+includes/hooks.php:31:CALL:bookshop_print($word,"li") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+includes/hooks.php:37:CALL:$_GET["page"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+includes/hooks.php:37:CALL:__DIR__ -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+includes/hooks.php:37:CALL:__DIR__ . "/pages/" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/hooks.php:37:CALL:__DIR__ . "/pages/" . $_GET["page"] -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/hooks.php:37:CALL:__DIR__ . "/pages/" . $_GET["page"] . ".php" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+includes/hooks.php:37:CALL:include __DIR__ . "/pages/" . $_GET["page"] . ".php" -> include STATIC_DISPATCH type ANY callees [<empty>#include]
+includes/hooks.php:5:CALL:$title . $suffix -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:12:CALL:$this->books -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:12:CALL:$this->books = $books -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:12:CALL:$this->theme -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:12:CALL:$this->theme = $theme -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:14:CALL:$this->covers -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:14:CALL:$this->covers =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:14:CALL:$tmp0 = Bookshop\Http\CoverClient.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Http\CoverClient callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:14:CALL:Bookshop\Http\CoverClient->__construct() -> Bookshop\Http\CoverClient->__construct DYNAMIC_DISPATCH type ANY callees [src/Http/CoverClient.php#Bookshop\Http\CoverClient->__construct]
+src/Http/Controller.php:14:CALL:Bookshop\Http\CoverClient.<alloc>() -> <operator>.alloc STATIC_DISPATCH type Bookshop\Http\CoverClient callees [<empty>#<operator>.alloc]
+src/Http/Controller.php:19:CALL:!is_null($row) -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+src/Http/Controller.php:19:CALL:$_COOKIE["last"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:19:CALL:$iter_tmp1 = $this->books->rows($id,$_COOKIE["last"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:19:CALL:$iter_tmp1->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+src/Http/Controller.php:19:CALL:$iter_tmp1->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+src/Http/Controller.php:19:CALL:$iter_tmp1->next() -> Iterator.next DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.next]
+src/Http/Controller.php:19:CALL:$row = $iter_tmp1->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:19:CALL:$row = $iter_tmp1->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:19:CALL:$this->books -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:19:CALL:$this->books->rows($id,$_COOKIE["last"]) -> Bookshop\Storage\BookRepository->rows DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->rows]
+src/Http/Controller.php:19:CALL:is_null($row) -> is_null STATIC_DISPATCH type bool callees [<empty>#is_null]
+src/Http/Controller.php:20:CALL:echo $row -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/Controller.php:22:CALL:$_GET["cover"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:22:CALL:$this->covers -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:22:CALL:$this->covers->fetch($_GET["cover"]) -> Bookshop\Http\CoverClient->fetch DYNAMIC_DISPATCH type ANY callees [src/Http/CoverClient.php#Bookshop\Http\CoverClient->fetch]
+src/Http/Controller.php:22:CALL:echo $this->covers->fetch($_GET["cover"]) -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/Controller.php:27:CALL:global $wpdb -> global STATIC_DISPATCH type void callees [<empty>#global]
+src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" -> encaps STATIC_DISPATCH type string callees [<empty>#encaps]
+src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')") -> <unresolvedNamespace>\$wpdb->query DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$wpdb->query]
+src/Http/Controller.php:28:CALL:esc_html($author) -> esc_html STATIC_DISPATCH type ANY hints [esc_html] callees [<empty>#esc_html]
+src/Http/Controller.php:29:CALL:bookshop_print($note,"note") -> bookshop_print STATIC_DISPATCH type ANY callees [includes/functions.php#bookshop_print]
+src/Http/Controller.php:34:CALL:$this->theme -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:34:CALL:$this->theme . "<b>" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Http/Controller.php:39:CALL:$_POST["kind"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:39:CALL:$_POST["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:39:CALL:$entity = Bookshop\Model\EntityFactory::make($_POST["kind"],$_POST["title"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:39:CALL:Bookshop\Model\EntityFactory::make($_POST["kind"],$_POST["title"]) -> Bookshop\Model\EntityFactory::make STATIC_DISPATCH type ANY callees [src/Model/EntityFactory.php#Bookshop\Model\EntityFactory::make]
+src/Http/Controller.php:40:CALL:$_POST["note"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:40:CALL:$this->books -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:40:CALL:$this->books->save($entity,$_POST["note"]) -> Bookshop\Storage\BookRepository->save DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->save]
+src/Http/Controller.php:41:CALL:$entity->render("Saved ") -> <unresolvedNamespace>\$entity->render DYNAMIC_DISPATCH type ANY callees [src/Model/Entity.php#Bookshop\Model\Entity->render]
+src/Http/Controller.php:41:CALL:echo $entity->render("Saved ") -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/Controller.php:43:CALL:$_POST["format"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:43:CALL:$_POST["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:43:CALL:$book =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:43:CALL:$tmp2 = Bookshop\Model\Book.<alloc>() -> <operator>.assignment STATIC_DISPATCH type Bookshop\Model\Book callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:43:CALL:Bookshop\Model\Book->__construct($_POST["title"],12.5,Bookshop\Model\Format::fromInput($_POST["format"])) -> Bookshop\Model\Book->__construct DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->__construct]
+src/Http/Controller.php:43:CALL:Bookshop\Model\Book.<alloc>() -> <operator>.alloc STATIC_DISPATCH type Bookshop\Model\Book callees [<empty>#<operator>.alloc]
+src/Http/Controller.php:43:CALL:Bookshop\Model\Format::fromInput($_POST["format"]) -> Bookshop\Model\Format::fromInput STATIC_DISPATCH type ANY callees [src/Model/Format.php#Bookshop\Model\Format::fromInput]
+src/Http/Controller.php:44:CALL:$book->format -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:44:CALL:$book->format->suffix() -> <unresolvedNamespace>\$book->format->suffix DYNAMIC_DISPATCH type ANY callees [src/Model/Format.php#Bookshop\Model\Format->suffix]
+src/Http/Controller.php:44:CALL:$book->label() -> Bookshop\Model\Book->label DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->label]
+src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix() -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/Controller.php:46:CALL:$action = "decorate" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:47:CALL:$_POST["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:47:CALL:$this->$action -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:47:CALL:$this->$action($_POST["title"]) -> <unresolvedNamespace>\$this->$action DYNAMIC_DISPATCH type ANY callees [src/Http/Controller.php#Bookshop\Http\Controller->decorate]
+src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"]) -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/Controller.php:48:CALL:$_POST["subtitle"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:48:CALL:$tmp3[0] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:48:CALL:$tmp3[0] = $this -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:48:CALL:$tmp3[1] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:48:CALL:$tmp3[1] = "decorate" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:48:CALL:call_user_func(,$_POST["subtitle"]) -> Bookshop\Http\call_user_func STATIC_DISPATCH type ANY hints [call_user_func] callees [<empty>#Bookshop\Http\call_user_func, src/Http/Controller.php#Bookshop\Http\Controller->decorate]
+src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"]) -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/Controller.php:53:CALL:$_GET["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:53:CALL:$fields =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:53:CALL:$tmp4["limit"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:53:CALL:$tmp4["limit"] = "10" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:53:CALL:$tmp4["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:53:CALL:$tmp4["title"] = $_GET["title"] -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:54:CALL:!is_null($field) -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+src/Http/Controller.php:54:CALL:$field = &$iter_tmp5->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:54:CALL:$field = &$iter_tmp5->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:54:CALL:$iter_tmp5 = $fields -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:54:CALL:$iter_tmp5->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+src/Http/Controller.php:54:CALL:$iter_tmp5->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+src/Http/Controller.php:54:CALL:$iter_tmp5->key() -> Iterator.key DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.key]
+src/Http/Controller.php:54:CALL:$iter_tmp5->key() -> Iterator.key DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.key]
+src/Http/Controller.php:54:CALL:$iter_tmp5->next() -> Iterator.next DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.next]
+src/Http/Controller.php:54:CALL:$name = $iter_tmp5->key() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:54:CALL:$name = $iter_tmp5->key() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:54:CALL:&$iter_tmp5->current() -> <operator>.addressOf STATIC_DISPATCH type ANY callees [<empty>#<operator>.addressOf]
+src/Http/Controller.php:54:CALL:&$iter_tmp5->current() -> <operator>.addressOf STATIC_DISPATCH type ANY callees [<empty>#<operator>.addressOf]
+src/Http/Controller.php:54:CALL:is_null($field) -> is_null STATIC_DISPATCH type bool callees [<empty>#is_null]
+src/Http/Controller.php:55:CALL:$field = trim($field) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:55:CALL:trim($field) -> Bookshop\Http\trim STATIC_DISPATCH type ANY hints [trim] callees [<empty>#Bookshop\Http\trim]
+src/Http/Controller.php:57:CALL:unset($field) -> unset STATIC_DISPATCH type void callees [<empty>#unset]
+src/Http/Controller.php:58:CALL:$_GET["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:58:CALL:$safe = sanitize_text_field($_GET["title"]) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/Controller.php:58:CALL:sanitize_text_field($_GET["title"]) -> sanitize_text_field STATIC_DISPATCH type ANY hints [sanitize_text_field] callees [<empty>#sanitize_text_field]
+src/Http/Controller.php:59:CALL:$fields["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/Controller.php:59:CALL:$this->books -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"]) -> Bookshop\Storage\BookRepository->filter DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter]
+src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])->filter("author",$safe) -> <unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->filter]
+src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])->filter("author",$safe)->all() -> <unresolvedNamespace>\$this->books->filter("title",$fields["title"])->filter("author",$safe)->all DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->all]
+src/Http/CoverClient.php:14:CALL:$client ??  -> <operator>.coalesce STATIC_DISPATCH type ANY callees [<empty>#<operator>.coalesce]
+src/Http/CoverClient.php:14:CALL:$this->client -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/CoverClient.php:14:CALL:$this->client = $client ??  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:14:CALL:$tmp0 = GuzzleHttp\Client.<alloc>() -> <operator>.assignment STATIC_DISPATCH type GuzzleHttp\Client callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:14:CALL:$tmp1["timeout"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/CoverClient.php:14:CALL:$tmp1["timeout"] = 2 -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:14:CALL:GuzzleHttp\Client->__construct() -> GuzzleHttp\Client->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#GuzzleHttp\Client->__construct]
+src/Http/CoverClient.php:14:CALL:GuzzleHttp\Client.<alloc>() -> <operator>.alloc STATIC_DISPATCH type GuzzleHttp\Client callees [<empty>#<operator>.alloc]
+src/Http/CoverClient.php:19:CALL:$request =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:19:CALL:$tmp2 = GuzzleHttp\Psr7\Request.<alloc>() -> <operator>.assignment STATIC_DISPATCH type GuzzleHttp\Psr7\Request callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:19:CALL:GuzzleHttp\Psr7\Request->__construct("GET",$url) -> GuzzleHttp\Psr7\Request->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#GuzzleHttp\Psr7\Request->__construct]
+src/Http/CoverClient.php:19:CALL:GuzzleHttp\Psr7\Request.<alloc>() -> <operator>.alloc STATIC_DISPATCH type GuzzleHttp\Psr7\Request callees [<empty>#<operator>.alloc]
+src/Http/CoverClient.php:20:CALL:$response = $this->client->send($request) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:20:CALL:$this->client -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Http/CoverClient.php:20:CALL:$this->client->send($request) -> GuzzleHttp\Client->send DYNAMIC_DISPATCH type ANY callees [<empty>#GuzzleHttp\Client->send]
+src/Http/CoverClient.php:21:CALL:$response->getBody() -> <unresolvedNamespace>\$response->getBody DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$response->getBody]
+src/Http/CoverClient.php:21:CALL:(string) $response->getBody() -> <operator>.cast STATIC_DISPATCH type string callees [<empty>#<operator>.cast]
+src/Http/CoverClient.php:26:CALL:$client->get($url) -> GuzzleHttp\Client->get DYNAMIC_DISPATCH type ANY callees [<empty>#GuzzleHttp\Client->get]
+src/Http/CoverClient.php:26:CALL:$response = $client->get($url) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:27:CALL:echo $response -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+src/Http/CoverClient.php:32:CALL:$_GET["host"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/CoverClient.php:32:CALL:$client =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:32:CALL:$tmp3 = GuzzleHttp\Client.<alloc>() -> <operator>.assignment STATIC_DISPATCH type GuzzleHttp\Client callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:32:CALL:$tmp4["base_uri"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Http/CoverClient.php:32:CALL:$tmp4["base_uri"] = $_GET["host"] -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Http/CoverClient.php:32:CALL:GuzzleHttp\Client->__construct() -> GuzzleHttp\Client->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#GuzzleHttp\Client->__construct]
+src/Http/CoverClient.php:32:CALL:GuzzleHttp\Client.<alloc>() -> <operator>.alloc STATIC_DISPATCH type GuzzleHttp\Client callees [<empty>#<operator>.alloc]
+src/Http/CoverClient.php:33:CALL:self::warm($client,"/status") -> Bookshop\Http\CoverClient::warm STATIC_DISPATCH type ANY callees [src/Http/CoverClient.php#Bookshop\Http\CoverClient::warm]
+src/Model/Book.php:10:CALL:$this->format -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:10:CALL:$this->format = $format -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Book.php:12:CALL:$this->id -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:12:CALL:$this->id = strtolower($title) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Book.php:12:CALL:strtolower($title) -> Bookshop\Model\strtolower STATIC_DISPATCH type ANY hints [strtolower] callees [<empty>#Bookshop\Model\strtolower]
+src/Model/Book.php:17:CALL:$this->title -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:22:CALL:$this->price -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:30:CALL:$this->format -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:30:CALL:$this->format->suffix() -> <unresolvedNamespace>\$this->format->suffix DYNAMIC_DISPATCH type ANY callees [src/Model/Format.php#Bookshop\Model\Format->suffix]
+src/Model/Book.php:30:CALL:parent::label() -> parent::label STATIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->label]
+src/Model/Book.php:30:CALL:parent::label() . " (" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Model/Book.php:8:CALL:$this->title -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:8:CALL:$this->title = $title -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Book.php:9:CALL:$this->price -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Book.php:9:CALL:$this->price = $price -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Entity.php:11:CALL:$this->id -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Entity.php:11:CALL:$this->id = 0 -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Entity.php:12:CALL:$this->parent -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Entity.php:12:CALL:$this->parent = null -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Entity.php:18:CALL:$tmp0 = static.<alloc>() -> <operator>.assignment STATIC_DISPATCH type static callees [<empty>#<operator>.assignment]
+src/Model/Entity.php:18:CALL:static->__construct($title,$price) -> static->__construct DYNAMIC_DISPATCH type ANY callees [<empty>#static->__construct, src/Model/Book.php#Bookshop\Model\Book->__construct]
+src/Model/Entity.php:18:CALL:static.<alloc>() -> <operator>.alloc STATIC_DISPATCH type static callees [<empty>#<operator>.alloc]
+src/Model/Entity.php:23:CALL:$this->log("render",$prefix) -> <unresolvedNamespace>\$this->log DYNAMIC_DISPATCH type ANY callees [src/Support/LogsEvents.php#Bookshop\Support\LogsEvents->log]
+src/Model/Entity.php:24:CALL:$prefix . $this->label() -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Model/Entity.php:24:CALL:$this->label() -> <unresolvedNamespace>\$this->label DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->label, src/Model/Book.php#Bookshop\Model\Magazine->label]
+src/Model/EntityFactory.php:11:CALL:$class = self::KINDS[$kind] ?? Bookshop\Model\Book -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:11:CALL:self::KINDS -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/EntityFactory.php:11:CALL:self::KINDS[$kind] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Model/EntityFactory.php:11:CALL:self::KINDS[$kind] ?? Bookshop\Model\Book -> <operator>.coalesce STATIC_DISPATCH type ANY callees [<empty>#<operator>.coalesce]
+src/Model/EntityFactory.php:12:CALL:$class->__construct($title) -> $class->__construct DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->__construct]
+src/Model/EntityFactory.php:12:CALL:$class.<alloc>() -> <operator>.alloc STATIC_DISPATCH type $class callees [<empty>#<operator>.alloc]
+src/Model/EntityFactory.php:12:CALL:$tmp1 = $class.<alloc>() -> <operator>.assignment STATIC_DISPATCH type $class callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:17:CALL:$class = "\\Bookshop\\Model\\Magazine" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:18:CALL:$kind === "magazine" -> <operator>.identical STATIC_DISPATCH type ANY callees [<empty>#<operator>.identical]
+src/Model/EntityFactory.php:19:CALL:$class->__construct($title) -> $class->__construct DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->__construct]
+src/Model/EntityFactory.php:19:CALL:$class.<alloc>() -> <operator>.alloc STATIC_DISPATCH type $class callees [<empty>#<operator>.alloc]
+src/Model/EntityFactory.php:19:CALL:$tmp2 = $class.<alloc>() -> <operator>.assignment STATIC_DISPATCH type $class callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:21:CALL:$method = "create" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:22:CALL:Bookshop\Model\Book::$method($title) -> Bookshop\Model\Book::$method STATIC_DISPATCH type ANY callees [src/Model/Entity.php#Bookshop\Model\Entity::create]
+src/Model/EntityFactory.php:7:CALL:$tmp0["book"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Model/EntityFactory.php:7:CALL:$tmp0["book"] = Bookshop\Model\Book -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:7:CALL:$tmp0["magazine"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+src/Model/EntityFactory.php:7:CALL:$tmp0["magazine"] = Bookshop\Model\Magazine -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/EntityFactory.php:7:CALL:KINDS =  -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Format.php:10:CALL:Fallback = self::Paper -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Format.php:10:CALL:self::Paper -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Format.php:14:CALL:self::Fallback -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Model/Format.php:14:CALL:self::tryFrom($name) -> Bookshop\Model\Format::tryFrom STATIC_DISPATCH type ANY callees [<empty>#Bookshop\Model\Format::tryFrom]
+src/Model/Format.php:14:CALL:self::tryFrom($name) ?? self::Fallback -> <operator>.coalesce STATIC_DISPATCH type ANY callees [<empty>#<operator>.coalesce]
+src/Model/Format.php:7:CALL:Paper = "paper" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Model/Format.php:8:CALL:Audio = "audio" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:10:CALL:$this->where -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:10:CALL:$this->where = null -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:12:CALL:$this->db -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:12:CALL:$this->db = $db -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:18:CALL:$column . " = \'" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value . "\'" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Storage/BookRepository.php:18:CALL:$this->where -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:18:CALL:$this->where = $column . " = \'" . $value . "\'" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:24:CALL:global $wpdb -> global STATIC_DISPATCH type void callees [<empty>#global]
+src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id) -> <unresolvedNamespace>\$wpdb->get_results DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$wpdb->get_results]
+src/Storage/BookRepository.php:30:CALL:"SELECT * FROM " . $this->table . " WHERE " . $this->where -> encaps STATIC_DISPATCH type string callees [<empty>#encaps]
+src/Storage/BookRepository.php:30:CALL:$this->db -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where) -> wpdb->get_results DYNAMIC_DISPATCH type ANY callees [<empty>#wpdb->get_results]
+src/Storage/BookRepository.php:30:CALL:$this->table -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:30:CALL:$this->where -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:35:CALL:$entity->label() -> Bookshop\Model\Entity->label DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Book->label, src/Model/Book.php#Bookshop\Model\Magazine->label]
+src/Storage/BookRepository.php:35:CALL:$label = $entity->label() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')" -> encaps STATIC_DISPATCH type string callees [<empty>#encaps]
+src/Storage/BookRepository.php:36:CALL:$sql = "INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:37:CALL:$this->table -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:40:CALL:$this->db -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:40:CALL:$this->db->query($sql) -> wpdb->query DYNAMIC_DISPATCH type ANY callees [<empty>#wpdb->query]
+src/Storage/BookRepository.php:40:CALL:(bool) $this->db->query($sql) -> <operator>.cast STATIC_DISPATCH type bool callees [<empty>#<operator>.cast]
+src/Storage/BookRepository.php:45:CALL:!is_null($id) -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+src/Storage/BookRepository.php:45:CALL:$id = $iter_tmp0->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:45:CALL:$id = $iter_tmp0->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0 = $ids -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->key() -> Iterator.key DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.key]
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->key() -> Iterator.key DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.key]
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->next() -> Iterator.next DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.next]
+src/Storage/BookRepository.php:45:CALL:$position = $iter_tmp0->key() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:45:CALL:$position = $iter_tmp0->key() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Storage/BookRepository.php:45:CALL:is_null($id) -> is_null STATIC_DISPATCH type bool callees [<empty>#is_null]
+src/Storage/BookRepository.php:46:CALL:$this->find($id) -> <unresolvedNamespace>\$this->find DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->find]
+src/Storage/BookRepository.php:48:CALL:$this->all() -> <unresolvedNamespace>\$this->all DYNAMIC_DISPATCH type ANY callees [src/Storage/BookRepository.php#Bookshop\Storage\BookRepository->all]
+src/Storage/BookRepository.php:9:CALL:$this->table -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Storage/BookRepository.php:9:CALL:$this->table = "books" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+src/Support/LogsEvents.php:12:CALL:$event . ":" -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Support/LogsEvents.php:12:CALL:$event . ":" . $detail -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+src/Support/LogsEvents.php:12:CALL:$this->events -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Support/LogsEvents.php:12:CALL:$this->events[] = $event . ":" . $detail -> Bookshop\Support\array_push STATIC_DISPATCH type ANY callees [<empty>#Bookshop\Support\array_push]
+src/Support/LogsEvents.php:13:CALL:self::$written -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Support/LogsEvents.php:13:CALL:self::$written++ -> <operator>.postIncrement STATIC_DISPATCH type ANY callees [<empty>#<operator>.postIncrement]
+src/Support/LogsEvents.php:19:CALL:$this->events -> <operator>.fieldAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.fieldAccess]
+src/Support/LogsEvents.php:19:CALL:end($this->events) -> Bookshop\Support\end STATIC_DISPATCH type ANY hints [end] callees [<empty>#Bookshop\Support\end]
+src/Support/LogsEvents.php:19:CALL:end($this->events) ?: null -> <operator>.elvis STATIC_DISPATCH type ANY callees [<empty>#<operator>.elvis]
+src/Support/Renderable.php:7:CALL:FORMAT = "html" -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:10:CALL:$first = $list_tmp0["first"] -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:10:CALL:$list_tmp0 = $_POST -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:10:CALL:$list_tmp0["first"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+templates/list.php:10:CALL:$list_tmp0["second"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+templates/list.php:10:CALL:$second = $list_tmp0["second"] -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:11:CALL:$copy = &$first -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:12:CALL:$issue = Bookshop\Model\Magazine::create($copy) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:12:CALL:Bookshop\Model\Magazine::create($copy) -> Bookshop\Model\Magazine::create STATIC_DISPATCH type ANY callees [src/Model/Entity.php#Bookshop\Model\Entity::create]
+templates/list.php:14:CALL:$issue->label() -> <unresolvedNamespace>\$issue->label DYNAMIC_DISPATCH type ANY callees [src/Model/Book.php#Bookshop\Model\Magazine->label]
+templates/list.php:14:CALL:echo "</h1>\\n" -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:14:CALL:echo "<h1>" -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:14:CALL:echo $issue->label() -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:15:CALL:!is_null($name) -> <operator>.logicalNot STATIC_DISPATCH type ANY callees [<empty>#<operator>.logicalNot]
+templates/list.php:15:CALL:$index = $iter_tmp1->key() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:15:CALL:$index = $iter_tmp1->key() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:15:CALL:$iter_tmp1 = $names -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:15:CALL:$iter_tmp1->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+templates/list.php:15:CALL:$iter_tmp1->current() -> Iterator.current DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.current]
+templates/list.php:15:CALL:$iter_tmp1->key() -> Iterator.key DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.key]
+templates/list.php:15:CALL:$iter_tmp1->key() -> Iterator.key DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.key]
+templates/list.php:15:CALL:$iter_tmp1->next() -> Iterator.next DYNAMIC_DISPATCH type ANY callees [<empty>#Iterator.next]
+templates/list.php:15:CALL:$name = $iter_tmp1->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:15:CALL:$name = $iter_tmp1->current() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:15:CALL:is_null($name) -> is_null STATIC_DISPATCH type bool callees [<empty>#is_null]
+templates/list.php:16:CALL:$index . $name -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+templates/list.php:16:CALL:echo "    <li>" -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:16:CALL:echo "</li>\\n" -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:16:CALL:echo $index . $name -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:20:CALL:echo $second -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:23:CALL:echo htmlspecialchars($second) -> echo STATIC_DISPATCH type ANY callees [<empty>#echo]
+templates/list.php:23:CALL:htmlspecialchars($second) -> htmlspecialchars STATIC_DISPATCH type ANY callees [<empty>#htmlspecialchars]
+templates/list.php:6:CALL:$controller->search() -> <unresolvedNamespace>\$controller->search DYNAMIC_DISPATCH type ANY callees [<empty>#<unresolvedNamespace>\$controller->search]
+templates/list.php:6:CALL:$rows = $controller->search() -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:7:CALL:$names = array_map(templates/list.php:<global>-><lambda>0,$rows) -> <operator>.assignment STATIC_DISPATCH type ANY callees [<empty>#<operator>.assignment]
+templates/list.php:7:CALL:array_map(templates/list.php:<global>-><lambda>0,$rows) -> array_map STATIC_DISPATCH type ANY callees [<empty>#array_map, templates/list.php#templates/list.php:<global>-><lambda>0]
+templates/list.php:8:CALL:$prefix . $row["title"] -> <operator>.concat STATIC_DISPATCH type ANY callees [<empty>#<operator>.concat]
+templates/list.php:8:CALL:$row["title"] -> <operator>.indexAccess STATIC_DISPATCH type ANY callees [<empty>#<operator>.indexAccess]
+## tags of the frontend
+bookshop.php:16:METHOD_PARAMETER_IN:$level {parameter-kind=optional}
+bookshop.php:17:CALL:echo "<p class=\'" . $level . "\'>" . $message . "</p>" {framework-output}
+bookshop.php:26:CALL:$_GET["id"] {framework-input}
+bookshop.php:27:CALL:$_POST["author"] {framework-input}
+bookshop.php:27:CALL:$_POST["note"] {framework-input}
+bookshop.php:28:CALL:$_REQUEST["notice"] {framework-input}
+includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')") {framework-output, sql}
+includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'") {framework-output, sql}
+includes/functions.php:4:METHOD_PARAMETER_IN:$kind {parameter-kind=optional}
+includes/functions.php:56:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/functions.php:56:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/functions.php:56:CALL:$iter_tmp0->next() {callsites-synthetic}
+includes/functions.php:56:CALL:is_null($word) {callsites-synthetic}
+includes/functions.php:7:CALL:echo $line {framework-output}
+includes/functions.php:8:CALL:print($text) {framework-output}
+includes/hooks.php:10:CALL:$_GET["suffix"] {framework-input}
+includes/hooks.php:10:CALL:$_GET["title"] {framework-input}
+includes/hooks.php:12:CALL:$_GET["subtitle"] {framework-input}
+includes/hooks.php:18:CALL:$_POST["first"] {framework-input}
+includes/hooks.php:19:CALL:$_POST["second"] {framework-input}
+includes/hooks.php:20:CALL:$_POST["third"] {framework-input}
+includes/hooks.php:21:CALL:$_POST["escaped"] {framework-input}
+includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"] {framework-input}
+includes/hooks.php:27:CALL:$_COOKIE["name"] {framework-input}
+includes/hooks.php:30:CALL:$_GET["words"] {framework-input}
+includes/hooks.php:30:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/hooks.php:30:CALL:$iter_tmp0->current() {callsites-synthetic}
+includes/hooks.php:30:CALL:$iter_tmp0->next() {callsites-synthetic}
+includes/hooks.php:30:CALL:is_null($word) {callsites-synthetic}
+includes/hooks.php:37:CALL:$_GET["page"] {framework-input}
+src/Http/Controller.php:10:MEMBER:$covers {callsites-type={"type":"Bookshop\\Http\\CoverClient","line":10,"col":12,"kind":"decltype","member":""}}
+src/Http/Controller.php:12:METHOD_PARAMETER_IN:$books {callsites-type={"type":"Bookshop\\Storage\\BookRepository","line":12,"col":40,"kind":"decltype","member":""}}
+src/Http/Controller.php:12:METHOD_PARAMETER_IN:$theme {parameter-kind=optional}
+src/Http/Controller.php:19:CALL:$_COOKIE["last"] {framework-input}
+src/Http/Controller.php:19:CALL:$iter_tmp1->current() {callsites-synthetic}
+src/Http/Controller.php:19:CALL:$iter_tmp1->current() {callsites-synthetic}
+src/Http/Controller.php:19:CALL:$iter_tmp1->next() {callsites-synthetic}
+src/Http/Controller.php:19:CALL:$this->books->rows($id,$_COOKIE["last"]) {callsites-name={"line":19,"col":31}}
+src/Http/Controller.php:19:CALL:is_null($row) {callsites-synthetic}
+src/Http/Controller.php:20:CALL:echo $row {framework-output}
+src/Http/Controller.php:22:CALL:$_GET["cover"] {framework-input}
+src/Http/Controller.php:22:CALL:$this->covers->fetch($_GET["cover"]) {callsites-name={"line":22,"col":28}}
+src/Http/Controller.php:22:CALL:echo $this->covers->fetch($_GET["cover"]) {framework-output}
+src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')") {framework-output, sql}
+src/Http/Controller.php:39:CALL:$_POST["kind"] {framework-input}
+src/Http/Controller.php:39:CALL:$_POST["title"] {framework-input}
+src/Http/Controller.php:40:CALL:$_POST["note"] {framework-input}
+src/Http/Controller.php:40:CALL:$this->books->save($entity,$_POST["note"]) {callsites-name={"line":40,"col":22}}
+src/Http/Controller.php:41:CALL:echo $entity->render("Saved ") {framework-output}
+src/Http/Controller.php:43:CALL:$_POST["format"] {framework-input}
+src/Http/Controller.php:43:CALL:$_POST["title"] {framework-input}
+src/Http/Controller.php:44:CALL:$book->label() {callsites-name={"line":44,"col":20}}
+src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix() {framework-output}
+src/Http/Controller.php:47:CALL:$_POST["title"] {framework-input}
+src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"]) {framework-output}
+src/Http/Controller.php:48:CALL:$_POST["subtitle"] {framework-input}
+src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"]) {framework-output}
+src/Http/Controller.php:53:CALL:$_GET["title"] {framework-input}
+src/Http/Controller.php:54:CALL:$iter_tmp5->current() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->current() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->key() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->key() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:$iter_tmp5->next() {callsites-synthetic}
+src/Http/Controller.php:54:CALL:is_null($field) {callsites-synthetic}
+src/Http/Controller.php:58:CALL:$_GET["title"] {framework-input}
+src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"]) {callsites-name={"line":59,"col":29}}
+src/Http/CoverClient.php:10:MEMBER:$client {callsites-type={"type":"GuzzleHttp\\Client","line":10,"col":12,"kind":"decltype","member":""}}
+src/Http/CoverClient.php:12:METHOD_PARAMETER_IN:$client {callsites-type={"type":"GuzzleHttp\\Client","line":12,"col":33,"kind":"decltype","member":""}, parameter-kind=optional}
+src/Http/CoverClient.php:20:CALL:$this->client->send($request) {callsites-name={"line":20,"col":35}}
+src/Http/CoverClient.php:24:METHOD_PARAMETER_IN:$client {callsites-type={"type":"GuzzleHttp\\Client","line":24,"col":32,"kind":"decltype","member":""}}
+src/Http/CoverClient.php:26:CALL:$client->get($url) {callsites-name={"line":26,"col":29}}
+src/Http/CoverClient.php:27:CALL:echo $response {framework-output}
+src/Http/CoverClient.php:32:CALL:$_GET["host"] {framework-input}
+src/Model/Book.php:-:METHOD:VIRTUAL PUBLIC STATIC function <global>() of src/Model/Book.php:<global> {callsites-type={"type":"Bookshop\\Model\\Book","line":26,"col":29,"kind":"extends","member":""}, callsites-type={"type":"Bookshop\\Model\\Entity","line":5,"col":19,"kind":"extends","member":""}}
+src/Model/Book.php:10:METHOD_PARAMETER_IN:$format {callsites-type={"type":"Bookshop\\Model\\Format","line":10,"col":15,"kind":"decltype","member":""}, callsites-type={"type":"Bookshop\\Model\\Format","line":10,"col":32,"kind":"ref","member":"Paper"}, parameter-kind=optional}
+src/Model/Book.php:9:METHOD_PARAMETER_IN:$price {parameter-kind=optional}
+src/Model/Entity.php:-:METHOD:VIRTUAL PUBLIC STATIC function <global>() of src/Model/Entity.php:<global> {callsites-type={"type":"Bookshop\\Support\\LogsEvents","line":9,"col":8,"kind":"use","member":""}, callsites-type={"type":"Bookshop\\Support\\Renderable","line":7,"col":33,"kind":"implements","member":""}}
+src/Model/Entity.php:12:MEMBER:$parent {callsites-type={"type":"Bookshop\\Model\\Entity","line":12,"col":12,"kind":"decltype","member":""}}
+src/Model/Entity.php:16:METHOD_PARAMETER_IN:$price {parameter-kind=optional}
+src/Model/EntityFactory.php:15:METHOD_RETURN:RET of Bookshop\Model\EntityFactory->build {callsites-type={"type":"Bookshop\\Model\\Entity","line":15,"col":57,"kind":"decltype","member":""}}
+src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make {callsites-type={"type":"Bookshop\\Model\\Entity","line":9,"col":62,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:12:METHOD_PARAMETER_IN:$db {callsites-type={"type":"wpdb","line":12,"col":40,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id) {framework-output, sql}
+src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where) {callsites-name={"line":30,"col":26}, framework-output, sql}
+src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$entity {callsites-type={"type":"Bookshop\\Model\\Entity","line":33,"col":25,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:35:CALL:$entity->label() {callsites-name={"line":35,"col":26}}
+src/Storage/BookRepository.php:40:CALL:$this->db->query($sql) {callsites-name={"line":40,"col":33}, framework-output, sql}
+src/Storage/BookRepository.php:43:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->rows {callsites-type={"type":"Generator","line":43,"col":42,"kind":"decltype","member":""}}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->key() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->key() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:$iter_tmp0->next() {callsites-synthetic}
+src/Storage/BookRepository.php:45:CALL:is_null($id) {callsites-synthetic}
+src/Support/LogsEvents.php:10:METHOD_PARAMETER_IN:$detail {parameter-kind=optional}
+src/Support/LogsEvents.php:12:CALL:$this->events[] = $event . ":" . $detail {callsites-synthetic}
+templates/list.php:10:IDENTIFIER:$_POST {framework-input}
+templates/list.php:14:CALL:echo "</h1>\\n" {framework-output}
+templates/list.php:14:CALL:echo "<h1>" {framework-output}
+templates/list.php:14:CALL:echo $issue->label() {framework-output}
+templates/list.php:15:CALL:$iter_tmp1->current() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->current() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->key() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->key() {callsites-synthetic}
+templates/list.php:15:CALL:$iter_tmp1->next() {callsites-synthetic}
+templates/list.php:15:CALL:is_null($name) {callsites-synthetic}
+templates/list.php:16:CALL:echo "    <li>" {framework-output}
+templates/list.php:16:CALL:echo "</li>\\n" {framework-output}
+templates/list.php:16:CALL:echo $index . $name {framework-output}
+templates/list.php:20:CALL:echo $second {framework-output}
+templates/list.php:23:CALL:echo htmlspecialchars($second) {framework-output}

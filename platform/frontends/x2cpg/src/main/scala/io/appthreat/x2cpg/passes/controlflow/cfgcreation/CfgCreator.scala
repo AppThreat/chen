@@ -99,6 +99,14 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
   private def withinATryBlock(x: AstNode): Boolean =
       x.inAst.isControlStructure.exists(_.controlStructureType == ControlStructureTypes.TRY)
 
+  /** Whether a `finally` of PHP runs after `x`. Without one, a `return` in a `try` or a `catch`
+    * ends the method, and `exit` always does.
+    */
+  private def withinAFinally(x: AstNode): Boolean =
+      x.inAst.isControlStructure.exists(c =>
+          c.controlStructureType == ControlStructureTypes.TRY && c.astChildren.exists(_.order == 3)
+      )
+
   /** This method dispatches AST nodes by type and calls corresponding conversion methods.
     */
   protected def cfgFor(node: AstNode): Cfg =
@@ -111,7 +119,7 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
             cfgForControlStructure(controlStructure)
         case jumpTarget: JumpTarget =>
             cfgForJumpTarget(jumpTarget)
-        case ret: Return if withinATryBlock(ret) =>
+        case ret: Return if withinATryBlock(ret) && (!isPhp || withinAFinally(ret)) =>
             cfgForReturn(ret, inheritFringe = true)
         case ret: Return =>
             cfgForReturn(ret)
@@ -124,7 +132,7 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
         case call: Call if call.dispatchType == DispatchTypes.INLINED =>
             cfgForInlinedCall(call)
         case call: Call if doesNotReturn(call) =>
-            cfgForNoReturnCall(call, inheritFringe = withinATryBlock(call))
+            cfgForNoReturnCall(call, inheritFringe = !isPhp && withinATryBlock(call))
         case block: Block if blockMatches(block) =>
             cfgForChildren(block)
         case _: Block =>
@@ -182,9 +190,12 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
             cfgForTryStatement(node)
         case ControlStructureTypes.MATCH =>
             cfgForMatchExpression(node)
-        case ControlStructureTypes.THROW if ArgumentBinding.isPhp(entryNode) =>
+        case ControlStructureTypes.THROW
+            if isRuby || isPhp =>
             // the operand is evaluated first, and a `catch` around the statement can run after it
             cfgForChildren(node) ++ cfgForSingleNode(node)
+        case CatchClause | FinallyClause if isRuby =>
+            cfgForChildren(node)
         case ControlStructureTypes.YIELD =>
             // the operands are evaluated, the value is handed out, and the method goes on
             cfgForChildren(node) ++ cfgForSingleNode(node)
@@ -518,7 +529,12 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
         .copy(
           entryNode = conditionCfg.entryNode,
           edges = diffGraphs ++ conditionCfg.edges ++ trueCfg.edges ++ falseCfg.edges,
-          fringe = trueCfg.fringe ++ {
+          fringe = {
+              // Ruby's `if c; else x = 1; end` goes on after the empty branch as well
+              if !isRuby || trueCfg.entryNode.isDefined || node.whenTrue.isEmpty then
+                trueCfg.fringe
+              else conditionCfg.fringe.withEdgeType(TrueEdge)
+          } ++ {
               if falseCfg.entryNode.isDefined then
                 falseCfg.fringe
               else
@@ -564,7 +580,8 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
             .toList
 
     val tryToCatchEdges = catchBodyCfgs.flatMap { catchBodyCfg =>
-        edgesFromFringeTo(tryBodyCfg, catchBodyCfg.entryNode)
+        edgesFromFringeTo(tryBodyCfg, catchBodyCfg.entryNode) ++
+            raisesWithin(maybeTryBlock).flatMap(edgesFromFringeTo(_, catchBodyCfg.entryNode))
     }
 
     val catchToFinallyEdges = (
@@ -601,6 +618,32 @@ class CfgCreator(entryNode: Method, diffGraph: DiffGraphBuilder):
           )
     end if
   end cfgForTryStatement
+
+  private val isRuby = ArgumentBinding.isRuby(entryNode)
+  private val isPhp  = ArgumentBinding.isPhp(entryNode)
+
+  // the clauses of a `begin`, which ruby2atom keeps as control structures
+  private val CatchClause   = "CATCH"
+  private val FinallyClause = "FINALLY"
+
+  /** In Ruby any statement of a `begin` can raise, also the first one before it has assigned its
+    * variable: the handler sees what was assigned up to there. In PHP it is any statement of a
+    * `try` that calls something.
+    */
+  private def raisesWithin(body: Option[AstNode]): List[Cfg] =
+      if !isRuby && !isPhp then Nil
+      else
+        val statements = body.toList.flatMap(_.astChildren.l).map(s => s -> cfgFor(s))
+            .filter(_._2.entryNode.isDefined)
+        val before = statements.headOption.flatMap(_._2.entryNode).map(first =>
+            Cfg(entryNode = Option(first), fringe = List((first, AlwaysEdge)))
+        ).toList ++ statements.map(_._2).dropRight(1)
+        before.zip(statements).collect {
+            case (state, (statement, _)) if isRuby || callsSomething(statement) => state
+        }
+
+  private def callsSomething(statement: AstNode): Boolean =
+      statement.ast.isCall.exists(!_.name.startsWith("<operator>"))
 
   /** One CFG per handler a `catch` child stands for. A block coded `catch` groups several handlers
     * (javasrc2cpg, and c2cpg for C++): they are alternatives, so each gets its own edge from the

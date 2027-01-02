@@ -1,0 +1,2767 @@
+## framework-input to framework-output: 67 flows
+bookshop.php:26:CALL:$_GET["id"] => src/Http/Controller.php:20:CALL:echo $row
+  bookshop.php:26:CALL:$_GET["id"]
+  src/Http/Controller.php:17:METHOD_PARAMETER_IN:$id
+  src/Http/Controller.php:19:IDENTIFIER:$id
+  src/Storage/BookRepository.php:43:METHOD_PARAMETER_IN:...$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current()
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:46:IDENTIFIER:$id
+  src/Storage/BookRepository.php:22:METHOD_PARAMETER_IN:$id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$id
+  src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$wpdb
+  src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  src/Storage/BookRepository.php:25:RETURN:return $wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  src/Storage/BookRepository.php:22:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->find
+  src/Storage/BookRepository.php:46:CALL:$this->find($id)
+  src/Storage/BookRepository.php:46:CONTROL_STRUCTURE:yield $position => $this->find($id)
+  src/Storage/BookRepository.php:43:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->rows
+  src/Http/Controller.php:19:CALL:$this->books->rows($id,$_COOKIE["last"])
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:CALL:$iter_tmp1->current()
+  src/Http/Controller.php:19:IDENTIFIER:$row
+  src/Http/Controller.php:19:IDENTIFIER:$row
+  src/Http/Controller.php:20:IDENTIFIER:$row
+  src/Http/Controller.php:20:CALL:echo $row
+bookshop.php:26:CALL:$_GET["id"] => src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  bookshop.php:26:CALL:$_GET["id"]
+  src/Http/Controller.php:17:METHOD_PARAMETER_IN:$id
+  src/Http/Controller.php:19:IDENTIFIER:$id
+  src/Storage/BookRepository.php:43:METHOD_PARAMETER_IN:...$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current()
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:46:IDENTIFIER:$id
+  src/Storage/BookRepository.php:22:METHOD_PARAMETER_IN:$id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$id
+  src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$wpdb
+  src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+bookshop.php:27:CALL:$_POST["note"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:29:IDENTIFIER:$note
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+bookshop.php:27:CALL:$_POST["note"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:29:IDENTIFIER:$note
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+bookshop.php:27:CALL:$_POST["note"] => includes/functions.php:7:CALL:echo $line
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:29:IDENTIFIER:$note
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+bookshop.php:27:CALL:$_POST["note"] => includes/functions.php:8:CALL:print($text)
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:29:IDENTIFIER:$note
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+bookshop.php:27:CALL:$_POST["note"] => src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')")
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'"
+  src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author)
+  src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')"
+  src/Http/Controller.php:28:IDENTIFIER:$wpdb
+  src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')")
+bookshop.php:28:CALL:$_REQUEST["notice"] => bookshop.php:17:CALL:echo "<p class=\'" . $level . "\'>" . $message . "</p>"
+  bookshop.php:28:CALL:$_REQUEST["notice"]
+  bookshop.php:16:METHOD_PARAMETER_IN:$message
+  bookshop.php:17:IDENTIFIER:$message
+  bookshop.php:17:CALL:"<p class=\'" . $level . "\'>" . $message
+  bookshop.php:17:CALL:"<p class=\'" . $level . "\'>" . $message . "</p>"
+  bookshop.php:17:CALL:echo "<p class=\'" . $level . "\'>" . $message . "</p>"
+includes/hooks.php:10:CALL:$_GET["suffix"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:10:CALL:$_GET["suffix"]
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:10:CALL:$_GET["suffix"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:10:CALL:$_GET["suffix"]
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:10:CALL:$_GET["suffix"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:10:CALL:$_GET["suffix"]
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:10:CALL:$_GET["suffix"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:10:CALL:$_GET["suffix"]
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:10:CALL:$_GET["title"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:10:CALL:$_GET["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:10:CALL:$_GET["title"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:10:CALL:$_GET["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:10:CALL:$_GET["title"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:10:CALL:$_GET["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:10:CALL:$_GET["title"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:10:CALL:$_GET["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:12:CALL:$_GET["subtitle"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:12:CALL:$_GET["subtitle"]
+  includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"])
+  includes/hooks.php:12:IDENTIFIER:$subtitle
+  includes/hooks.php:13:IDENTIFIER:$subtitle
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:12:CALL:$_GET["subtitle"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:12:CALL:$_GET["subtitle"]
+  includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"])
+  includes/hooks.php:12:IDENTIFIER:$subtitle
+  includes/hooks.php:13:IDENTIFIER:$subtitle
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:12:CALL:$_GET["subtitle"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:12:CALL:$_GET["subtitle"]
+  includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"])
+  includes/hooks.php:12:IDENTIFIER:$subtitle
+  includes/hooks.php:13:IDENTIFIER:$subtitle
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:12:CALL:$_GET["subtitle"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:12:CALL:$_GET["subtitle"]
+  includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"])
+  includes/hooks.php:12:IDENTIFIER:$subtitle
+  includes/hooks.php:13:IDENTIFIER:$subtitle
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:18:CALL:$_POST["first"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:18:CALL:$_POST["first"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:18:CALL:$_POST["first"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:18:CALL:$_POST["first"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:18:CALL:$_POST["first"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:18:CALL:$_POST["first"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:18:CALL:$_POST["first"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:18:CALL:$_POST["first"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:19:CALL:$_POST["second"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:19:CALL:$_POST["second"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:19:CALL:$_POST["second"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:19:CALL:$_POST["second"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:19:CALL:$_POST["second"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:19:CALL:$_POST["second"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:19:CALL:$_POST["second"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:19:CALL:$_POST["second"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:20:CALL:$_POST["third"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:20:CALL:$_POST["third"]
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:16:IDENTIFIER:$text
+  includes/functions.php:16:RETURN:return $text
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em")
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:20:CALL:$_POST["third"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:20:CALL:$_POST["third"]
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:16:IDENTIFIER:$text
+  includes/functions.php:16:RETURN:return $text
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em")
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:20:CALL:$_POST["third"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:20:CALL:$_POST["third"]
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em")
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:20:CALL:$_POST["third"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:20:CALL:$_POST["third"]
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em")
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"]
+  includes/hooks.php:23:CALL:explode("/",$_SERVER["REQUEST_URI"])
+  includes/functions.php:33:METHOD_PARAMETER_IN:$parts
+  includes/functions.php:38:IDENTIFIER:$parts
+  includes/functions.php:38:CALL:$parts[0]
+  includes/functions.php:38:CALL:$found . $parts[0]
+  includes/functions.php:41:METHOD_PARAMETER_IN:$found
+  includes/functions.php:44:IDENTIFIER:$found
+  includes/functions.php:44:RETURN:return $found
+  includes/functions.php:41:METHOD_RETURN:RET of bookshop_odd
+  includes/functions.php:38:CALL:bookshop_odd(array_slice($parts,1),$found . $parts[0])
+  includes/functions.php:38:RETURN:return bookshop_odd(array_slice($parts,1),$found . $parts[0])
+  includes/functions.php:33:METHOD_RETURN:RET of bookshop_even
+  includes/hooks.php:23:CALL:bookshop_even(explode("/",$_SERVER["REQUEST_URI"]),"")
+  includes/hooks.php:23:IDENTIFIER:$path
+  includes/hooks.php:24:IDENTIFIER:$path
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:23:CALL:$_SERVER["REQUEST_URI"]
+  includes/hooks.php:23:CALL:explode("/",$_SERVER["REQUEST_URI"])
+  includes/functions.php:33:METHOD_PARAMETER_IN:$parts
+  includes/functions.php:38:IDENTIFIER:$parts
+  includes/functions.php:38:CALL:$parts[0]
+  includes/functions.php:38:CALL:$found . $parts[0]
+  includes/functions.php:41:METHOD_PARAMETER_IN:$found
+  includes/functions.php:44:IDENTIFIER:$found
+  includes/functions.php:44:RETURN:return $found
+  includes/functions.php:41:METHOD_RETURN:RET of bookshop_odd
+  includes/functions.php:38:CALL:bookshop_odd(array_slice($parts,1),$found . $parts[0])
+  includes/functions.php:38:RETURN:return bookshop_odd(array_slice($parts,1),$found . $parts[0])
+  includes/functions.php:33:METHOD_RETURN:RET of bookshop_even
+  includes/hooks.php:23:CALL:bookshop_even(explode("/",$_SERVER["REQUEST_URI"]),"")
+  includes/hooks.php:23:IDENTIFIER:$path
+  includes/hooks.php:24:IDENTIFIER:$path
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:27:CALL:$_COOKIE["name"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:27:CALL:$_COOKIE["name"]
+  includes/functions.php:49:METHOD_PARAMETER_IN:$value
+  includes/functions.php:51:IDENTIFIER:$value
+  includes/functions.php:51:CALL:$target . $value
+  includes/functions.php:51:IDENTIFIER:$target
+  includes/functions.php:49:METHOD_PARAMETER_OUT:&$target
+  includes/hooks.php:27:IDENTIFIER:$message
+  includes/hooks.php:28:IDENTIFIER:$message
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:27:CALL:$_COOKIE["name"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:27:CALL:$_COOKIE["name"]
+  includes/functions.php:49:METHOD_PARAMETER_IN:$value
+  includes/functions.php:51:IDENTIFIER:$value
+  includes/functions.php:51:CALL:$target . $value
+  includes/functions.php:51:IDENTIFIER:$target
+  includes/functions.php:49:METHOD_PARAMETER_OUT:&$target
+  includes/hooks.php:27:IDENTIFIER:$message
+  includes/hooks.php:28:IDENTIFIER:$message
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:27:CALL:$_COOKIE["name"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:27:CALL:$_COOKIE["name"]
+  includes/functions.php:49:METHOD_PARAMETER_IN:$value
+  includes/functions.php:51:IDENTIFIER:$value
+  includes/functions.php:51:CALL:$target . $value
+  includes/functions.php:51:IDENTIFIER:$target
+  includes/functions.php:49:METHOD_PARAMETER_OUT:&$target
+  includes/hooks.php:27:IDENTIFIER:$message
+  includes/hooks.php:28:IDENTIFIER:$message
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:27:CALL:$_COOKIE["name"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:27:CALL:$_COOKIE["name"]
+  includes/functions.php:49:METHOD_PARAMETER_IN:$value
+  includes/functions.php:51:IDENTIFIER:$value
+  includes/functions.php:51:CALL:$target . $value
+  includes/functions.php:51:IDENTIFIER:$target
+  includes/functions.php:49:METHOD_PARAMETER_OUT:&$target
+  includes/hooks.php:27:IDENTIFIER:$message
+  includes/hooks.php:28:IDENTIFIER:$message
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:30:CALL:$_GET["words"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:30:CALL:$_GET["words"]
+  includes/functions.php:54:METHOD_PARAMETER_IN:$text
+  includes/functions.php:56:IDENTIFIER:$text
+  includes/functions.php:56:CALL:explode(" ",$text)
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:CALL:$iter_tmp0->current()
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:57:IDENTIFIER:$word
+  includes/functions.php:57:CONTROL_STRUCTURE:yield $word
+  includes/functions.php:54:METHOD_RETURN:RET of bookshop_words
+  includes/hooks.php:30:CALL:bookshop_words($_GET["words"])
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:CALL:$iter_tmp0->current()
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:31:IDENTIFIER:$word
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:30:CALL:$_GET["words"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:30:CALL:$_GET["words"]
+  includes/functions.php:54:METHOD_PARAMETER_IN:$text
+  includes/functions.php:56:IDENTIFIER:$text
+  includes/functions.php:56:CALL:explode(" ",$text)
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:CALL:$iter_tmp0->current()
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:57:IDENTIFIER:$word
+  includes/functions.php:57:CONTROL_STRUCTURE:yield $word
+  includes/functions.php:54:METHOD_RETURN:RET of bookshop_words
+  includes/hooks.php:30:CALL:bookshop_words($_GET["words"])
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:CALL:$iter_tmp0->current()
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:31:IDENTIFIER:$word
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:30:CALL:$_GET["words"] => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:30:CALL:$_GET["words"]
+  includes/functions.php:54:METHOD_PARAMETER_IN:$text
+  includes/functions.php:56:IDENTIFIER:$text
+  includes/functions.php:56:CALL:explode(" ",$text)
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:CALL:$iter_tmp0->current()
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:57:IDENTIFIER:$word
+  includes/functions.php:57:CONTROL_STRUCTURE:yield $word
+  includes/functions.php:54:METHOD_RETURN:RET of bookshop_words
+  includes/hooks.php:30:CALL:bookshop_words($_GET["words"])
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:CALL:$iter_tmp0->current()
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:31:IDENTIFIER:$word
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:30:CALL:$_GET["words"] => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:30:CALL:$_GET["words"]
+  includes/functions.php:54:METHOD_PARAMETER_IN:$text
+  includes/functions.php:56:IDENTIFIER:$text
+  includes/functions.php:56:CALL:explode(" ",$text)
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:CALL:$iter_tmp0->current()
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:57:IDENTIFIER:$word
+  includes/functions.php:57:CONTROL_STRUCTURE:yield $word
+  includes/functions.php:54:METHOD_RETURN:RET of bookshop_words
+  includes/hooks.php:30:CALL:bookshop_words($_GET["words"])
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:CALL:$iter_tmp0->current()
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:31:IDENTIFIER:$word
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$title
+  includes/hooks.php:5:IDENTIFIER:$title
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$title
+  includes/hooks.php:5:IDENTIFIER:$title
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title => includes/functions.php:7:CALL:echo $line
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$title
+  includes/hooks.php:5:IDENTIFIER:$title
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:7:CALL:echo $line
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title => includes/functions.php:8:CALL:print($text)
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$title
+  includes/hooks.php:5:IDENTIFIER:$title
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:8:IDENTIFIER:$text
+  includes/functions.php:8:CALL:print($text)
+src/Http/Controller.php:19:CALL:$_COOKIE["last"] => src/Http/Controller.php:20:CALL:echo $row
+  src/Http/Controller.php:19:CALL:$_COOKIE["last"]
+  src/Storage/BookRepository.php:43:METHOD_PARAMETER_IN:...$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current()
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:46:IDENTIFIER:$id
+  src/Storage/BookRepository.php:22:METHOD_PARAMETER_IN:$id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$id
+  src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$wpdb
+  src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  src/Storage/BookRepository.php:25:RETURN:return $wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  src/Storage/BookRepository.php:22:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->find
+  src/Storage/BookRepository.php:46:CALL:$this->find($id)
+  src/Storage/BookRepository.php:46:CONTROL_STRUCTURE:yield $position => $this->find($id)
+  src/Storage/BookRepository.php:43:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->rows
+  src/Http/Controller.php:19:CALL:$this->books->rows($id,$_COOKIE["last"])
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:IDENTIFIER:$iter_tmp1
+  src/Http/Controller.php:19:CALL:$iter_tmp1->current()
+  src/Http/Controller.php:19:IDENTIFIER:$row
+  src/Http/Controller.php:19:IDENTIFIER:$row
+  src/Http/Controller.php:20:IDENTIFIER:$row
+  src/Http/Controller.php:20:CALL:echo $row
+src/Http/Controller.php:19:CALL:$_COOKIE["last"] => src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  src/Http/Controller.php:19:CALL:$_COOKIE["last"]
+  src/Storage/BookRepository.php:43:METHOD_PARAMETER_IN:...$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current()
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:46:IDENTIFIER:$id
+  src/Storage/BookRepository.php:22:METHOD_PARAMETER_IN:$id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$id
+  src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$wpdb
+  src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+src/Http/Controller.php:22:CALL:$_GET["cover"] => src/Http/Controller.php:22:CALL:echo $this->covers->fetch($_GET["cover"])
+  src/Http/Controller.php:22:CALL:$_GET["cover"]
+  src/Http/CoverClient.php:17:METHOD_PARAMETER_IN:$url
+  src/Http/CoverClient.php:19:IDENTIFIER:$url
+  src/Http/CoverClient.php:19:IDENTIFIER:$tmp2 {pkg:composer/guzzlehttp/psr7@2.6.2}
+  src/Http/CoverClient.php:19:BLOCK:
+  src/Http/CoverClient.php:19:IDENTIFIER:$request
+  src/Http/CoverClient.php:20:IDENTIFIER:$request
+  src/Http/CoverClient.php:20:CALL:$this->client
+  src/Http/CoverClient.php:20:CALL:$this->client->send($request)
+  src/Http/CoverClient.php:20:IDENTIFIER:$response
+  src/Http/CoverClient.php:21:IDENTIFIER:$response
+  src/Http/CoverClient.php:21:CALL:(string) $response->getBody()
+  src/Http/CoverClient.php:21:RETURN:return (string) $response->getBody()
+  src/Http/CoverClient.php:17:METHOD_RETURN:RET of Bookshop\Http\CoverClient->fetch
+  src/Http/Controller.php:22:CALL:$this->covers->fetch($_GET["cover"])
+  src/Http/Controller.php:22:CALL:echo $this->covers->fetch($_GET["cover"])
+src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:41:CALL:echo $entity->render("Saved ")
+  src/Http/Controller.php:39:CALL:$_POST["title"]
+  src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
+  src/Model/EntityFactory.php:12:IDENTIFIER:$title
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
+  src/Model/EntityFactory.php:12:BLOCK:
+  src/Model/EntityFactory.php:12:RETURN:return 
+  src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make
+  src/Http/Controller.php:39:CALL:Bookshop\Model\EntityFactory::make($_POST["kind"],$_POST["title"])
+  src/Http/Controller.php:39:IDENTIFIER:$entity
+  src/Http/Controller.php:40:IDENTIFIER:$entity
+  src/Http/Controller.php:41:IDENTIFIER:$entity
+  src/Model/Entity.php:21:METHOD_PARAMETER_IN:this
+  src/Model/Entity.php:23:IDENTIFIER:$this
+  src/Model/Entity.php:24:IDENTIFIER:$this
+  src/Model/Book.php:28:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:30:IDENTIFIER:$this
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Model/Book.php:30:CALL:parent::label()
+  src/Model/Book.php:30:CALL:parent::label() . " ("
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix()
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:30:RETURN:return parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:28:METHOD_RETURN:RET of Bookshop\Model\Magazine->label
+  src/Model/Entity.php:24:CALL:$this->label()
+  src/Model/Entity.php:24:CALL:$prefix . $this->label()
+  src/Model/Entity.php:24:RETURN:return $prefix . $this->label()
+  src/Model/Entity.php:21:METHOD_RETURN:RET of Bookshop\Model\Entity->render
+  src/Http/Controller.php:41:CALL:$entity->render("Saved ")
+  src/Http/Controller.php:41:CALL:echo $entity->render("Saved ")
+src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix()
+  src/Http/Controller.php:39:CALL:$_POST["title"]
+  src/Http/Controller.php:43:CALL:$_POST["title"]
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Http/Controller.php:43:IDENTIFIER:$tmp2
+  src/Http/Controller.php:43:BLOCK:
+  src/Http/Controller.php:43:IDENTIFIER:$book
+  src/Http/Controller.php:44:IDENTIFIER:$book
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Http/Controller.php:44:CALL:$book->label()
+  src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix()
+src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"])
+  src/Http/Controller.php:39:CALL:$_POST["title"]
+  src/Http/Controller.php:43:CALL:$_POST["title"]
+  src/Http/Controller.php:47:CALL:$_POST["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  src/Http/Controller.php:47:CALL:$this->$action($_POST["title"])
+  src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"])
+src/Http/Controller.php:39:CALL:$_POST["title"] => src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"])
+  src/Http/Controller.php:39:CALL:$_POST["title"]
+  src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
+  src/Model/EntityFactory.php:12:IDENTIFIER:$title
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
+  src/Model/EntityFactory.php:12:BLOCK:
+  src/Model/EntityFactory.php:12:RETURN:return 
+  src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make
+  src/Http/Controller.php:39:CALL:Bookshop\Model\EntityFactory::make($_POST["kind"],$_POST["title"])
+  src/Http/Controller.php:39:IDENTIFIER:$entity
+  src/Http/Controller.php:40:IDENTIFIER:$entity
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$entity
+  src/Storage/BookRepository.php:35:IDENTIFIER:$entity
+  src/Model/Book.php:28:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:30:IDENTIFIER:$this
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Model/Book.php:30:CALL:parent::label()
+  src/Model/Book.php:30:CALL:parent::label() . " ("
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix()
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:30:RETURN:return parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:28:METHOD_RETURN:RET of Bookshop\Model\Magazine->label
+  src/Storage/BookRepository.php:35:CALL:$entity->label()
+  src/Storage/BookRepository.php:35:IDENTIFIER:$label
+  src/Storage/BookRepository.php:38:IDENTIFIER:$label
+  src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')"
+  src/Storage/BookRepository.php:36:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:CALL:$this->db
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_OUT:this
+  src/Http/Controller.php:40:CALL:$this->books
+  src/Http/Controller.php:48:IDENTIFIER:$this
+  src/Http/Controller.php:48:CALL:$tmp3[0]
+  src/Http/Controller.php:48:BLOCK:<empty>
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:this
+  src/Http/Controller.php:34:CALL:$this->theme
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>"
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  src/Http/Controller.php:48:CALL:call_user_func(,$_POST["subtitle"])
+  src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"])
+src/Http/Controller.php:39:CALL:$_POST["title"] => src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+  src/Http/Controller.php:39:CALL:$_POST["title"]
+  src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
+  src/Model/EntityFactory.php:12:IDENTIFIER:$title
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
+  src/Model/EntityFactory.php:12:BLOCK:
+  src/Model/EntityFactory.php:12:RETURN:return 
+  src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make
+  src/Http/Controller.php:39:CALL:Bookshop\Model\EntityFactory::make($_POST["kind"],$_POST["title"])
+  src/Http/Controller.php:39:IDENTIFIER:$entity
+  src/Http/Controller.php:40:IDENTIFIER:$entity
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$entity
+  src/Storage/BookRepository.php:35:IDENTIFIER:$entity
+  src/Model/Book.php:28:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:30:IDENTIFIER:$this
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Model/Book.php:30:CALL:parent::label()
+  src/Model/Book.php:30:CALL:parent::label() . " ("
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix()
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:30:RETURN:return parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:28:METHOD_RETURN:RET of Bookshop\Model\Magazine->label
+  src/Storage/BookRepository.php:35:CALL:$entity->label()
+  src/Storage/BookRepository.php:35:IDENTIFIER:$label
+  src/Storage/BookRepository.php:38:IDENTIFIER:$label
+  src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')"
+  src/Storage/BookRepository.php:36:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:CALL:$this->db
+  src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+src/Http/Controller.php:40:CALL:$_POST["note"] => src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"])
+  src/Http/Controller.php:40:CALL:$_POST["note"]
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$note
+  src/Storage/BookRepository.php:38:IDENTIFIER:$note
+  src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')"
+  src/Storage/BookRepository.php:36:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:CALL:$this->db
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_OUT:this
+  src/Http/Controller.php:40:CALL:$this->books
+  src/Http/Controller.php:48:IDENTIFIER:$this
+  src/Http/Controller.php:48:CALL:$tmp3[0]
+  src/Http/Controller.php:48:BLOCK:<empty>
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:this
+  src/Http/Controller.php:34:CALL:$this->theme
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>"
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  src/Http/Controller.php:48:CALL:call_user_func(,$_POST["subtitle"])
+  src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"])
+src/Http/Controller.php:40:CALL:$_POST["note"] => src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+  src/Http/Controller.php:40:CALL:$_POST["note"]
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$note
+  src/Storage/BookRepository.php:38:IDENTIFIER:$note
+  src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')"
+  src/Storage/BookRepository.php:36:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:CALL:$this->db
+  src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+src/Http/Controller.php:43:CALL:$_POST["title"] => src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix()
+  src/Http/Controller.php:43:CALL:$_POST["title"]
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Http/Controller.php:43:IDENTIFIER:$tmp2
+  src/Http/Controller.php:43:BLOCK:
+  src/Http/Controller.php:43:IDENTIFIER:$book
+  src/Http/Controller.php:44:IDENTIFIER:$book
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Http/Controller.php:44:CALL:$book->label()
+  src/Http/Controller.php:44:CALL:echo $book->label(),$book->format->suffix()
+src/Http/Controller.php:43:CALL:$_POST["title"] => src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"])
+  src/Http/Controller.php:43:CALL:$_POST["title"]
+  src/Http/Controller.php:47:CALL:$_POST["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  src/Http/Controller.php:47:CALL:$this->$action($_POST["title"])
+  src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"])
+src/Http/Controller.php:47:CALL:$_POST["title"] => src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"])
+  src/Http/Controller.php:47:CALL:$_POST["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  src/Http/Controller.php:47:CALL:$this->$action($_POST["title"])
+  src/Http/Controller.php:47:CALL:echo $this->$action($_POST["title"])
+src/Http/Controller.php:48:CALL:$_POST["subtitle"] => src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"])
+  src/Http/Controller.php:48:CALL:$_POST["subtitle"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  src/Http/Controller.php:48:CALL:call_user_func(,$_POST["subtitle"])
+  src/Http/Controller.php:48:CALL:echo call_user_func(,$_POST["subtitle"])
+src/Http/Controller.php:53:CALL:$_GET["title"] => src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where)
+  src/Http/Controller.php:53:CALL:$_GET["title"]
+  src/Http/Controller.php:53:CALL:$tmp4["title"]
+  src/Http/Controller.php:53:BLOCK:<empty>
+  src/Http/Controller.php:53:IDENTIFIER:$fields
+  src/Http/Controller.php:54:IDENTIFIER:$fields
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:CALL:&$iter_tmp5->current()
+  src/Http/Controller.php:54:IDENTIFIER:$field
+  src/Http/Controller.php:54:IDENTIFIER:$field
+  src/Http/Controller.php:55:IDENTIFIER:$field
+  src/Http/Controller.php:55:CALL:trim($field)
+  src/Http/Controller.php:55:IDENTIFIER:$field
+  src/Http/Controller.php:59:CALL:$fields["title"]
+  src/Storage/BookRepository.php:16:METHOD_PARAMETER_IN:$value
+  src/Storage/BookRepository.php:18:IDENTIFIER:$value
+  src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value
+  src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value . "\'"
+  src/Storage/BookRepository.php:18:CALL:$this->where
+  src/Storage/BookRepository.php:19:IDENTIFIER:$this
+  src/Storage/BookRepository.php:19:RETURN:return $this
+  src/Storage/BookRepository.php:16:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->filter
+  src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])
+  src/Storage/BookRepository.php:16:METHOD_PARAMETER_IN:this
+  src/Storage/BookRepository.php:19:IDENTIFIER:$this
+  src/Storage/BookRepository.php:19:RETURN:return $this
+  src/Storage/BookRepository.php:16:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->filter
+  src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])->filter("author",$safe)
+  src/Storage/BookRepository.php:28:METHOD_PARAMETER_IN:this
+  src/Storage/BookRepository.php:30:CALL:$this->where
+  src/Storage/BookRepository.php:30:CALL:"SELECT * FROM " . $this->table . " WHERE " . $this->where
+  src/Storage/BookRepository.php:30:CALL:$this->db
+  src/Storage/BookRepository.php:28:METHOD_PARAMETER_OUT:this
+  src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])->filter("author",$safe)
+  src/Storage/BookRepository.php:28:METHOD_PARAMETER_IN:this
+  src/Storage/BookRepository.php:30:CALL:$this->db
+  src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where)
+src/Http/CoverClient.php:32:CALL:$_GET["host"] => src/Http/CoverClient.php:27:CALL:echo $response
+  src/Http/CoverClient.php:32:CALL:$_GET["host"]
+  src/Http/CoverClient.php:32:CALL:$tmp4["base_uri"]
+  src/Http/CoverClient.php:32:BLOCK:<empty>
+  src/Http/CoverClient.php:32:IDENTIFIER:$tmp3 {pkg:composer/guzzlehttp/guzzle@7.8.1}
+  src/Http/CoverClient.php:32:BLOCK:
+  src/Http/CoverClient.php:32:IDENTIFIER:$client
+  src/Http/CoverClient.php:33:IDENTIFIER:$client
+  src/Http/CoverClient.php:24:METHOD_PARAMETER_IN:$client {pkg:composer/guzzlehttp/guzzle@7.8.1}
+  src/Http/CoverClient.php:26:IDENTIFIER:$client
+  src/Http/CoverClient.php:26:CALL:$client->get($url)
+  src/Http/CoverClient.php:26:IDENTIFIER:$response
+  src/Http/CoverClient.php:27:IDENTIFIER:$response
+  src/Http/CoverClient.php:27:CALL:echo $response
+templates/list.php:10:IDENTIFIER:$_POST => templates/list.php:14:CALL:echo $issue->label()
+  templates/list.php:10:IDENTIFIER:$_POST
+  templates/list.php:10:IDENTIFIER:$list_tmp0
+  templates/list.php:10:CALL:$list_tmp0["first"]
+  templates/list.php:10:IDENTIFIER:$first
+  templates/list.php:11:IDENTIFIER:$first
+  templates/list.php:11:IDENTIFIER:$copy
+  templates/list.php:12:IDENTIFIER:$copy
+  src/Model/Entity.php:16:METHOD_PARAMETER_IN:$title
+  src/Model/Entity.php:18:IDENTIFIER:$title
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:12:IDENTIFIER:$title
+  src/Model/Book.php:12:CALL:strtolower($title)
+  src/Model/Book.php:12:CALL:$this->id
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Model/Entity.php:18:IDENTIFIER:$tmp0
+  src/Model/Entity.php:18:BLOCK:
+  src/Model/Entity.php:18:RETURN:return 
+  src/Model/Entity.php:16:METHOD_RETURN:RET of Bookshop\Model\Entity::create
+  templates/list.php:12:CALL:Bookshop\Model\Magazine::create($copy)
+  templates/list.php:12:IDENTIFIER:$issue
+  templates/list.php:14:IDENTIFIER:$issue
+  src/Model/Book.php:28:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:30:IDENTIFIER:$this
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Model/Book.php:30:CALL:parent::label()
+  src/Model/Book.php:30:CALL:parent::label() . " ("
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix()
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:30:RETURN:return parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:28:METHOD_RETURN:RET of Bookshop\Model\Magazine->label
+  templates/list.php:14:CALL:$issue->label()
+  templates/list.php:14:CALL:echo $issue->label()
+## framework-input to sql: 28 flows
+bookshop.php:26:CALL:$_GET["id"] => src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  bookshop.php:26:CALL:$_GET["id"]
+  src/Http/Controller.php:17:METHOD_PARAMETER_IN:$id
+  src/Http/Controller.php:19:IDENTIFIER:$id
+  src/Storage/BookRepository.php:43:METHOD_PARAMETER_IN:...$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current()
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:46:IDENTIFIER:$id
+  src/Storage/BookRepository.php:22:METHOD_PARAMETER_IN:$id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$id
+  src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$wpdb
+  src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+bookshop.php:27:CALL:$_POST["note"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:29:IDENTIFIER:$note
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+bookshop.php:27:CALL:$_POST["note"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:29:IDENTIFIER:$note
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+bookshop.php:27:CALL:$_POST["note"] => src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')")
+  bookshop.php:27:CALL:$_POST["note"]
+  src/Http/Controller.php:25:METHOD_PARAMETER_IN:$note
+  src/Http/Controller.php:28:IDENTIFIER:$note
+  src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'"
+  src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author)
+  src/Http/Controller.php:28:CALL:"INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')"
+  src/Http/Controller.php:28:IDENTIFIER:$wpdb
+  src/Http/Controller.php:28:CALL:$wpdb->query("INSERT INTO notes VALUES (\'" . $note . "\', \'" . esc_html($author) . "\')")
+includes/hooks.php:10:CALL:$_GET["suffix"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:10:CALL:$_GET["suffix"]
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:10:CALL:$_GET["suffix"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:10:CALL:$_GET["suffix"]
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:10:CALL:$_GET["title"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:10:CALL:$_GET["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:10:CALL:$_GET["title"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:10:CALL:$_GET["title"]
+  src/Http/Controller.php:32:METHOD_PARAMETER_IN:$title
+  src/Http/Controller.php:34:IDENTIFIER:$title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title
+  src/Http/Controller.php:34:CALL:$this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:34:RETURN:return $this->theme . "<b>" . $title . "</b>"
+  src/Http/Controller.php:32:METHOD_RETURN:RET of Bookshop\Http\Controller->decorate
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:12:CALL:$_GET["subtitle"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:12:CALL:$_GET["subtitle"]
+  includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"])
+  includes/hooks.php:12:IDENTIFIER:$subtitle
+  includes/hooks.php:13:IDENTIFIER:$subtitle
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:12:CALL:$_GET["subtitle"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:12:CALL:$_GET["subtitle"]
+  includes/hooks.php:12:CALL:apply_filters("bookshop_unknown",$_GET["subtitle"])
+  includes/hooks.php:12:IDENTIFIER:$subtitle
+  includes/hooks.php:13:IDENTIFIER:$subtitle
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:18:CALL:$_POST["first"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:18:CALL:$_POST["first"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:18:CALL:$_POST["first"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:18:CALL:$_POST["first"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:19:CALL:$_POST["second"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:19:CALL:$_POST["second"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:19:CALL:$_POST["second"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:19:CALL:$_POST["second"]
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:20:CALL:$_POST["third"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:20:CALL:$_POST["third"]
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:16:IDENTIFIER:$text
+  includes/functions.php:16:RETURN:return $text
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em")
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:20:CALL:$_POST["third"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:20:CALL:$_POST["third"]
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:16:IDENTIFIER:$text
+  includes/functions.php:16:RETURN:return $text
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/hooks.php:20:CALL:bookshop_wrap($_POST["third"],"em")
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:27:CALL:$_COOKIE["name"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:27:CALL:$_COOKIE["name"]
+  includes/functions.php:49:METHOD_PARAMETER_IN:$value
+  includes/functions.php:51:IDENTIFIER:$value
+  includes/functions.php:51:CALL:$target . $value
+  includes/functions.php:51:IDENTIFIER:$target
+  includes/functions.php:49:METHOD_PARAMETER_OUT:&$target
+  includes/hooks.php:27:IDENTIFIER:$message
+  includes/hooks.php:28:IDENTIFIER:$message
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:27:CALL:$_COOKIE["name"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:27:CALL:$_COOKIE["name"]
+  includes/functions.php:49:METHOD_PARAMETER_IN:$value
+  includes/functions.php:51:IDENTIFIER:$value
+  includes/functions.php:51:CALL:$target . $value
+  includes/functions.php:51:IDENTIFIER:$target
+  includes/functions.php:49:METHOD_PARAMETER_OUT:&$target
+  includes/hooks.php:27:IDENTIFIER:$message
+  includes/hooks.php:28:IDENTIFIER:$message
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:30:CALL:$_GET["words"] => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:30:CALL:$_GET["words"]
+  includes/functions.php:54:METHOD_PARAMETER_IN:$text
+  includes/functions.php:56:IDENTIFIER:$text
+  includes/functions.php:56:CALL:explode(" ",$text)
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:CALL:$iter_tmp0->current()
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:57:IDENTIFIER:$word
+  includes/functions.php:57:CONTROL_STRUCTURE:yield $word
+  includes/functions.php:54:METHOD_RETURN:RET of bookshop_words
+  includes/hooks.php:30:CALL:bookshop_words($_GET["words"])
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:CALL:$iter_tmp0->current()
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:31:IDENTIFIER:$word
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:30:CALL:$_GET["words"] => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:30:CALL:$_GET["words"]
+  includes/functions.php:54:METHOD_PARAMETER_IN:$text
+  includes/functions.php:56:IDENTIFIER:$text
+  includes/functions.php:56:CALL:explode(" ",$text)
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:IDENTIFIER:$iter_tmp0
+  includes/functions.php:56:CALL:$iter_tmp0->current()
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:56:IDENTIFIER:$word
+  includes/functions.php:57:IDENTIFIER:$word
+  includes/functions.php:57:CONTROL_STRUCTURE:yield $word
+  includes/functions.php:54:METHOD_RETURN:RET of bookshop_words
+  includes/hooks.php:30:CALL:bookshop_words($_GET["words"])
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:IDENTIFIER:$iter_tmp0
+  includes/hooks.php:30:CALL:$iter_tmp0->current()
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:30:IDENTIFIER:$word
+  includes/hooks.php:31:IDENTIFIER:$word
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$suffix
+  includes/hooks.php:5:IDENTIFIER:$suffix
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title => includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$title
+  includes/hooks.php:5:IDENTIFIER:$title
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry
+  includes/functions.php:29:CALL:"INSERT INTO audit VALUES (\'" . $entry . "\')"
+  includes/functions.php:29:IDENTIFIER:$wpdb
+  includes/functions.php:29:CALL:$wpdb->query("INSERT INTO audit VALUES (\'" . $entry . "\')")
+includes/hooks.php:3:METHOD_PARAMETER_IN:$title => includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+  includes/hooks.php:3:METHOD_PARAMETER_IN:$title
+  includes/hooks.php:5:IDENTIFIER:$title
+  includes/hooks.php:5:CALL:$title . $suffix
+  includes/hooks.php:5:RETURN:return $title . $suffix
+  includes/hooks.php:3:METHOD_RETURN:RET of bookshop_filter_title
+  includes/hooks.php:10:CALL:apply_filters("bookshop_title",$_GET["title"],$_GET["suffix"])
+  includes/hooks.php:10:IDENTIFIER:$title
+  includes/hooks.php:11:IDENTIFIER:$title
+  includes/functions.php:4:METHOD_PARAMETER_IN:$text
+  includes/functions.php:6:IDENTIFIER:$text
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:6:CALL:bookshop_wrap($text,$kind)
+  includes/functions.php:6:IDENTIFIER:$line
+  includes/functions.php:7:IDENTIFIER:$line
+  includes/functions.php:10:IDENTIFIER:$line
+  includes/functions.php:26:METHOD_PARAMETER_IN:$entry
+  includes/functions.php:29:IDENTIFIER:$entry
+  includes/functions.php:30:IDENTIFIER:$entry
+  includes/functions.php:13:METHOD_PARAMETER_IN:$text
+  includes/functions.php:18:IDENTIFIER:$text
+  includes/functions.php:21:METHOD_PARAMETER_IN:$body
+  includes/functions.php:23:IDENTIFIER:$body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body
+  includes/functions.php:23:CALL:"<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:23:RETURN:return "<" . $tag . ">" . $body . "</" . $tag . ">"
+  includes/functions.php:21:METHOD_RETURN:RET of bookshop_tag
+  includes/functions.php:18:CALL:bookshop_tag($kind,$text)
+  includes/functions.php:18:RETURN:return bookshop_tag($kind,$text)
+  includes/functions.php:13:METHOD_RETURN:RET of bookshop_wrap
+  includes/functions.php:30:CALL:bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw")
+  includes/functions.php:30:CALL:"UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'"
+  includes/functions.php:30:IDENTIFIER:$wpdb
+  includes/functions.php:30:CALL:$wpdb->query("UPDATE audit SET last = \'" . bookshop_wrap($entry,"raw") . "\'")
+src/Http/Controller.php:19:CALL:$_COOKIE["last"] => src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+  src/Http/Controller.php:19:CALL:$_COOKIE["last"]
+  src/Storage/BookRepository.php:43:METHOD_PARAMETER_IN:...$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$ids
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:IDENTIFIER:$iter_tmp0
+  src/Storage/BookRepository.php:45:CALL:$iter_tmp0->current()
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:45:IDENTIFIER:$id
+  src/Storage/BookRepository.php:46:IDENTIFIER:$id
+  src/Storage/BookRepository.php:22:METHOD_PARAMETER_IN:$id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$id
+  src/Storage/BookRepository.php:25:CALL:"SELECT * FROM books WHERE id = " . $id
+  src/Storage/BookRepository.php:25:IDENTIFIER:$wpdb
+  src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
+src/Http/Controller.php:39:CALL:$_POST["title"] => src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+  src/Http/Controller.php:39:CALL:$_POST["title"]
+  src/Model/EntityFactory.php:9:METHOD_PARAMETER_IN:$title
+  src/Model/EntityFactory.php:12:IDENTIFIER:$title
+  src/Model/Book.php:8:METHOD_PARAMETER_IN:$title
+  src/Model/Book.php:8:IDENTIFIER:$title
+  src/Model/Book.php:8:CALL:$this->title
+  src/Model/Book.php:7:METHOD_PARAMETER_OUT:this
+  src/Model/EntityFactory.php:12:IDENTIFIER:$tmp1
+  src/Model/EntityFactory.php:12:BLOCK:
+  src/Model/EntityFactory.php:12:RETURN:return 
+  src/Model/EntityFactory.php:9:METHOD_RETURN:RET of Bookshop\Model\EntityFactory::make
+  src/Http/Controller.php:39:CALL:Bookshop\Model\EntityFactory::make($_POST["kind"],$_POST["title"])
+  src/Http/Controller.php:39:IDENTIFIER:$entity
+  src/Http/Controller.php:40:IDENTIFIER:$entity
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$entity
+  src/Storage/BookRepository.php:35:IDENTIFIER:$entity
+  src/Model/Book.php:28:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:30:IDENTIFIER:$this
+  src/Model/Book.php:15:METHOD_PARAMETER_IN:this
+  src/Model/Book.php:17:CALL:$this->title
+  src/Model/Book.php:17:RETURN:return $this->title
+  src/Model/Book.php:15:METHOD_RETURN:RET of Bookshop\Model\Book->label
+  src/Model/Book.php:30:CALL:parent::label()
+  src/Model/Book.php:30:CALL:parent::label() . " ("
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix()
+  src/Model/Book.php:30:CALL:parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:30:RETURN:return parent::label() . " (" . $this->format->suffix() . ")"
+  src/Model/Book.php:28:METHOD_RETURN:RET of Bookshop\Model\Magazine->label
+  src/Storage/BookRepository.php:35:CALL:$entity->label()
+  src/Storage/BookRepository.php:35:IDENTIFIER:$label
+  src/Storage/BookRepository.php:38:IDENTIFIER:$label
+  src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')"
+  src/Storage/BookRepository.php:36:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:CALL:$this->db
+  src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+src/Http/Controller.php:40:CALL:$_POST["note"] => src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+  src/Http/Controller.php:40:CALL:$_POST["note"]
+  src/Storage/BookRepository.php:33:METHOD_PARAMETER_IN:$note
+  src/Storage/BookRepository.php:38:IDENTIFIER:$note
+  src/Storage/BookRepository.php:36:CALL:"INSERT INTO " . $this->table . " (label, note)\\nVALUES (\'" . $label . "\', \'" . $note . "\')"
+  src/Storage/BookRepository.php:36:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:IDENTIFIER:$sql
+  src/Storage/BookRepository.php:40:CALL:$this->db
+  src/Storage/BookRepository.php:40:CALL:$this->db->query($sql)
+src/Http/Controller.php:53:CALL:$_GET["title"] => src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where)
+  src/Http/Controller.php:53:CALL:$_GET["title"]
+  src/Http/Controller.php:53:CALL:$tmp4["title"]
+  src/Http/Controller.php:53:BLOCK:<empty>
+  src/Http/Controller.php:53:IDENTIFIER:$fields
+  src/Http/Controller.php:54:IDENTIFIER:$fields
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:IDENTIFIER:$iter_tmp5
+  src/Http/Controller.php:54:CALL:&$iter_tmp5->current()
+  src/Http/Controller.php:54:IDENTIFIER:$field
+  src/Http/Controller.php:54:IDENTIFIER:$field
+  src/Http/Controller.php:55:IDENTIFIER:$field
+  src/Http/Controller.php:55:CALL:trim($field)
+  src/Http/Controller.php:55:IDENTIFIER:$field
+  src/Http/Controller.php:59:CALL:$fields["title"]
+  src/Storage/BookRepository.php:16:METHOD_PARAMETER_IN:$value
+  src/Storage/BookRepository.php:18:IDENTIFIER:$value
+  src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value
+  src/Storage/BookRepository.php:18:CALL:$column . " = \'" . $value . "\'"
+  src/Storage/BookRepository.php:18:CALL:$this->where
+  src/Storage/BookRepository.php:19:IDENTIFIER:$this
+  src/Storage/BookRepository.php:19:RETURN:return $this
+  src/Storage/BookRepository.php:16:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->filter
+  src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])
+  src/Storage/BookRepository.php:16:METHOD_PARAMETER_IN:this
+  src/Storage/BookRepository.php:19:IDENTIFIER:$this
+  src/Storage/BookRepository.php:19:RETURN:return $this
+  src/Storage/BookRepository.php:16:METHOD_RETURN:RET of Bookshop\Storage\BookRepository->filter
+  src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])->filter("author",$safe)
+  src/Storage/BookRepository.php:28:METHOD_PARAMETER_IN:this
+  src/Storage/BookRepository.php:30:CALL:$this->where
+  src/Storage/BookRepository.php:30:CALL:"SELECT * FROM " . $this->table . " WHERE " . $this->where
+  src/Storage/BookRepository.php:30:CALL:$this->db
+  src/Storage/BookRepository.php:28:METHOD_PARAMETER_OUT:this
+  src/Http/Controller.php:59:CALL:$this->books->filter("title",$fields["title"])->filter("author",$safe)
+  src/Storage/BookRepository.php:28:METHOD_PARAMETER_IN:this
+  src/Storage/BookRepository.php:30:CALL:$this->db
+  src/Storage/BookRepository.php:30:CALL:$this->db->get_results("SELECT * FROM " . $this->table . " WHERE " . $this->where)
+## framework-input to code-execution: 1 flows
+includes/hooks.php:37:CALL:$_GET["page"] => includes/hooks.php:37:CALL:include __DIR__ . "/pages/" . $_GET["page"] . ".php"
+  includes/hooks.php:37:CALL:$_GET["page"]
+  includes/hooks.php:37:CALL:__DIR__ . "/pages/" . $_GET["page"]
+  includes/hooks.php:37:CALL:__DIR__ . "/pages/" . $_GET["page"] . ".php"
+  includes/hooks.php:37:CALL:include __DIR__ . "/pages/" . $_GET["page"] . ".php"

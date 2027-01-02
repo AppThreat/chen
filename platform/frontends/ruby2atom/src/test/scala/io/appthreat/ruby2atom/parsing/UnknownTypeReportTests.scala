@@ -18,8 +18,20 @@ class UnknownTypeReportTests extends RubyCode2CpgFixture:
       cpg.literal.code.l should contain("1")
   }
 
+  "rare syntax is read, and costs neither its file nor the rest of it" in {
+      val (cpg, unknowns) = fixtureWithReport("rare_syntax")
+      unknowns shouldBe Map.empty
+      (cpg.method.isExternal(false).name.l should contain).allOf("latest", "described")
+      (cpg.call.nameExact("<operator>.assignment").code.l should contain).allOf(
+        "self.$first = 1",
+        "encoding = __ENCODING__",
+        "self.$total = 1"
+      )
+  }
+
   "files without unknown types produce an empty report" in {
       val (cpg, unknowns) = fixtureWithReport("safe_navigation", "percent_array")
       unknowns shouldBe Map.empty
       cpg.local.name.l should contain("names")
   }
+end UnknownTypeReportTests

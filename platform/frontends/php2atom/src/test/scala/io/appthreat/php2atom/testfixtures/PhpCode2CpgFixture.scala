@@ -1,10 +1,13 @@
 package io.appthreat.php2atom.testfixtures
 
+import io.appthreat.dataflowengineoss.DefaultSemantics
 import io.appthreat.dataflowengineoss.queryengine.EngineContext
+import io.appthreat.dataflowengineoss.semanticsloader.Semantics
 import io.appthreat.php2atom.{Config, Php2Atom}
 import io.appthreat.x2cpg.testfixtures.{Code2CpgFixture, DefaultTestCpg, LanguageFrontend}
 import io.appthreat.x2cpg.passes.frontend.XTypeRecoveryConfig
 import io.shiftleft.codepropertygraph.Cpg
+import io.shiftleft.codepropertygraph.generated.Languages
 import io.shiftleft.semanticcpg.language.{ICallResolver, NoResolve}
 
 import java.io.File
@@ -34,5 +37,10 @@ class PhpTestCpg(runOssDataflow: Boolean) extends TestCpg with PhpFrontend:
 
 class PhpCode2CpgFixture(runOssDataflow: Boolean = false)
     extends Code2CpgFixture(() => new PhpTestCpg(runOssDataflow)):
-  implicit val resolver: ICallResolver           = NoResolve
-  implicit lazy val engineContext: EngineContext = EngineContext()
+  implicit val resolver: ICallResolver = NoResolve
+  // the rules for PHP are added to the neutral ones, as atom does for its queries
+  implicit lazy val engineContext: EngineContext = EngineContext(
+    Semantics.fromList(
+      DefaultSemantics().elements ++ DefaultSemantics.flowsForLanguage(Languages.PHP)
+    )
+  )

@@ -38,7 +38,13 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
   // The class a variable holds, by declaration alone (see VariableTypes), and the class each
   // property of the enclosing class declares, for naming `$x->m()` and `$this->p->m()` calls.
   private var variableTypes: Map[String, String] = Map.empty
-  private var propertyTypes: Map[String, String] = Map.empty
+
+  /** The parameters of the function whose body is being read, none outside of functions. */
+  private var enclosingParams: Option[List[PhpParam]] = None
+  private var propertyTypes: Map[String, String]      = Map.empty
+
+  /** The methods of the class being lowered that are called on an object. */
+  private var objectMethods: Set[String] = Set.empty
   // the method that holds the file's top-level code, which tags the file's class heritage
   private var fileMethod: Option[NewMethod] = None
 
@@ -270,8 +276,9 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val signature = s"$UnresolvedSignature(${decl.params.size})"
 
-    val parameters = thisParam.toList ++ decl.params.zipWithIndex.map { case (param, idx) =>
-        astForParam(param, idx + 1)
+    val undeclared = undeclaredParam(decl)
+    val parameters = thisParam.toList ++ (decl.params ++ undeclared).zipWithIndex.map {
+        case (param, idx) => astForParam(param, idx + 1)
     }
 
     val constructorModifier = Option.when(isConstructor)(ModifierTypes.CONSTRUCTOR)
@@ -285,7 +292,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       case Nil  => ""
       case mods => s"${mods.mkString(" ")} "
     val methodCode =
-        s"${modifierString}function $methodName(${parameters.map(_.rootCodeOrEmpty).mkString(",")})"
+        s"${modifierString}function $methodName(${parameters.dropRight(undeclared.size).map(_.rootCodeOrEmpty).mkString(",")})"
 
     val method = methodNode(decl, methodName, methodCode, fullName, Some(signature), filename)
 
@@ -294,8 +301,13 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val returnType = decl.returnType.map(_.name).getOrElse(TypeConstants.Any)
 
+    val outerParams = enclosingParams
+    enclosingParams = Option.unless(methodName == NamespaceTraversal.globalNamespaceName)(
+      (decl.params ++ undeclared).toList
+    )
     val methodBodyStmts = bodyPrefixAsts ++ decl.stmts.flatMap(astsForStmt)
-    val methodReturn    = newMethodReturnNode(returnType, line = line(decl), column = column(decl))
+    enclosingParams = outerParams
+    val methodReturn = newMethodReturnNode(returnType, line = line(decl), column = column(decl))
     decl.returnType.foreach(t => tagWrittenNames(methodReturn, t.members, "decltype"))
 
     val methodBody = blockAst(blockNode(decl), methodBodyStmts)
@@ -315,6 +327,68 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       annotationAsts
     )
   end astForMethodDecl
+
+  /** The parameter that takes the arguments no declared one does, for a function that reads them
+    * with `func_get_args()` or `func_get_arg()`.
+    */
+  private def undeclaredParam(decl: PhpMethodDecl): Option[PhpParam] =
+    def reads(value: Any): Boolean = value match
+      case call: PhpCallExpr if readsPassedArguments(call)            => true
+      case _: PhpClosureExpr | _: PhpMethodDecl | _: PhpClassLikeStmt => false
+      case it: Iterable[?]                                            => it.exists(reads)
+      case p: Product => p.productIterator.exists(reads)
+      case _          => false
+    Option.when(
+      decl.name.name != NamespaceTraversal.globalNamespaceName &&
+          !decl.params.exists(_.isVariadic) && reads(decl.stmts)
+    )(
+      PhpParam(
+        NameConstants.UndeclaredArguments,
+        paramType = None,
+        byRef = false,
+        isVariadic = true,
+        default = None,
+        flags = 0,
+        attributes = decl.attributes
+      )
+    )
+  end undeclaredParam
+
+  private def readsPassedArguments(call: PhpCallExpr): Boolean =
+      call.target.isEmpty && (call.methodName match
+        case PhpNameExpr("func_get_args", _, _) => call.args.isEmpty
+        case PhpNameExpr("func_get_arg", _, _)  => call.args.size == 1
+        case _                                  => false
+      )
+
+  /** `func_get_args()` is the array of the parameters' values followed by the arguments that no
+    * parameter takes, and `func_get_arg(n)` is its element `n`.
+    */
+  private def passedArguments(call: PhpCallExpr): Option[PhpExpr] =
+      enclosingParams.filter(_ => readsPassedArguments(call)).map { params =>
+        val at                              = call.attributes
+        def variable(p: PhpParam)           = PhpVariable(PhpNameExpr(p.name, at), at)
+        val (variadic, declared)            = params.partition(_.isVariadic)
+        def element(a: PhpExpr, i: PhpExpr) = PhpArrayDimFetchExpr(a, Option(i), at)
+        def all: PhpExpr = (declared, variadic) match
+          case (Nil, rest :: _) => variable(rest)
+          case _ =>
+              PhpArrayExpr(
+                params.map(p =>
+                    Option(PhpArrayItem(None, variable(p), byRef = false, p.isVariadic, at))
+                ),
+                at
+              )
+        call.args.headOption match
+          case Some(PhpArg(PhpInt(index, _), _, _, _, _)) if index.toIntOption.isDefined =>
+              declared.lift(index.toInt).map(variable).getOrElse(
+                variadic.headOption.fold(all)(rest =>
+                    element(variable(rest), PhpInt((index.toInt - declared.size).toString, at))
+                )
+              )
+          case Some(PhpArg(index, _, _, _, _)) => element(all, index)
+          case _                               => all
+      }
 
   /** The variables of `decl` whose class is declared: parameters with a single class type and
     * locals only ever assigned `new` of one class, none written otherwise, plus the variables a
@@ -402,7 +476,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
   private def astForExpr(expr: PhpExpr): Ast =
       expr match
-        case funcCallExpr: PhpCallExpr       => astForCall(funcCallExpr)
+        case funcCallExpr: PhpCallExpr =>
+            passedArguments(funcCallExpr).fold(astForCall(funcCallExpr))(astForExpr)
         case variableExpr: PhpVariable       => astForVariableExpr(variableExpr)
         case nameExpr: PhpNameExpr           => astForNameExpr(nameExpr)
         case assignExpr: PhpAssignment       => astForAssignment(assignExpr)
@@ -699,7 +774,6 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     wrapMultipleInBlock(imports, line(stmt), column(stmt))
 
   private def astForForeachStmt(stmt: PhpForeachStmt): Ast =
-    val iteratorAst    = astForExpr(stmt.iterExpr)
     val iterIdentifier = getTmpIdentifier(stmt, maybeTypeFullName = None, prefix = "iter_")
 
     // `foreach ($x as [$a, $b])` reads each element into a temporary and takes it apart from there
@@ -779,7 +853,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     val keyCode   = keyInit.map((code, _) => s"$code => ").getOrElse("")
     val ampPrefix = if stmt.assignByRef then "&" else ""
     val foreachCode =
-        s"foreach (${iteratorAst.rootCodeOrEmpty} as $keyCode$ampPrefix$valueCode)"
+        s"foreach (${iterValue.rootCodeOrEmpty} as $keyCode$ampPrefix$valueCode)"
     val foreachNode = controlStructureNode(stmt, ControlStructureTypes.FOR, foreachCode)
     Ast(foreachNode)
         .withChild(wrapMultipleInBlock(
@@ -1029,11 +1103,16 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
     val outerPropertyTypes = propertyTypes
     propertyTypes = propertyTypesOf(stmt)
+    val outerObjectMethods = objectMethods
+    objectMethods = stmt.stmts.collect {
+        case m: PhpMethodDecl if !m.modifiers.contains(ModifierTypes.STATIC) => m.name.name
+    }.toSet
     scope.pushNewScope(typeDecl)
     val bodyStmts = astsForClassLikeBody(stmt, stmt.stmts, createDefaultConstructor)
     val modifiers = stmt.modifiers.map(newModifierNode).map(Ast(_))
     scope.popScope()
     propertyTypes = outerPropertyTypes
+    objectMethods = outerObjectMethods
 
     val annotationAsts = astsForAttributeGroups(stmt.attributeGroups)
     Ast(typeDecl)
@@ -1085,7 +1164,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     }
     val promoted = stmt.stmts.collect {
         case m: PhpMethodDecl if m.name.name == ConstructorMethodName => m.params
-    }.flatten.filter(_.flags != 0).flatMap { param =>
+    }.flatten.filter(_.isPromoted).flatMap { param =>
         VariableTypes.singleClass(param.paramType).map(param.name -> _)
     }
     (declared ++ promoted).toMap
@@ -1114,7 +1193,11 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     val classConsts =
         bodyStmts.collect { case cs: PhpConstStmt => cs }.flatMap(astsForConstStmt)
     val properties =
-        bodyStmts.collect { case cp: PhpPropertyStmt => cp }.flatMap(astsForPropertyStmt)
+        bodyStmts.collect {
+            case cp: PhpPropertyStmt => List(cp)
+            case m: PhpMethodDecl if m.name.name == ConstructorMethodName =>
+                m.params.filter(_.isPromoted).map(promotedProperty).toList
+        }.flatten.flatMap(astsForPropertyStmt)
 
     val explicitConstructorAst = bodyStmts.collectFirst {
         case m: PhpMethodDecl if m.name.name == ConstructorMethodName => astForConstructor(m)
@@ -1153,7 +1236,45 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
 
   private def astForConstructor(constructorDecl: PhpMethodDecl): Ast =
     val fieldInits = scope.getFieldInits
-    astForMethodDecl(constructorDecl, fieldInits, isConstructor = true)
+    val promotions = constructorDecl.params.filter(_.isPromoted).map(promotedAssignment).toList
+    astForMethodDecl(
+      constructorDecl.copy(stmts = promotions ++ constructorDecl.stmts),
+      fieldInits,
+      isConstructor = true
+    )
+
+  /** The property that the constructor parameter `private ?Logger $log` declares. The names and the
+    * attributes that are written there belong to the parameter.
+    */
+  private def promotedProperty(param: PhpParam): PhpPropertyStmt =
+    val modifiers = PhpModifiers.ofFlags(param.flags)
+    PhpPropertyStmt(
+      if PhpModifiers.containsAccessModifier(modifiers) then modifiers
+      else ModifierTypes.PUBLIC :: modifiers,
+      List(PhpPropertyValue(PhpNameExpr(param.name, param.attributes), None, param.attributes)),
+      param.paramType.map(_.copy(members = Nil)),
+      hooks = param.hooks,
+      asymmetricVisibility = PhpModifiers.setVisibilityOfFlags(param.flags),
+      attributes = param.attributes
+    )
+
+  /** `$this->log = $log`, which PHP does for such a parameter before the body runs. */
+  private def promotedAssignment(param: PhpParam): PhpAssignment =
+    def variable(name: String) =
+        PhpVariable(PhpNameExpr(name, param.attributes), param.attributes)
+    PhpAssignment(
+      Operators.assignment,
+      PhpPropertyFetchExpr(
+        variable(NameConstants.This),
+        PhpNameExpr(param.name, param.attributes),
+        isNullsafe = false,
+        isStatic = false,
+        param.attributes
+      ),
+      variable(param.name),
+      isRefAssign = param.byRef,
+      param.attributes
+    )
 
   private def prependNamespacePrefix(name: String): String =
       scope.getEnclosingNamespaceNames.filterNot(
@@ -1241,7 +1362,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
           code,
           someValue,
           scope.addConstOrStaticInitToScope,
-          isField = false
+          isField = false,
+          stmt.typeName
         )
         member.root.foreach(tagWrittenNames(_, stmt.typeName.toList.flatMap(_.members), "decltype"))
         member
@@ -1283,7 +1405,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         s"$$$name",
         varDecl.defaultValue,
         scope.addFieldInitToScope,
-        isField = true
+        isField = true,
+        stmt.typeName
       )
       member.root.foreach(tagWrittenNames(_, stmt.typeName.toList.flatMap(_.members), "decltype"))
       // each hook is a method of the class, so the calls in its body have an enclosing method
@@ -1331,9 +1454,11 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
     code: String,
     value: Option[PhpExpr],
     addToScope: Ast => Unit,
-    isField: Boolean
+    isField: Boolean,
+    declaredType: Option[PhpNameExpr] = None
   ): Ast =
-    val member = memberNode(originNode, name, code, TypeConstants.Any)
+    val member =
+        memberNode(originNode, name, code, declaredType.fold(TypeConstants.Any)(_.name))
 
     value match
       case Some(v) =>
@@ -1520,10 +1645,24 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
           Option(callAst(fieldAccess, target :: n :: Nil))
       case (Some(target), None) => Option(target)
       case (None, Some(n))      => Option(n)
-      case (None, None)         => None
+      case (None, None)         => Option.when(isOnThis(call, name))(thisAst(line(call)))
 
     callAst(callRoot, arguments, base = receiverAst)
   end astForCall
+
+  /** `parent::m()` in a method of an object, and `self::m()` when `m` is no static method, run `m`
+    * on `$this`.
+    */
+  private def isOnThis(call: PhpCallExpr, name: String): Boolean =
+      call.isStatic && scope.lookupVariable(NameConstants.This).isDefined && (call.target match
+        case Some(PhpNameExpr("parent", _, _))          => true
+        case Some(PhpNameExpr("self" | "static", _, _)) => objectMethods.contains(name)
+        case _                                          => false
+      )
+
+  private def thisAst(lineNumber: Option[Integer]): Ast =
+    val identifier = thisIdentifier(lineNumber)
+    Ast(identifier).withRefEdges(identifier, scope.lookupVariable(NameConstants.This).toList)
 
   /** A named argument (`f(cmd: $x)`) keeps its position as index and is named after the parameter
     * it binds; an unpacked one (`f(...$xs)`) is an `<operator>.unpack` of the iterable (see
@@ -1620,7 +1759,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
             s"Expected 2 call args for emptyArrayDimAssign. Not resetting code: ${position}"
           )
         else
-          val codeOverride = s"${args.head.code}[] = ${args.last.code}"
+          val reference    = if assignment.isRefAssign then "&" else ""
+          val codeOverride = s"${args.head.code}[] = $reference${args.last.code}"
           astRoot.code(codeOverride)
         tagSynthetic(astRoot)
     }
@@ -2017,6 +2157,25 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
         )
   end capturedByArrow
 
+  /** The `$this` that a closure made in a method has without a `use`, where its code names it. */
+  private def capturedThis(closure: PhpClosureExpr): Option[NewLocal] =
+    def names(value: Any): Boolean = value match
+      case PhpNameExpr(NameConstants.This | "parent" | "self" | "static", _, _) => true
+      case inner: PhpClosureExpr => !inner.isStatic && names(inner.stmts)
+      case _: PhpClassLikeStmt   => false
+      case it: Iterable[?]       => it.exists(names)
+      case p: Product            => p.productIterator.exists(names)
+      case _                     => false
+    scope.lookupVariable(NameConstants.This)
+        .filter(_ => !closure.isStatic && names(closure.stmts))
+        .map { outer =>
+          val cls = outer match
+            case param: NewMethodParameterIn => param.typeFullName
+            case local: NewLocal             => local.typeFullName
+            case _                           => TypeConstants.Any
+          localNode(closure, NameConstants.This, s"$$${NameConstants.This}", cls)
+        }
+
   private def astForClosureExpr(closureExpr: PhpClosureExpr): Ast =
     val methodName = scope.getScopedClosureName
     val methodRef  = methodRefNode(closureExpr, methodName, methodName, TypeConstants.Any)
@@ -2052,7 +2211,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
             logger.debug(s"Found empty ast for closure use in $filename")
             None
       end match
-    }
+    } ++ capturedThis(closureExpr)
 
     // Add closure bindings to diffgraph
     localsForUses.foreach { local =>
@@ -2101,7 +2260,7 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
       inheritedTypes = inherited
     )
 
-    val usesCode = localsForUses match
+    val usesCode = localsForUses.filterNot(_.name == NameConstants.This) match
       case _ if closureExpr.isArrowFunc => ""
       case Nil                          => ""
       case locals                       => s" use(${locals.map(_.code).mkString(", ")})"
@@ -2482,8 +2641,14 @@ object AstCreator:
   /** The byte offsets at which each line of a file starts, the first being 0. */
   def lineStartsOf(path: String): Array[Int] =
       scala.util.Try {
-          val bytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path))
-          (0 +: bytes.indices.collect { case i if bytes(i) == '\n'.toByte => i + 1 }).toArray
+          val bytes  = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path))
+          val starts = Array.newBuilder[Int]
+          starts += 0
+          var i = 0
+          while i < bytes.length do
+            if bytes(i) == '\n' then starts += i + 1
+            i += 1
+          starts.result()
       }.getOrElse(Array.empty)
 
   /** The tag that carries a written class name with its position (see `tagWrittenNames`). */
@@ -2509,15 +2674,16 @@ object AstCreator:
     val VariadicPlaceholder: String = "PhpVariadicPlaceholder"
 
   object NameConstants:
-    val Default: String      = "default"
-    val HaltCompiler: String = "__halt_compiler"
-    val This: String         = "this"
-    val Unknown: String      = "UNKNOWN"
-    val Closure: String      = "__closure"
-    val Class: String        = "class"
-    val True: String         = "true";
-    val False: String        = "false";
-    val NullName: String     = "null";
+    val Default: String             = "default"
+    val HaltCompiler: String        = "__halt_compiler"
+    val This: String                = "this"
+    val Unknown: String             = "UNKNOWN"
+    val Closure: String             = "__closure"
+    val Class: String               = "class"
+    val True: String                = "true";
+    val False: String               = "false";
+    val NullName: String            = "null";
+    val UndeclaredArguments: String = "func_get_args"
 
     def isBoolean(name: String): Boolean =
         List(True, False).contains(name)

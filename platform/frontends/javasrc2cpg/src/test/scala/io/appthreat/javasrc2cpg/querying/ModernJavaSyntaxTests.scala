@@ -15,7 +15,7 @@ import io.shiftleft.semanticcpg.language.*
   *
   * Version map of the constructs under test:
   *   - Java 14: switch expressions (`switch ... ->` with a value, `yield`)
-  *   - Java 16: records, `instanceof` type patterns, local records and classes
+  *   - Java 16: records, `instanceof` type patterns, local records, enumerations and classes
   *   - Java 17: sealed classes/interfaces
   *   - Java 21: pattern matching for switch (type patterns, record patterns, `when` guards),
   *     virtual threads
@@ -273,7 +273,7 @@ class ModernJavaSyntaxTests extends JavaSrcCode2CpgFixture:
       }
   }
 
-  "Local records and classes (Java 16)" should {
+  "Local records, enumerations and classes (Java 16)" should {
 
       "lower a record declared inside a method body" in {
           val cpg = code(
@@ -292,6 +292,29 @@ class ModernJavaSyntaxTests extends JavaSrcCode2CpgFixture:
           // The record becomes a nested TYPE_DECL under the method, with its accessors callable.
           run.ast.isTypeDecl.name("Point").l should not be empty
           run.call.name("x").l should not be empty
+      }
+
+      "lower an enumeration declared inside a method body" in {
+          val cpg = code(
+            """
+            |class LocalEnum {
+            |  String run(String v) {
+            |    enum Kind {
+            |      FAST, SLOW;
+            |      String label(String s) { return s; }
+            |    }
+            |    return Kind.FAST.label(v);
+            |  }
+            |}
+            |""".stripMargin,
+            "LocalEnum.java"
+          )
+
+          val run  = cpg.method.name("run").head
+          val kind = run.ast.isTypeDecl.name("Kind").head
+          (kind.member.name.l should contain).allOf("FAST", "SLOW")
+          kind.method.name.l should contain("label")
+          run.call.name("label").methodFullName.l shouldBe kind.method.name("label").fullName.l
       }
 
       "lower a class declared inside a method body" in {

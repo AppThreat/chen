@@ -1,7 +1,13 @@
 package io.appthreat.php2atom.passes
 
 import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
-import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{Sinks, Sources, WordPress}
+import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics.{
+    CodeIgniter,
+    Php,
+    Sinks,
+    Sources,
+    WordPress
+}
 import io.appthreat.php2atom.astcreation.AstCreator
 import io.appthreat.php2atom.parser.Domain.PhpOperators
 import io.appthreat.x2cpg.passes.taggers.ForwardedHeaders
@@ -13,11 +19,16 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     Call,
     Expression,
     Identifier,
+    JumpTarget,
     Literal,
-    Method
+    Method,
+    MethodParameterIn,
+    MethodRef,
+    TypeRef
 }
 import io.shiftleft.passes.CpgPass
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.PhpCallbacks
 
 import java.util.regex.Pattern
 import scala.collection.mutable
@@ -65,6 +76,7 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
 
   private val FRAMEWORK_INPUT  = "framework-input"
   private val FRAMEWORK_OUTPUT = "framework-output"
+  private val FRAMEWORK_ROUTE  = "framework-route"
   private val SQL              = "sql"
 
   private val NotReadingOperators = Set(
@@ -76,6 +88,8 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
 
   private val RequestReceiverPattern  = Pattern.compile(Sources.requestReceiverRegex)
   private val DatabaseReceiverPattern = Pattern.compile(Sinks.databaseReceiverRegex)
+  private val InputReceiverPattern    = Pattern.compile(CodeIgniter.inputReceiverRegex)
+  private val RouteRegistrarPatterns  = Sources.routeRegistrars.map(Pattern.compile)
 
   private def language: String = atom.metaData.language.headOption.getOrElse("")
 
@@ -100,8 +114,62 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
     sinks.iterator.newTagNode(FRAMEWORK_OUTPUT).store()(using dstGraph)
     sqlSinks.iterator.newTagNode(SQL).store()(using dstGraph)
 
+    val handlers = routeHandlers
+    handlers.iterator.newTagNode(FRAMEWORK_ROUTE).store()(using dstGraph)
+    handlers.iterator.parameter.filter(isRouteInput).newTagNode(FRAMEWORK_INPUT).store()(using
+    dstGraph)
+
     tagForwardedHeaders(dstGraph)
   end run
+
+  // --------------------------------------------------------------------------------------------
+  // Routes
+  // --------------------------------------------------------------------------------------------
+
+  /** The functions that routes name as their handlers: a closure, `[Users::class, 'show']` or
+    * `'Users@show'`.
+    */
+  private def routeHandlers: List[Method] =
+      atom.call.filter(call =>
+          RouteRegistrarPatterns.exists(_.matcher(call.methodFullName).matches())
+      ).flatMap(call =>
+          call.argument.filter(_.argumentIndex > 1).flatMap(handlersIn)
+      ).dedup.l
+
+  private def handlersIn(handler: Expression): List[Method] =
+      handler match
+        case ref: MethodRef => atom.method.fullNameExact(ref.methodFullName).l
+        case l: Literal =>
+            unquote(l.code).split('@') match
+              case Array(owner, name) => methodsOf(owner, name)
+              case _                  => Nil
+        case array: Block =>
+            PhpCallbacks.elementsOf(array).map(_.map(_._3)) match
+              case Some(List(owner: TypeRef, name: Literal)) =>
+                  methodsOf(owner.typeFullName, unquote(name.code))
+              case _ => Nil
+        case _ => Nil
+
+  private def methodsOf(owner: String, name: String): List[Method] =
+    val simpleName = owner.substring(owner.lastIndexOf('\\') + 1)
+    atom.method.nameExact(name).filter { m =>
+      val declaredIn = m.fullName.stripSuffix(name).stripSuffix("->").stripSuffix("::")
+      declaredIn == simpleName || declaredIn.endsWith(s"\\$simpleName")
+    }.l
+
+  private val RequestTypePattern = Pattern.compile("(?i).*request.*")
+
+  /** Whether a route hands request data to the parameter. The services that a framework passes to
+    * the parameters of other classes, and the response, hold none.
+    */
+  private def isRouteInput(param: MethodParameterIn): Boolean =
+    val declared = param.typeFullName
+    param.index > 0 && !ResponseParameters.contains(param.name.toLowerCase) &&
+    (declared == "ANY" || ScalarTypes.contains(declared.toLowerCase) ||
+        RequestTypePattern.matcher(declared).matches())
+
+  private val ResponseParameters = Set("response", "res", "resp", "next", "handler")
+  private val ScalarTypes = Set("string", "int", "float", "bool", "array", "mixed", "iterable")
 
   // --------------------------------------------------------------------------------------------
   // Sources
@@ -110,7 +178,42 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
   private def isSource(call: Call): Boolean =
       matchesFullName(call, Sources.fullNames) ||
           (Sources.receiverGatedCallNames.contains(call.name) &&
-              matchesReceiver(call, RequestReceiverPattern))
+              matchesReceiver(call, RequestReceiverPattern)) ||
+          (CodeIgniter.inputCallNames.contains(call.name) &&
+              matchesReceiver(call, InputReceiverPattern)) ||
+          isReadByFunction(call)
+
+  /** Whether a function of PHP reads request data here: `filter_input(INPUT_GET, 'q')`, the body of
+    * the request in `php://input`, or its headers.
+    */
+  private def isReadByFunction(call: Call): Boolean =
+      call.methodFullName == call.name && {
+          if Php.inputFilterNames.contains(call.name) then readsClientInput(call)
+          else if Php.streamReaderNames.contains(call.name) then
+            call.argumentOption(1).exists {
+                case l: Literal => unquote(l.code).equalsIgnoreCase(Php.requestBodyStream)
+                case _          => false
+            }
+          else if call.name == "getenv" then
+            // the web server hands on the request headers as `HTTP_...`
+            call.argumentOption(1).collect { case l: Literal => unquote(l.code) }
+                .exists(isTaintedServerKey)
+          else Php.requestHeaderNames.contains(call.name)
+      }
+
+  private def readsClientInput(call: Call): Boolean =
+    def constant(index: Int): Option[String] = call.argumentOption(index).map(constantName)
+    val isClientInput = constant(1).forall {
+        case "INPUT_SERVER" => isTaintedServerKey(call)
+        case "INPUT_ENV"    => false
+        // a type that is computed can be any
+        case kind => Php.clientInputTypes.contains(kind) || !kind.startsWith("INPUT_")
+    }
+    isClientInput &&
+    !(call.name == "filter_input" && constant(3).exists(Php.numberFilters.contains))
+
+  /** The name of a global constant as written, without the namespace. */
+  private def constantName(e: Expression): String = e.code.substring(e.code.lastIndexOf('\\') + 1)
 
   // Reading a request superglobal. One rule covers them all: find each place the source names one,
   // as `$_X` or `$GLOBALS['_X']`, take the element it reads there or else the whole array, and keep
@@ -180,10 +283,6 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
   private def isSynthetic(call: Call): Boolean =
       call.tag.nameExact(AstCreator.SyntheticCallTag).hasNext
 
-  private def enclosingMethod(node: AstNode): Option[Method] =
-      Iterator.iterate(Option(node))(_.flatMap(n => Option(n.astParent)))
-          .takeWhile(_.isDefined).flatten.collectFirst { case m: Method => m }
-
   /** The request input read from `$_SERVER` where [[superglobalReads]] does not see it: an
     * attacker-controlled key of a copy of the array, any value where the keys are gone (`foreach`,
     * `implode`), and the variables that `extract` makes of the keys.
@@ -225,50 +324,62 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
         names.filterNot(i => assigned.contains(i.name))
       }.l
 
-  /** Reads of a superglobal that the script has replaced with constants before them: `$_POST =
-    * array("q" => "ls"); system($_POST["q"]);`. Only an assignment that is a statement of the
-    * method's own body counts, so no path goes around it.
+  /** Reads of a superglobal, or of an element of it, that the script has written before them on
+    * every path: `$_POST["id"] = (int) $_POST["id"]; f($_POST["id"]);`. Such a read holds what was
+    * written and not what the request sent. Where the written value comes from the request, its
+    * flow begins at the read in the assignment.
+    *
+    * There is no control flow graph yet. A write counts when it is a statement of a block that the
+    * read is in, and comes before it, with no label between the two that a `switch` or a `goto`
+    * could enter at.
     */
   private class SuperglobalWrites:
 
-    private val replaced: Map[(Long, String), (Int, Int)] =
-        atom.call.nameExact(Operators.assignment).l.flatMap { assignment =>
-            for
-              target <- assignment.argumentOption(1).collect { case i: Identifier => i }
-              if Sources.superglobals.contains(target.name)
-              value <- assignment.argumentOption(2)
-              if isConstant(value)
-              body   <- Option(assignment.astParent).collect { case b: Block => b }
-              method <- Option(body.astParent).collect { case m: Method => m }
-              at     <- position(assignment)
-            yield (method.id(), target.name) -> at
-        }.groupMapReduce(_._1)(_._2)(Ordering[(Int, Int)].min)
+    private type Path = (String, List[Option[String]])
 
-    private def position(e: Expression): Option[(Int, Int)] =
-        e.lineNumber.map(line => (line.intValue, e.columnNumber.fold(0)(_.intValue)))
+    /** The writes that are statements of a block, by block. */
+    private val writes: Map[Long, List[(Path, Call)]] =
+      val assigned = atom.call.nameExact(Operators.assignment).flatMap(c =>
+          c.argumentOption(1).flatMap(pathOf).map(_ -> c)
+      )
+      val removed = atom.call.nameExact("unset").flatMap(c =>
+          c.argument.flatMap(pathOf).map(_ -> c)
+      )
+      (assigned ++ removed).filter { case ((_, keys), _) => keys.forall(_.isDefined) }
+          .filter((_, call) => call.astParent.isInstanceOf[Block])
+          .toList.groupBy((_, call) => call.astParent.id())
 
-    /** A literal, or an array of literals. */
-    private def isConstant(value: Expression): Boolean =
-        value match
-          case _: Literal => true
-          case block: Block =>
-              block.ast.isCall.forall(c =>
-                  c.name == Operators.assignment || c.name == Operators.indexAccess
-              ) && block.ast.isIdentifier.name.toSetImmutable.size <= 1
-          case _ => false
+    /** The superglobal and the keys that lead to an element of it, `None` for a computed key. */
+    private def pathOf(e: Expression): Option[Path] =
+        superglobalName(e).map(_ -> Nil).orElse(e match
+          case c: Call if c.name == Operators.indexAccess =>
+              c.argumentOption(1).flatMap(pathOf).map((name, keys) =>
+                  (name, keys :+ literalKey(c))
+              )
+          case _ => None
+        )
 
     def overwritten(e: Expression): Boolean =
-      val name = superglobalName(e).orElse(e match
-        case c: Call => c.argumentOption(1).flatMap(superglobalName)
-        case _       => None
-      )
-      replaced.nonEmpty && name.exists(n =>
-          enclosingMethod(e).exists(m =>
-              replaced.get((m.id(), n)).exists(at =>
-                  position(e).exists(Ordering[(Int, Int)].gt(_, at))
-              )
-          )
-      )
+        writes.nonEmpty && pathOf(e).exists { (name, keys) =>
+            statementsAround(e).exists { (block, statement) =>
+                writes.getOrElse(block.id(), Nil).exists { case ((variable, written), call) =>
+                    variable == name && keys.startsWith(written) && call.order < statement.order &&
+                    !block.astChildren.exists(c =>
+                        c.isInstanceOf[JumpTarget] && c.order > call.order &&
+                            c.order <= statement.order
+                    )
+                }
+            }
+        }
+
+    /** The blocks of its function that `e` is in, each with the statement of it that holds `e`. */
+    private def statementsAround(e: Expression): Iterator[(Block, AstNode)] =
+        Iterator.iterate(Option[(AstNode, AstNode)]((e.astParent, e)))(_.flatMap { (parent, _) =>
+            Option.unless(parent.isInstanceOf[Method])(parent)
+                .flatMap(p => Option(p.astParent).map(_ -> p))
+        }).takeWhile(_.isDefined).flatten.collect { case (block: Block, statement) =>
+            (block, statement)
+        }
   end SuperglobalWrites
 
   private def isTaintedServerKey(call: Call): Boolean =

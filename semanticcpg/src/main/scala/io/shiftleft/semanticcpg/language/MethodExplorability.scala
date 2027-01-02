@@ -1,6 +1,7 @@
 package io.shiftleft.semanticcpg.language
 
 import io.shiftleft.codepropertygraph.generated.nodes.{Method, Return}
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 
 /** The two meanings `isExternal` has always carried, made explicit.
   *
@@ -30,8 +31,12 @@ object MethodExplorability:
     * approximation found.
     */
   def isExplorable(method: Method): Boolean =
-      if !method.isExternal then method.start.isStub.isEmpty
+      if !method.isExternal then method.start.isStub.isEmpty || isEmptyInRuby(method)
       else hasReturn(method)
+
+  /** Ruby has no methods without a body: `def name(x); end` returns nil, whatever it is given. */
+  private def isEmptyInRuby(method: Method): Boolean =
+      method.code.startsWith("def ") && ArgumentBinding.isRuby(method)
 
   /** True when the backward walk stops at a call site to this method (`TaskSolver` cases 3/4 and
     * the visibility calculation in `Engine.elemForEdge`): every internal method, plus external

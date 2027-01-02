@@ -67,6 +67,18 @@ class FieldSensitivityTests extends DataFlowCodeToCpgSuite:
       )) shouldBe Set("j.t")
   }
 
+  "an object whose name begins with a dollar sign keeps its fields apart" in {
+      reached(handler(
+        """const $scope = { t: req.query.t, p: 'ls' };
+          |const scope = { t: 'ls', p: 'ls' };
+          |show($scope);
+          |exec($scope.p);
+          |exec($scope.t);
+          |exec(scope.t);""".stripMargin,
+        before = "function show($o) { console.log($o.t); }"
+      )) shouldBe Set("$scope.t")
+  }
+
   "a destructured argument keeps its fields apart" in {
       reached(handler(
         "run({ t: req.query.t, p: 'ls' });",

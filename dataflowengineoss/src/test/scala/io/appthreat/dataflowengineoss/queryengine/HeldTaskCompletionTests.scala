@@ -40,7 +40,7 @@ class HeldTaskCompletionTests extends AnyWordSpec:
       val atMiddle               = TaskFingerprint(middle, Nil, 0)
       def path(nodes: Seq[Call]) = nodes.map(PathElement(_)).toVector
       val results = mutable.Map(atMiddle -> known.map(p => TableEntry(path(p))).toList)
-      val held    = ReachableByTask(List(atSink, atMiddle), path(initialPath))
+      val held    = ReachableByTask(TaskStack(atSink, atMiddle), SharedPath.from(path(initialPath)))
       HeldTaskCompletion(List(held), results, CheckedPaths.forQuery(List(sink), List(source)))
           .completeHeldTasks()
       names(results.getOrElse(atSink, Nil))
@@ -89,10 +89,14 @@ class HeldTaskCompletionTests extends AnyWordSpec:
           val known   = TableEntry(Vector(source, a, middle).map(PathElement(_)))
           val results = mutable.Map(atMiddle -> List(known))
           val held = ReachableByTask(
-            List(atSink, atB, atMiddle),
-            Vector(b, a, sink).map(PathElement(_))
+            TaskStack(atSink, atB, atMiddle),
+            SharedPath.from(Vector(b, a, sink).map(PathElement(_)))
           )
-          val heldAtB = ReachableByTask(List(atSink, atB), Vector(b, a, sink).map(PathElement(_)))
+          val heldAtB =
+              ReachableByTask(
+                TaskStack(atSink, atB),
+                SharedPath.from(Vector(b, a, sink).map(PathElement(_)))
+              )
           HeldTaskCompletion(
             List(held, heldAtB),
             results,
@@ -114,7 +118,10 @@ class HeldTaskCompletionTests extends AnyWordSpec:
           ))
           val results = mutable.Map(atMiddle -> List(known))
           val held =
-              ReachableByTask(List(atSink, atMiddle), Vector(a, sink).map(PathElement(_)))
+              ReachableByTask(
+                TaskStack(atSink, atMiddle),
+                SharedPath.from(Vector(a, sink).map(PathElement(_)))
+              )
           HeldTaskCompletion(List(held), results, CheckedPaths.forQuery(List(sink), List(source)))
               .completeHeldTasks()
           names(results.getOrElse(atSink, Nil)) shouldBe

@@ -86,6 +86,25 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
       targets(cpg, "$this->run(1)") shouldBe List("P->run")
   }
 
+  "a call in one of many copies of a program reaches the classes of its own copy" in {
+      val copies = PhpCallLinker.MaxTargets + 5
+      val body = """<?php
+        |class P { function run() {} }
+        |class C extends P { function run() {} }
+        |function go(P $p) { $p->run(1); }
+        |""".stripMargin
+      val cpg = (2 to copies).foldLeft(code(body, "part1/shop.php")) { (all, i) =>
+          all.moreCode(body, s"part$i/shop.php")
+      }
+
+      val calls = cpg.call.codeExact("$p->run(1)").l
+      calls.size shouldBe copies
+      calls.foreach { call =>
+          call.callee.map(m => m.fullName -> m.filename).l.sorted shouldBe
+              List("C->run" -> call.file.name.head, "P->run" -> call.file.name.head)
+      }
+  }
+
   "no call has two edges to one method" in {
       val cpg = code("""<?php
         |class P { static function run() {} function go() { self::run(1); $this->run(2); P::run(3); } }
@@ -295,5 +314,48 @@ class PhpCallLinkerTests extends PhpCode2CpgFixture:
 
       steps(5) shouldBe Set.empty
       steps(6) shouldBe Set("I->current")
+  }
+
+  "a function that only tests for a class says what its argument may be" in {
+      val error = "class E { function run() {} } class O { function run() {} } " +
+          "function is_e($t) { $r = ($t instanceof E); if ($r) { log_it($t); } return $r; } "
+
+      reached(s"$error $$x = lib(); if (is_e($$x)) { $$x->run(7); }") shouldBe List("E")
+      // the other object may be all that was found, but not all there is
+      reached(
+        s"$error function f() { if (lib()) { return new O; } return lib(); } " +
+            "$x = f(); if (is_e($x)) { $x->run(7); }"
+      ) shouldBe List("E", "O")
+      reached(s"$error $$x = new O; if (is_e($$x)) { $$x->run(7); }") shouldBe List("O")
+      reached(
+        "class E { function run() {} } function is_e($t) { return $t instanceof E; } " +
+            "$x = lib(); if (!is_e($x)) { return; } $x->run(7);"
+      ) shouldBe List("E")
+  }
+
+  "a function that tests for more than a class says nothing of its argument" in {
+      val classes = "class E { function run() {} } class O { function run() {} } "
+
+      List(
+        "return $t instanceof E || $t->ok();",
+        "if ($t instanceof E) { return true; } return $t->ok();",
+        "$t = lib(); return $t instanceof E;"
+      ).foreach { body =>
+          withClue(body) {
+              reached(s"$classes function is_e($$t) { $body } $$x = lib(); " +
+                  "if (is_e($x)) { $x->run(7); }") shouldBe Nil
+          }
+      }
+  }
+
+  "an object that a `new` names is kept among more values than are looked at" in {
+      val many  = (1 to 40).map(i => s"class C$i {} ").mkString
+      val made  = (1 to 40).map(i => s"if ($$n == $i) { return lib$i(); } ").mkString
+      val typed = (1 to 40).map(i => s"function lib$i(): C$i { return other(); } ").mkString
+      reached(
+        s"$many $typed class E { function run() {} } function f($$n) { $made } " +
+            "class H { public $e; function go($n) { $this->e = f($n); $this->e = new E; " +
+            "$this->e->run(7); } }"
+      ) shouldBe List("E")
   }
 end PhpCallLinkerTests

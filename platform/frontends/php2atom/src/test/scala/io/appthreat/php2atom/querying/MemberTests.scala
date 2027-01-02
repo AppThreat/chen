@@ -99,6 +99,61 @@ class MemberTests extends PhpCode2CpgFixture:
       }
   }
 
+  "declared types of members" should {
+      val cpg = code("""<?php
+                    |class Foo {
+                    |  private Repo $typed;
+                    |  public ?string $maybe = null;
+                    |  protected static int|string $either;
+                    |  public $none;
+                    |  const int SIZE = 1;
+                    |  const PLAIN = 1;
+                    |}
+                    |""".stripMargin)
+
+      "be the types of the member nodes" in {
+          cpg.typeDecl.name("Foo").member.map(m => m.name -> m.typeFullName).toMap shouldBe Map(
+            "typed"  -> "Repo",
+            "maybe"  -> "?string",
+            "either" -> "int|string",
+            "none"   -> "ANY",
+            "SIZE"   -> "int",
+            "PLAIN"  -> "ANY"
+          )
+      }
+  }
+
+  "constructor parameters that declare properties" should {
+      val cpg = code("""<?php
+                    |class Foo {
+                    |  public $a = 'a';
+                    |  function __construct(private ?Repo $b, readonly string $c, $d, protected $e = 1) { f(); }
+                    |}
+                    |""".stripMargin)
+
+      "have members with their types and modifiers" in {
+          cpg.typeDecl.name("Foo").member.sortBy(_.name).map(m =>
+              (m.name, m.code, m.typeFullName, m.modifier.modifierType.toSet)
+          ).toList shouldBe List(
+            ("a", "$a", "ANY", Set(ModifierTypes.PUBLIC)),
+            ("b", "$b", "?Repo", Set(ModifierTypes.PRIVATE)),
+            ("c", "$c", "string", Set(ModifierTypes.PUBLIC, ModifierTypes.READONLY)),
+            ("e", "$e", "ANY", Set(ModifierTypes.PROTECTED))
+          )
+      }
+
+      "be written to the object before the body of the constructor runs" in {
+          cpg.method.nameExact(Domain.ConstructorMethodName).body.astChildren.isCall.code
+              .l shouldBe List(
+            "$this->a = \"a\"",
+            "$this->b = $b",
+            "$this->c = $c",
+            "$this->e = $e",
+            "f()"
+          )
+      }
+  }
+
   "class properties (fields) for classes with a constructor" should {
 
       val cpg = code("""<?php
