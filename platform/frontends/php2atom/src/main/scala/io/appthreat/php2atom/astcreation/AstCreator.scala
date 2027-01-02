@@ -1687,7 +1687,8 @@ class AstCreator(filename: String, phpAst: PhpFile, lineStarts: Array[Int] = Arr
             s"Expected 2 call args for emptyArrayDimAssign. Not resetting code: ${position}"
           )
         else
-          val codeOverride = s"${args.head.code}[] = ${args.last.code}"
+          val reference    = if assignment.isRefAssign then "&" else ""
+          val codeOverride = s"${args.head.code}[] = $reference${args.last.code}"
           astRoot.code(codeOverride)
         tagSynthetic(astRoot)
     }

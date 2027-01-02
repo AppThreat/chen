@@ -28,7 +28,8 @@ private[queryengine] object FieldAccessors:
     names: Set[String],
     anyField: Boolean,
     phpClassesWithMagic: Option[Set[String]],
-    phpClasses: Set[String]
+    phpClasses: Set[String],
+    phpNewPlainObjects: Set[(Long, String)]
   )
 
   private val byGraph = java.util.Collections.synchronizedMap(
@@ -53,10 +54,42 @@ private[queryengine] object FieldAccessors:
                   access.method.typeDecl.exists(td => !magic.contains(td.fullName))
               case i: Identifier =>
                   val classes = i.typeFullName +: i.dynamicTypeHintFullName
-                  classes.exists(accessors.phpClasses.contains) && !classes.exists(magic.contains)
+                  if classes.exists(accessors.phpClasses.contains) then
+                    !classes.exists(magic.contains)
+                  else accessors.phpNewPlainObjects.contains(i.method.id() -> i.name)
               case _ => false
           }
       }
+
+  /** The variables that only ever hold a `new C` of a class of the project without `__get` and
+    * `__set`. A parameter or a `global $o` may hold something else.
+    */
+  private def newPlainObjects(
+    cpg: Cpg,
+    classes: Set[String],
+    magic: Set[String]
+  ): Set[(Long, String)] =
+    def isNewPlain(value: Expression): Boolean =
+        value match
+          case made: Block =>
+              val types = made.astChildren.isCall.nameExact(Operators.assignment).argument(2)
+                  .isCall.nameExact(Operators.alloc).typeFullName.l
+              types.nonEmpty && types.forall(t => classes.contains(t) && !magic.contains(t))
+          case _ => false
+    val held = cpg.call.filter(c => c.name.startsWith(Operators.assignment)).flatMap { c =>
+        c.argumentOption(1).collect { case i: Identifier =>
+            (i.method.id(), i.name) -> c.argumentOption(2).exists(isNewPlain)
+        }
+    }.l.groupMap(_._1)(_._2)
+    val globals  = cpg.call.nameExact("global").argument.isIdentifier.l
+    val topLevel = cpg.method.nameExact("<global>").id.l
+    val shared = globals.map(i => i.method.id() -> i.name).toSet ++
+        globals.map(_.name).distinct.flatMap(name => topLevel.map(_ -> name))
+    val parameters = cpg.parameter.filter(_.method != null)
+        .map(p => p.method.id() -> p.name).toSet
+    held.collect { case (variable, isPlain) if isPlain.forall(identity) => variable }.toSet --
+        shared -- parameters
+  end newPlainObjects
 
   /** The PHP classes with `__get` or `__set`, their parents, their children, and the children of
     * those.
@@ -102,13 +135,17 @@ private[queryengine] object FieldAccessors:
         else cpg.call.name(".*property").argument.isMethodRef.referencedMethod.name.toSet
 
     val isPhp = cpg.metaData.language.headOption.contains(Languages.PHP)
+    val anyField = unnamed || cpg.method.isExternal(false).name.exists(n =>
+        AnyFieldMethods.contains(n) || isPhp && PhpMagic.contains(n.toLowerCase)
+    )
+    val magic      = Option.when(isPhp)(phpClassesWithMagic(cpg))
+    val phpClasses = if isPhp then cpg.typeDecl.isExternal(false).fullName.toSet else Set.empty
     Accessors(
       declared ++ named ++ handedOn,
-      unnamed || cpg.method.isExternal(false).name.exists(n =>
-          AnyFieldMethods.contains(n) || isPhp && PhpMagic.contains(n.toLowerCase)
-      ),
-      Option.when(isPhp)(phpClassesWithMagic(cpg)),
-      if isPhp then cpg.typeDecl.isExternal(false).fullName.toSet else Set.empty
+      anyField,
+      magic,
+      phpClasses,
+      magic.filter(_ => anyField).fold(Set.empty)(newPlainObjects(cpg, phpClasses, _))
     )
   end read
 

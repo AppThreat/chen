@@ -16,6 +16,7 @@ import io.shiftleft.codepropertygraph.generated.nodes.{
     ControlStructure,
     CfgNode,
     Expression,
+    Identifier,
     StoredNode
 }
 import io.shiftleft.semanticcpg.language.*
@@ -31,6 +32,9 @@ object EdgeValidator:
         case (childNode: Expression, parentNode)
             if isAssignedStatementValue(childNode) && !isArgOfSameCall(parentNode, childNode) =>
             true
+        case (childNode: Identifier, parentNode)
+            if isNameOfPhpMember(childNode) && !isArgOfSameCall(parentNode, childNode) =>
+            !isCallRetval(parentNode)
         case (childNode: Expression, parentNode)
             if isCallRetval(parentNode) || !isValidEdgeToExpression(parentNode, childNode) =>
             false
@@ -60,6 +64,13 @@ object EdgeValidator:
             _.isInstanceOf[ControlStructure]
           )
       )
+
+  /** `$name` in `$o->$name`. An access is said to use its object only, since the member is a fixed
+    * name in most languages.
+    */
+  private def isNameOfPhpMember(node: Identifier): Boolean =
+      node.argumentIndex == 2 && node.inCall.exists(_.name == Operators.fieldAccess) &&
+          ArgumentBinding.isPhp(node)
 
   /** Whether the semantics of a PHP function say that its result holds nothing of an argument, as
     * that of `substr($s, 0, $n)` holds nothing of `$n`. The argument itself keeps its value.

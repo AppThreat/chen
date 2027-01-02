@@ -1,6 +1,6 @@
 package io.appthreat.dataflowengineoss.queryengine
 
-import io.appthreat.dataflowengineoss.passes.reachingdef.RubyDefUse
+import io.appthreat.dataflowengineoss.passes.reachingdef.{PhpDefUse, RubyDefUse}
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -14,11 +14,21 @@ import scala.annotation.tailrec
   * The object is followed over second names, literals, returns, parameters and the members it is
   * stored in. Where it goes anywhere else, or where [[ObjectUses]] finds a write to the field that
   * the walk would not meet, the field is unknown and no write is skipped.
+  *
+  * In PHP an element with a literal key counts as well, `[text` for `$options["text"]`. An array is
+  * a value there, so that no other name can write it and [[ObjectUses]] has nothing to say. What is
+  * asked of an array by `array_keys($options)` are its keys, which is no element with a known key.
   */
 object FieldAsked:
 
   private val MaxFields   = 3
-  private val Transparent = Set(Operators.cast, Operators.notNullAssert, "<operator>.await")
+  private val ElementMark = '['
+  // the fields are joined with a dot, which a key may have too
+  private val DotInKey = '\u0001'
+  // no key is written like this
+  private val KeysOnly     = s"$ElementMark\u0002"
+  private val KeyFunctions = Set("array_keys", "array_key_first", "array_key_last")
+  private val Transparent  = Set(Operators.cast, Operators.notNullAssert, "<operator>.await")
 
   /** The fields read off the object `node`, in order and joined with a dot. The path goes on from
     * `node` with the elements of `rest` that come before `end`, a part of `rest`. `context` is the
@@ -32,7 +42,8 @@ object FieldAsked:
   ): Option[String] =
       if rest eq end then context
       else if ArgumentBinding.isRuby(node) then
-        RubyElements.of(node, rest, end, context).orElse(ofFields(node, rest, end, context))
+        RubyElements.of(node, rest, end, context)
+            .orElse(ofFields(node, rest, end, context.filterNot(isElement)))
       else ofFields(node, rest, end, context)
 
   private def ofFields(
@@ -41,13 +52,10 @@ object FieldAsked:
     end: SharedPath,
     context: Option[String]
   ): Option[String] =
-    val beyond = context.filterNot(isElement).map(_.split('.').toList).getOrElse(Nil)
+    val beyond = context.map(_.split('.').toList).getOrElse(Nil)
     val fields = walk(node, rest, end, nameOf(node), Nil, Nil, beyond, Nil)
         .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
     Option.when(fields.nonEmpty)(fields.mkString("."))
-
-  /** Whether the field is the element of a Ruby hash, which [[RubyElements]] follows. */
-  def isElement(field: String): Boolean = field.startsWith("[")
 
   /** Leaves out of `parents` the accesses to another field of the object `node` than `asked`. */
   def narrow(
@@ -55,8 +63,68 @@ object FieldAsked:
     parents: Vector[PathElement],
     asked: Option[String]
   ): Vector[PathElement] =
-      (asked.map(_.takeWhile(_ != '.')), nameOf(node)) match
-        case (Some(element), _) if isElement(element) => RubyElements.narrow(node, parents, element)
+      asked.map(_.takeWhile(_ != '.')) match
+        case Some(element) if isElement(element) && ArgumentBinding.isRuby(node) =>
+            RubyElements.narrow(node, parents, element)
+        case _ => withoutOtherFields(node, withoutOtherElements(node, parents, asked), asked)
+
+  /** Whether the field is the element of a PHP array, or of a Ruby hash, see [[RubyElements]]. */
+  def isElement(field: String): Boolean = field.headOption.contains(ElementMark)
+
+  /** Leaves out the accesses in PHP to elements with another key than the one that is read. */
+  private def withoutOtherElements(
+    node: AstNode,
+    parents: Vector[PathElement],
+    asked: Option[String]
+  ): Vector[PathElement] =
+      asked match
+        case Some(fields) if parents.nonEmpty && ArgumentBinding.isPhp(node) =>
+            pathOfObject(node) match
+              case Some(path) =>
+                  val wanted = fields.split('.').toList.map(_.stripPrefix(ElementMark.toString))
+                  parents.filterNot(parent =>
+                      parent.node match
+                        case access: Call =>
+                            isOfOtherElement(access, path, wanted) && !inOneCall(access, node)
+                        case _ => false
+                  )
+              case None => parents
+        case _ => parents
+
+  private def pathOfObject(node: AstNode): Option[PhpDefUse.Path] =
+      node match
+        case parameter: MethodParameterIn  => Some(PhpDefUse.Path(parameter.name, Nil))
+        case parameter: MethodParameterOut => Some(PhpDefUse.Path(parameter.name, Nil))
+        case block: Block =>
+            block.astChildren.lastOption.collect { case last: Identifier => last }
+                .flatMap(PhpDefUse.pathOf)
+        case _ => PhpDefUse.pathOf(node)
+
+  private def isOfOtherElement(
+    access: Call,
+    of: PhpDefUse.Path,
+    wanted: List[String]
+  ): Boolean =
+      PhpDefUse.pathOf(access).exists { path =>
+          path.variable == of.variable && path.keys.startsWith(of.keys) &&
+          path.keys.drop(of.keys.size).zip(wanted).dropWhile((key, name) =>
+              key.exists(k => k.stripPrefix("->").replace('.', DotInKey) == name)
+          ).headOption.flatMap(_._1).exists(!_.startsWith("->")) && !isUnpacked(access)
+      }
+
+  /** `[...$b]` has every element of `$b`, whatever position it is written at. */
+  private def isUnpacked(element: Call): Boolean =
+      element.argumentIndex == 1 && element.inCall.flatMap(_.argumentOption(2)).exists {
+          case value: Call => ArgumentBinding.IterableUnpackCalls.contains(value.name)
+          case _           => false
+      }
+
+  private def withoutOtherFields(
+    node: AstNode,
+    parents: Vector[PathElement],
+    asked: Option[String]
+  ): Vector[PathElement] =
+      (asked.map(_.takeWhile(_ != '.')).filterNot(isElement), nameOf(node)) match
         case (Some(wanted), _) if restSource(node, wanted).isDefined =>
             val source = restSource(node, wanted)
             parents.filterNot(parent => source.contains(parent.node))
@@ -121,7 +189,8 @@ object FieldAsked:
         stands.exists((node, members) => ObjectUses.isOpen(node, members, field))
     // the first field read off the object decides which writes to it are skipped
     def found(fields: List[String]): List[String] =
-        if read.isEmpty && fields.headOption.exists(isOpen) then Nil else read ++ fields
+        if read.isEmpty && fields.headOption.exists(f => !isElement(f) && isOpen(f)) then Nil
+        else read ++ fields
     if read.sizeIs >= MaxFields then read
     else if rest eq end then
       if beyond.startsWith(inside) then found(beyond.drop(inside.size)) else read
@@ -164,6 +233,8 @@ object FieldAsked:
                 Nil
               )
             else read
+        case next: Call if readsKeys(next, here) =>
+            if inside.isEmpty then read :+ KeysOnly else read
         case next: Expression if isAssignedFrom(next, here) && nameOf(next).isDefined =>
             walk(next, after, end, nameOf(next), inside, read, beyond, stands)
         case next: Identifier if name.contains(next.name) =>
@@ -198,6 +269,15 @@ object FieldAsked:
     end if
   end walk
 
+  /** `array_keys($a)`, and the `$k` of `foreach ($a as $k => $v)`. */
+  private def readsKeys(call: Call, array: AstNode): Boolean =
+      ArgumentBinding.isPhp(call) && (
+        KeyFunctions.contains(call.name) && call.methodFullName == call.name &&
+            call.argumentOption(1).contains(array) ||
+            call.name == "key" && call.methodFullName == "Iterator.key" &&
+            call.argumentOption(0).contains(array)
+      )
+
   private def isRestOf(rest: Identifier, source: AstNode): Boolean =
       rest.inCall.headOption.exists(c =>
           c.methodFullName == ObjectUses.RestElement && c.argumentOption(1).contains(source)
@@ -217,8 +297,15 @@ object FieldAsked:
     */
   private def isFieldAccess(call: Call): Boolean =
       call.name == Operators.fieldAccess ||
-          call.name == Operators.indexAccess && ImplicitReceiver.isJs(call.graph) &&
-          ObjectUses.memberName(call).isDefined
+          call.name == Operators.indexAccess && (
+            ImplicitReceiver.isJs(call.graph) && ObjectUses.memberName(call).isDefined ||
+                ArgumentBinding.isPhp(call) && elementKey(call).isDefined
+          )
+
+  /** The element that `$o["a"]` or `$o[0]` reads. */
+  private def elementKey(access: Call): Option[String] =
+      access.argumentOption(2).flatMap(PhpDefUse.literalValue).filter(_.nonEmpty)
+          .map(key => s"$ElementMark${key.replace('.', DotInKey)}")
 
   // the first argument, which bytecode numbers -1 and every other frontend 1
   private def base(access: Call): Option[Expression] =
@@ -248,7 +335,10 @@ object FieldAsked:
               case None        => node
         case _ => node
 
-  private def fieldOf(access: Call): Option[String] = ObjectUses.memberName(access)
+  private def fieldOf(access: Call): Option[String] =
+      if access.name == Operators.indexAccess && ArgumentBinding.isPhp(access) then
+        elementKey(access)
+      else ObjectUses.memberName(access)
 
   private def memberOf(node: AstNode): Option[String] =
       node match
@@ -264,7 +354,9 @@ object FieldAsked:
     here: AstNode,
     name: Option[String]
   ): Option[List[String]] =
-      fieldOf(access).filterNot(FieldAccessors.isAccessor(access, _)).flatMap { field =>
+      fieldOf(access).filter(f =>
+          isElement(f) || !FieldAccessors.isAccessor(access, f)
+      ).flatMap { field =>
           base(access) match
             case Some(b) if b == here || baseCode(access) == name || isHeldIn(access, name) =>
                 Some(List(field))

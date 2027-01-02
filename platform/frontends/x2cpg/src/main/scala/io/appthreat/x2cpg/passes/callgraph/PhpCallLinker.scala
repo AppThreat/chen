@@ -352,13 +352,15 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
   private def resolveOn(call: Call, receiver: Expression, name: String, depth: Int): Resolution =
       receiver match
         case access: Call if isDynamicMember(call, access) =>
-            val names = access.argumentOption(2).toList.flatMap(n =>
-                values.of(n, depth).collect { case PhpValue.Text(m) => lower(m) }
-            )
+            val held  = access.argumentOption(2).toList.flatMap(values.of(_, depth))
+            val names = held.collect { case PhpValue.Text(m) => lower(m) }
             // `($o->f)()` and `$o->$f()` with a function in `$f`
-            access.argumentOption(1).toList.flatMap(target =>
+            val found = access.argumentOption(1).toList.flatMap(target =>
                 names.distinct.map(resolveObject(call, target, _, depth))
             ).foldLeft(Unresolved)(_ ++ _)
+            // the method may also be another one, whose name is not known
+            if held.size == names.size then found
+            else Resolution(Nil, found.static ++ found.virtual)
         case _ => resolveObject(call, receiver, name, depth)
 
   private def isDynamicMember(call: Call, access: Call): Boolean =
@@ -459,10 +461,10 @@ class PhpCallLinker(cpg: Cpg) extends CpgPass(cpg):
           on.flatMap(td => names.toList.map(resolveIn(td, _, virtual = false, MagicCallStatic)))
               .foldLeft(Unresolved)(_ ++ _)
       case Some(function) =>
-          val found = values.of(function, depth)
-          if found.contains(PhpValue.External) || found.contains(PhpValue.Unknown) then
-            Resolution(Nil, functions(found))
-          else Resolution(functions(found), Nil)
+          // one that is not in the project, such as PHP's own `trim`, keeps the stub
+          val found = callbacks(values.of(function, depth))
+          if found.areAll then Resolution(found.functions, Nil)
+          else Resolution(Nil, found.functions)
       case None if at > 1 && written.head == '$' && !call.name.startsWith("$") =>
           classesWritten(call, written.substring(0, at), depth)
               .map(resolveIn(_, name, virtual = false, MagicCallStatic))

@@ -6,6 +6,7 @@ import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.{GeneratedNodeStarterExt, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
+import io.shiftleft.semanticcpg.utils.ArgumentBinding
 import io.shiftleft.semanticcpg.language.operatorextension.{allAssignmentTypes, allFieldAccessTypes}
 import io.shiftleft.semanticcpg.utils.MemberAccess.isFieldAccess
 import org.slf4j.LoggerFactory
@@ -109,6 +110,9 @@ class SourceToStartingPoints(src: StoredNode) extends RecursiveTask[List[CfgNode
 
   private def withFieldAndIndexAccesses(nodes: List[CfgNode]): List[CfgNode] =
       nodes.flatMap {
+          // In PHP the data dependence edges lead from the variable to the later reads of its
+          // elements, and not to those before it or after a new value.
+          case identifier: Identifier if ArgumentBinding.isPhp(identifier) => List(identifier)
           case identifier: Identifier =>
               List(identifier) ++ fieldAndIndexAccesses(identifier)
           case x => List(x)

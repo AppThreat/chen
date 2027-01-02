@@ -79,7 +79,9 @@ private[queryengine] object PassedObjects:
     end match
   end followed
 
-  /** The property that is read next. What a method does to the elements of a hash is not known. */
+  /** The property that is read next. What a method does to the elements of an array or a hash is
+    * not known.
+    */
   private def firstOf(asked: Option[String]): Option[String] =
       asked.map(_.takeWhile(_ != '.')).filterNot(FieldAsked.isElement)
 

@@ -1,5 +1,7 @@
 package io.appthreat.dataflowengineoss.queryengine
 
+import io.appthreat.dataflowengineoss.semantics.PhpFrameworkSemantics
+import io.shiftleft.codepropertygraph.Cpg
 import io.shiftleft.codepropertygraph.generated.Operators
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
@@ -142,6 +144,15 @@ private[queryengine] object PhpPlainValues:
 
   private val Additions = Set(Operators.addition, Operators.plus)
 
+  /** A pattern for every character that is not a digit, a point or a sign. */
+  private val AllButDigits = """([/#~@!%])(\\D|\[\^(0-9|\\d)(\\?[.-])*\])[+]?\1[imsu]*""".r
+
+  private val EnumLookups = Set("from", "tryFrom")
+
+  private val enums = java.util.Collections.synchronizedMap(
+    new java.util.WeakHashMap[overflowdb.Graph, Set[String]]()
+  )
+
   private val Unset          = "unset"
   private val ShellArgument  = "escapeshellarg"
   private val ShellFunctions = Set("exec", "passthru", "popen", "proc_open", "shell_exec", "system")
@@ -164,8 +175,42 @@ private[queryengine] object PhpPlainValues:
                     PlainTypes.contains(t.code.toLowerCase)
                 ) ||
                 Additions.contains(call.name) && call.argument.exists(isNumber) ||
+                keepsOnlyDigits(call) || isNumberFilter(call) || isCaseOfEnum(call) ||
                 runsPlainFunction(call)) && isPhp(call)
         case _ => false
+
+  /** `preg_replace("/[^0-9]/", "", $x)`, which leaves no more of the value than a number has. */
+  private def keepsOnlyDigits(call: Call): Boolean =
+      call.name == "preg_replace" && call.methodFullName == call.name &&
+          call.argument.size == 3 &&
+          call.argumentOption(1).flatMap(PhpCallbacks.literal).exists(AllButDigits.matches) &&
+          call.argumentOption(2).flatMap(PhpCallbacks.literal).exists(_.forall(isDigit))
+
+  private def isDigit(c: Char): Boolean = c >= '0' && c <= '9'
+
+  /** `filter_var($x, FILTER_VALIDATE_INT)`, where no default is given that may be something else.
+    */
+  private def isNumberFilter(call: Call): Boolean =
+      call.name == "filter_var" && call.methodFullName == call.name &&
+          call.argument.size == 2 && call.argumentOption(2).exists(filter =>
+              PhpFrameworkSemantics.Php.numberFilters.contains(filter.code.stripPrefix("\\"))
+          )
+
+  /** `Status::from($x)` is one of the cases that the enum declares. */
+  private def isCaseOfEnum(call: Call): Boolean =
+      EnumLookups.contains(call.name) &&
+          enumsOf(call.graph).exists(name =>
+              call.methodFullName.startsWith(name) &&
+                  call.methodFullName.length == name.length + 2 + call.name.length
+          )
+
+  private def enumsOf(graph: overflowdb.Graph): Set[String] =
+      enums.computeIfAbsent(
+        graph,
+        g =>
+            Cpg(using g).typeDecl.isExternal(false)
+                .filter(_.member.code.exists(_.startsWith("case "))).fullName.toSet
+      )
 
   /** `array_map("intval", $a)` */
   private def runsPlainFunction(call: Call): Boolean =
