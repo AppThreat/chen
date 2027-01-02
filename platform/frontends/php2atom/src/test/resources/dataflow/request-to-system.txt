@@ -416,7 +416,8 @@
 - function r($v) { call_user_func("r", $v); } r($_GET["q"]); system("ls");
 + function a($v) { call_user_func("b", $v); } function b($v) { call_user_func("a", $v); system($v); } a($_GET["q"]);
 - function a($v) { return call_user_func("b", "ls"); } function b($v) { return call_user_func("a", "ls"); } system(a($_GET["q"]));
-+ function m($f, $v) { return $v ? m($f, call_user_func($f, $v)) : $v; } system(m("m", $_GET["q"]));
+- function m($f, $v) { return $v ? m($f, call_user_func($f, $v)) : $v; } system(m("m", $_GET["q"]));
++ function m($f, $v, $n) { return $n ? m($f, call_user_func($f, $f, $v, 0), 0) : $v; } system(m("m", $_GET["q"], 1));
 + $a = &$b; $b = &$a; $a = $_GET["q"]; system($b);
 - $a = &$b; $b = &$a; $c = $_GET["q"]; system($b);
 + add_filter("h", "r"); function r($v) { return $v ? $v : apply_filters("h", $v); } system(apply_filters("h", $_GET["q"]));
@@ -1290,3 +1291,453 @@
 - function f($v, $args) { preg_match("/x/", $v, $args); return 1; } function b($id) { $r = []; f($_GET["q"], $r); system($r[0]); }
 + function f($v, $o) { $o->set($v); } class O { public $x; function set($v) { $this->x = $v; } } function b() { $o = new O; f($_GET["q"], $o); system($o->x); }
 + function f($v, $o) { g($v, $o); } function g($v, $o) { $o->x = $v; } function b($o) { f($_GET["q"], $o); system($o->x); }
+
+## checked values, generators and objects
+- $c = $_GET["c"]; if (in_array($c, ["ls", "id"], true)) { system($c); }
+- $c = $_GET["c"]; if (!in_array($c, ["ls", "id"], true)) { die("no"); } system($c);
++ $c = $_GET["c"]; if (in_array($c, ["ls", "id"], true)) { echo "ok"; } system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls", "id"], true)) { system($c); }
++ $c = $_GET["c"]; if (in_array($c, $_GET["ok"], true)) { system($c); }
++ $c = $_GET["c"]; if (!in_array($c, ["ls", "id"], true)) { echo "no"; } system($c);
+- $c = $_GET["c"]; $ok = ["ls" => 1, "id" => 2]; if (!isset($ok[$c])) { exit; } system($c);
+- $c = $_GET["c"]; $ok = ["ls" => "ls -l", "id" => "id"]; system($ok[$c] ?? "ls");
+- $c = $_GET["c"]; if ($c === "ls") { system($c); }
++ $c = $_GET["c"]; if ($c !== "ls") { system($c); }
+- $c = $_GET["c"]; switch ($c) { case "ls": case "id": system($c); break; default: echo "no"; }
++ $c = $_GET["c"]; switch ($c) { case "ls": echo 1; break; default: system($c); }
+- $c = $_GET["c"]; $r = match($c) { "ls" => "ls -l", "id" => "id", default => "pwd" }; system($r);
++ $c = $_GET["c"]; $r = match($c) { "ls" => "ls -l", default => $c }; system($r);
+- $d = []; $d[$_GET["k"]] = 1; foreach ($d as $k => $v) { system($v); }
+- $d = [$_GET["k"] => 1]; system(current($d));
++ $d = array_flip([$_GET["k"]]); system(array_key_first($d));
++ $d = array_combine([$_GET["k"]], ["v"]); system(array_keys($d)[0]);
++ function f($a, $b) { system($b); } f(...["b" => $_GET["q"], "a" => "ls"]);
+- [$a, [$c, $b]] = [$_GET["q"], ["ls", "id"]]; system($b);
++ [$a, [$c, $b]] = ["x", ["ls", $_GET["q"]]]; system($b);
++ foreach ([["ls", $_GET["q"]]] as [$x, $y]) { system($y); }
++ function g() { $x = yield; system($x); } $g = g(); $g->current(); $g->send($_GET["q"]);
++ function g($v) { yield "a" => $v; } foreach (g($_GET["q"]) as $k => $x) { system($x); }
++ function g($v) { yield $v => 1; } foreach (g($_GET["q"]) as $k => $x) { system($k); }
++ function g($v) { yield from [$v, 1]; } foreach (g($_GET["q"]) as $x) { system($x); }
++ class B implements ArrayAccess { private $d = []; function offsetExists($k): bool { return true; } function offsetGet($k): mixed { return $this->d[$k]; } function offsetSet($k, $v): void { $this->d[$k] = $v; } function offsetUnset($k): void {} } $b = new B; $b["x"] = $_GET["q"]; system($b["x"]);
++ class C implements IteratorAggregate { function __construct(private array $i) {} function getIterator(): Iterator { return new ArrayIterator($this->i); } } foreach (new C([$_GET["q"]]) as $x) { system($x); }
++ class T { function __construct(private $v) {} function __toString() { return $this->v; } } system("ls " . new T($_GET["q"]));
++ class E1 extends Exception { function __construct($v) { parent::__construct("bad $v"); } } try { throw new E1($_GET["q"]); } catch (E1 $e) { system($e->getMessage()); }
++ $c = $_GET["c"]; if (!ctype_alnum($c)) { exit; } system($c);
++ $c = $_GET["c"]; if (!preg_match('/^[a-z]+$/D', $c)) { exit; } system($c);
++ $c = $_GET["c"]; if (!preg_match('/[a-z]+/', $c)) { exit; } system($c);
+- $c = $_GET["c"]; if (!is_numeric($c)) { return; } system("kill " . $c);
+
+## checks that hold and checks that do not
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } $c = $_GET["d"]; system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } $c .= $_GET["d"]; system($c);
++ $c = $_GET["c"]; while (true) { if (!in_array($c, ["ls"], true)) { break; } $c = $_GET["d"]; } system($c);
++ $c = "ls"; while (true) { system($c); $c = $_GET["d"]; }
++ for ($s = ""; strlen($s) < 9; $s .= $_GET["x"]) { system($s); }
++ $c = $_GET["c"]; if ($c == 0) { system($c); }
++ $c = $_GET["c"]; if (in_array($c, [0, 1])) { system($c); }
+- $c = $_GET["c"]; if (in_array($c, [0, 1], true)) { system($c); }
+- $c = $_GET["c"]; if (in_array($c, ["a", "b"])) { system($c); }
++ $c = $_GET["c"]; $ok = ["ls"]; $ok[] = $_GET["d"]; if (in_array($c, $ok, true)) { system($c); }
++ function f($c, $ok = ["ls"]) { if (in_array($c, $ok, true)) { system($c); } } f($_GET["c"], $_GET["l"]);
+- class K { const OK = ["ls", "id"]; function r() { $c = $_GET["c"]; if (!in_array($c, self::OK, true)) { throw new Exception("x"); } system($c); } } (new K)->r();
++ class K { const OK = ["ls", "id"]; function r() { $c = $_GET["c"]; if (!in_array($c, self::OK, true)) { error_log("x"); } system($c); } } (new K)->r();
+- if (!in_array($_GET["c"], ["ls", "id"], true)) { exit; } system($_GET["c"]);
++ if (!in_array($_GET["c"], ["ls", "id"], true)) { exit; } system($_GET["d"]);
+- if (isset($_GET["c"]) && in_array($_GET["c"], ["ls", "id"], true)) { system($_GET["c"]); }
++ if (isset($_GET["c"]) || in_array($_GET["c"], ["ls", "id"], true)) { system($_GET["c"]); }
+- $c = $_GET["c"]; $r = in_array($c, ["ls", "id"], true) ? $c : "ls"; system($r);
++ $c = $_GET["c"]; $r = in_array($c, ["ls", "id"], true) ? "ls" : $c; system($r);
+- $c = $_GET["c"]; if (!in_array($c, ["ls", "id"], true)) { $c = "ls"; } system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls", "id"], true)) { $c = $_GET["d"]; } system($c);
+- $c = $_GET["c"]; in_array($c, ["ls", "id"], true) or die("no"); system($c);
++ $c = $_GET["c"]; in_array($c, ["ls", "id"], true) and die("no"); system($c);
+- $c = $_GET["c"]; switch ($c) { case "ls": break; case "id": break; default: exit; } system($c);
++ $c = $_GET["c"]; switch ($c) { case "ls": break; case "id": break; } system($c);
++ $c = $_GET["c"]; switch ($c) { default: case "ls": system($c); }
++ $c = $_GET["c"]; switch ($c) { case 1: system($c); }
++ $c = $_GET["c"]; switch ($c) { case "x": $c = $_GET["d"]; case "ls": system($c); }
++ $c = $_GET["c"]; switch ($c) { case "x": foreach ([1] as $i) { $c = $_GET["d"]; break 2; } default: exit; } system($c);
++ $c = $_GET["c"]; $x = &$c; if (!in_array($c, ["ls"], true)) { exit; } $x = $_GET["d"]; system($c);
++ function s(&$v) { $v = $_GET["d"]; } $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } s($c); system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } extract($_GET); system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } $n = "c"; $$n = $_GET["d"]; system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } [$c, $d] = [$_GET["d"], 1]; system($c);
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } foreach ($_GET["l"] as $c) { system($c); }
++ $c = $_GET["c"]; if (!in_array($c, ["ls"], true)) { exit; } preg_match("/x(.*)/", $_GET["d"], $c); system($c[1]);
++ $c = $_GET["c"]; try { if (!in_array($c, ["ls"], true)) { throw new Exception("x"); } } catch (Exception $e) { echo 1; } system($c);
++ class K { public $c; function r() { $this->c = $_GET["c"]; if (!in_array($this->c, ["ls"], true)) { return; } $this->l(); system($this->c); } function l() { $this->c = $_GET["d"]; } } (new K)->r();
+- class K { public $c; function r() { $this->c = $_GET["c"]; if (!in_array($this->c, ["ls"], true)) { return; } system($this->c); } } (new K)->r();
+- function h($c) { system($c); } $c = $_GET["c"]; if (in_array($c, ["ls"], true)) { h($c); }
++ function h($c) { system($c); } $c = $_GET["c"]; if (in_array($c, ["ls"], true)) { h("ls"); } h($c);
++ $c = $_GET["c"]; if (filter_var($c, FILTER_VALIDATE_EMAIL) === false) { exit; } system($c);
+- $c = $_GET["c"]; if (filter_var($c, FILTER_VALIDATE_INT) === false) { exit; } system($c);
++ $c = $_GET["c"]; if (filter_var($c, FILTER_VALIDATE_INT) !== false) { exit; } system($c);
++ $c = $_GET["c"]; if (preg_match('/^(ls|id)/', $c) !== 1) { exit; } system($c);
+- $c = $_GET["c"]; if (preg_match('/^(ls|id)$/', $c) !== 1) { exit; } system($c);
++ $c = $_GET["c"]; if (preg_match('/^(ls|id)$/m', $c) !== 1) { exit; } system($c);
++ $c = $_GET["c"]; if (empty($c)) { echo "x"; } system($c);
+- $c = $_GET["c"]; if (!empty($c)) { exit; } system($c);
+- $c = $_GET["c"]; if (!in_array($c, ["a", "b"]) || $c === "x") { exit; } system("run $c now");
++ $c = $_GET["c"]; $d = $_GET["d"]; if (!in_array($c, ["a", "b"])) { exit; } system("run $c $d");
++ $c = $_GET["c"]; $d = $_GET["d"]; if (!in_array($c, ["a"]) && !in_array($d, ["a"])) { exit; } system($d);
+- $c = $_GET["c"]; $d = $_GET["d"]; if (!in_array($c, ["a"]) || !in_array($d, ["a"])) { exit; } system($d);
++ $c = $_GET["c"]; $f = function() use (&$c) { $c = $_GET["d"]; }; if (!in_array($c, ["a"])) { exit; } $f(); system($c);
++ $c = $_GET["c"]; if (strlen($c) > 3 && $c !== $_GET["d"]) { exit; } system($c);
++ function f() { global $c; if (!in_array($c, ["a"])) { return; } g2(); system($c); } function g2() { global $c; $c = $_GET["d"]; } f();
++ $c = $_GET["c"]; a: if (!in_array($c, ["a"])) { exit; } system($c); $c = $_GET["d"]; goto b; b: system($c);
++ $a = $_GET["a"]; foreach ($a as $v) { if (!in_array($v, ["x"])) { continue; } echo 1; } system($v);
+- $a = $_GET["a"]; foreach ($a as $v) { if (!in_array($v, ["x"])) { continue; } system($v); }
+
+## lists of values and what may change them
++ $c = $_GET["c"]; $ok = ["ls"]; array_push($ok, $_GET["d"]); if (in_array($c, $ok, true)) { system($c); }
++ $c = $_GET["c"]; $ok = ["ls"]; extract($_GET); if (in_array($c, $ok, true)) { system($c); }
++ $c = $_GET["c"]; $ok = ["ls"]; if ($_GET["x"]) { $ok = $_GET["l"]; } if (in_array($c, $ok, true)) { system($c); }
+- $c = $_GET["c"]; $ok = ["ls", "id"]; if (in_array($c, $ok, true)) { system($c); }
+- $c = $_GET["c"]; $ok = ["ls" => "x", "id" => "y"]; if (in_array($c, array_keys($ok), true)) { system($c); }
++ $c = $_GET["c"]; $ok = ["ls" => 1, $_GET["d"] => 2]; if (isset($ok[$c])) { system($c); }
+- $c = $_GET["c"]; $ok = ["ls" => 1]; if (array_key_exists($c, $ok)) { system($c); }
+- $c = $_GET["c"]; if (array_search($c, ["ls"], true) === false) { exit; } system($c);
++ $c = $_GET["c"]; if (array_search($c, ["ls"], true) === 0) { exit; } system($c);
++ $c = $_GET["c"]; do { if (in_array($c, ["a"])) { system($c); } $c = $_GET["d"]; system($c); } while (1);
++ $c = $_GET["c"]; if (in_array($c, ["a"])) { do { system($c); $c = $_GET["d"]; } while (1); }
++ $c = $_GET["c"]; if (!in_array($c, ["a"])) { exit; } parse_str($_GET["d"], $c); system($c["x"]);
++ class P { public $n; } function f(P $p) { if ($p->n === "a") { $q = $p; $q->n = $_GET["d"]; system($p->n); } } $x = new P; $x->n = $_GET["c"]; f($x);
++ $c = $_GET["c"]; if (!in_array($c, ["a"])) { exit; } $c = str_replace("a", $_GET["d"], $c); system($c);
++ $c = $_GET["c"]; if ($c === $_GET["d"]) { system($c); }
++ $c = $_GET["c"]; if (!in_array($c, ["a", "$_GET[d]"])) { exit; } system($c);
+- $c = $_GET["c"]; $r = match(true) { in_array($c, ["a"], true) => "x", default => "y" }; system($r);
+- $c = $_GET["c"]; if ($c === "a" || $c === "b") { system($c); }
++ $c = $_GET["c"]; if ($c === "a" || $_GET["z"]) { system($c); }
+
+## keys of arrays and elements of rows
++ $d = []; $d[$_GET["k"]] = 1; foreach ($d as $k => $v) { system($k); }
++ $d = [$_GET["k"] => 1]; foreach (array_keys($d) as $k) { system($k); }
++ $d = [$_GET["k"] => 1]; system(key($d));
+- foreach ([[$_GET["q"], "ls"]] as [$x, $y]) { system($y); }
+- foreach ([["id" => $_GET["q"], "c" => "ls"]] as ["id" => $x, "c" => $y]) { system($y); }
+- $d = []; $d["x"] = $_GET["k"]; foreach ($d as $k => $v) { system($k); }
+- $d = ["a" => $_GET["k"]]; system(key($d));
++ $d = []; foreach ($_GET as $k => $v) { $d[$k] = 1; } system(implode(",", array_keys($d)));
++ $d = []; $d[$_GET["k"]]["x"] = 1; system(array_key_first($d));
+- $d = []; $d["x"][$_GET["k"]] = 1; system(array_key_first($d));
++ $d = []; $d["x"][$_GET["k"]] = 1; system(array_key_first($d["x"]));
++ function f($d) { foreach ($d as $k => $v) { system($k); } } $a = []; $a[$_GET["q"]] = 2; f($a);
++ function f($v) { $a = []; $a[$v] = 1; return $a; } foreach (f($_GET["q"]) as $k => $v) { system($k); }
++ class K { private $d = []; function s($k) { $this->d[$k] = 1; } function r() { foreach ($this->d as $k => $v) { system($k); } } } $o = new K; $o->s($_GET["q"]); $o->r();
++ $d = []; $d[] = $_GET["q"]; foreach (array_flip($d) as $k => $v) { system($k); }
+- $rows = []; $rows[] = ["id" => $_GET["q"], "c" => "ls"]; foreach ($rows as $r) { system($r["c"]); }
++ $rows = []; $rows[] = ["id" => "x", "c" => $_GET["q"]]; foreach ($rows as $r) { system($r["c"]); }
+- $rows = [["id" => $_GET["q"], "c" => "ls"]]; foreach ($rows as $r) { system($r["c"]); }
++ $rows = [["id" => 1, "c" => $_GET["q"]]]; foreach ($rows as $r) { system($r["c"]); }
++ foreach ([["id" => 1, "c" => $_GET["q"]]] as ["id" => $x, "c" => $y]) { system($y); }
++ foreach ([["ls", $_GET["q"]]] as [$x, $y]) { system($y); }
++ $rows = [$_GET["a"], ["c" => "ls"]]; foreach ($rows as $r) { system($r["c"]); }
++ $rows = ["x" => $_GET["rows"]]; foreach ($rows as $r) { system($r["c"]); }
++ foreach ($_GET["rows"] as $r) { system($r["c"]); }
+- $rows = [["c" => "ls", "id" => $_GET["q"]]]; system(reset($rows)["c"]);
++ $rows = [["c" => $_GET["q"]]]; $r = end($rows); system($r["c"]);
+- $rows = []; array_push($rows, ["id" => $_GET["q"], "c" => "ls"]); $r = array_pop($rows); system($r["c"]);
++ $rows = []; array_push($rows, ["id" => 1, "c" => "ls"], ["c" => $_GET["q"]]); $r = array_pop($rows); system($r["c"]);
++ function rows() { $l = []; $l[] = ["c" => $_GET["q"], "d" => 1]; return $l; } foreach (rows() as $r) { system($r["c"]); }
+- function rows() { $l = []; $l[] = ["c" => $_GET["q"], "d" => 1]; return $l; } foreach (rows() as $r) { system($r["d"]); }
++ $rows = [["a" => ["b" => $_GET["q"]]]]; foreach ($rows as $r) { foreach ($r as $s) { system($s["b"]); } }
+- $rows = [["a" => ["b" => $_GET["q"], "c" => 1]]]; foreach ($rows as $r) { foreach ($r as $s) { system($s["c"]); } }
++ $rows = []; $rows[] = ["id" => 1]; $rows[0]["c"] = $_GET["q"]; foreach ($rows as $r) { system($r["c"]); }
++ $rows = []; $rows[] = ["c" => 1]; foreach ($rows as &$r) { $r["c"] = $_GET["q"]; } unset($r); foreach ($rows as $s) { system($s["c"]); }
++ $rows = [["id" => 1]]; foreach ($rows as $i => $r) { $rows[$i]["c"] = $_GET["q"]; } foreach ($rows as $s) { system($s["c"]); }
++ $a = ["c" => "ls"]; $b = ["c" => $_GET["q"]]; $rows = array_merge([$a], [$b]); foreach ($rows as $s) { system($s["c"]); }
++ $o = new stdClass; $o->c = $_GET["q"]; $l = [$o]; foreach ($l as $x) { system($x->c); }
++ $o = new stdClass; $l = []; $l[] = $o; $o->c = $_GET["q"]; foreach ($l as $x) { system($x->c); }
++ $a = ["c" => $_GET["q"]]; $l = []; $l["k"] = $a; foreach ($l as $x) { system($x["c"]); }
+- $a = ["c" => $_GET["q"], "d" => 1]; $l = []; $l["k"] = $a; foreach ($l as $x) { system($x["d"]); }
++ $d = []; foreach ($_GET as $k => $v) { $d[$k] = 1; } foreach ($d as $a => $b) { system($a); }
+- $d = []; foreach ($_GET as $k => $v) { $d["x"] = $k; } foreach ($d as $a => $b) { system($a); }
++ $q = $_GET["q"]; $d[$q]["n"] = 1; foreach ($d as $a => $b) { system($a); }
+- $q = $_GET["q"]; $d["n"][$q] = 1; foreach ($d as $a => $b) { system($a); }
++ $q = $_GET["q"]; $d["n"][$q] = 1; foreach ($d as $a => $b) { foreach ($b as $c => $e) { system($c); } }
+- $q = $_GET["q"]; $d[$q] = "ls"; system($d[$q]);
+- $q = $_GET["q"]; $d[$q] = "ls"; system(implode(",", array_values($d)));
++ $q = trim($_GET["q"]); $d["x" . $q] = 1; system(implode(" ", array_keys($d)));
+- $q = (int) $_GET["q"]; $d[$q] = 1; system(implode(" ", array_keys($d)));
+- $q = $_GET["q"]; $q = "x"; $d[$q] = 1; system(implode(" ", array_keys($d)));
++ $n = []; foreach ($_POST["l"] as $x) { $n[$x] = ($n[$x] ?? 0) + 1; } foreach ($n as $w => $c) { system($w); }
+- $n = []; foreach ($_POST["l"] as $x) { $n[$x] = 1; } foreach ($n as $w => $c) { system("kill $c"); }
++ class K { public $h = []; function add($k, $v) { $this->h[$k] = $v; return $this; } function run() { foreach ($this->h as $k => $v) { system("$k: $v"); } } } (new K)->add($_GET["q"], 1)->run();
++ function f(array $o) { foreach ($o as $k => $v) { system($k); } } f([$_GET["q"] => 1]);
+- function f(array $o) { foreach ($o as $k => $v) { system($k); } } f(["a" => $_GET["q"]]);
++ function f(array $o) { foreach ($o as $k => $v) { system($k); } } f($_GET["q"]);
++ $a = ["x" => 1]; $a += [$_GET["q"] => 2]; foreach ($a as $k => $v) { system($k); }
++ $a = array_merge(["x" => 1], [$_GET["q"] => 2]); foreach ($a as $k => $v) { system($k); }
++ $a = array_fill_keys([$_GET["q"]], 1); foreach ($a as $k => $v) { system($k); }
++ $a = [$_GET["q"] => 1]; ksort($a); foreach ($a as $k => $v) { system($k); }
++ $a = array_filter([$_GET["q"] => 1]); foreach ($a as $k => $v) { system($k); }
+
+## objects and arrays in rows
++ class O { public $v; function get() { return $this->v; } } $o = new O; $o->v = $_GET["q"]; $t[] = [$o, "get"]; foreach ($t as $h) { system(call_user_func($h)); }
++ class O { public $v; function get() { return $this->v; } } $o = new O; $o->v = $_GET["q"]; $t = [$o]; foreach ($t as $h) { system($h->get()); }
+- class O { public $v; public $w; function get() { return $this->w; } } $o = new O; $o->v = $_GET["q"]; $t = [$o]; foreach ($t as $h) { system($h->get()); }
+- class O { public $v; function get($x) { return $x["b"]; } } $o = new O; $t[] = ["a" => $_GET["q"], "b" => "ls"]; foreach ($t as $h) { system($o->get($h)); }
++ class O { public $v; function get($x) { return $x["a"]; } } $o = new O; $t[] = ["a" => $_GET["q"], "b" => "ls"]; foreach ($t as $h) { system($o->get($h)); }
++ class O { public $l = []; function add($x) { $this->l[] = $x; } function run() { foreach ($this->l as $x) { system($x["c"]); } } } $o = new O; $o->add(["c" => $_GET["q"]]); $o->run();
+- class O { public $l = []; function add($x) { $this->l[] = $x; } function run() { foreach ($this->l as $x) { system($x["c"]); } } } $o = new O; $o->add(["c" => "ls", "d" => $_GET["q"]]); $o->run();
++ $r = []; for ($i = 0; $i < 2; $i++) { $r[$i] = ["c" => $_GET["q"]]; } foreach ($r as $x) { system($x["c"]); }
+- $r = []; for ($i = 0; $i < 2; $i++) { $r[$i] = ["c" => "ls", "d" => $_GET["q"]]; } foreach ($r as $x) { system($x["c"]); }
++ $r = []; for ($i = 0; $i < 2; $i++) { $r[$i]["c"] = $_GET["q"]; } foreach ($r as $x) { system($x["c"]); }
+- $r = []; for ($i = 0; $i < 2; $i++) { $r[$i]["c"] = "ls"; $r[$i]["d"] = $_GET["q"]; } foreach ($r as $x) { system($x["c"]); }
++ $r = array_map(fn($v) => ["c" => $v, "d" => 1], $_GET["l"]); foreach ($r as $x) { system($x["c"]); }
++ $r = [["c" => $_GET["q"]]]; usort($r, fn($a, $b) => 1); foreach ($r as $x) { system($x["c"]); }
++ $r = [["c" => $_GET["q"]]]; $s = array_column($r, "c"); system($s[0]);
++ $r = [["c" => $_GET["q"]]]; list($f) = $r; system($f["c"]);
++ $r = [["c" => $_GET["q"]]]; $r = array_reverse($r); foreach ($r as $x) { system($x["c"]); }
++ $r = [["c" => $_GET["q"]]]; while ($x = array_shift($r)) { system($x["c"]); }
++ $r = [["c" => $_GET["q"]]]; $s = $r; foreach ($s as $i => $x) { system($s[$i]["c"]); }
++ $r = [["c" => $_GET["q"]]]; foreach ($r as $x) { extract($x); system($c); }
++ $r = ["a" => 1, "l" => [["c" => $_GET["q"]]]]; foreach ($r["l"] as $x) { system($x["c"]); }
+- $r = ["a" => $_GET["q"], "l" => [["c" => "ls"]]]; foreach ($r["l"] as $x) { system($x["c"]); }
++ function g() { yield ["c" => $_GET["q"]]; } foreach (g() as $x) { system($x["c"]); }
+- function g() { yield ["c" => "ls", "d" => $_GET["q"]]; } foreach (g() as $x) { system($x["c"]); }
++ $i = new ArrayIterator([["c" => $_GET["q"]]]); foreach ($i as $x) { system($x["c"]); }
++ $s = new SplObjectStorage; $o = new stdClass; $o->c = $_GET["q"]; $s->attach($o); foreach ($s as $x) { system($x->c); }
+
+## what a generator hands out
+- function g($v) { yield "a" => $v; } foreach (g($_GET["q"]) as $k => $x) { system($k); }
+- function g($v) { yield $v => "ls"; } foreach (g($_GET["q"]) as $k => $x) { system($x); }
++ function g($v) { yield $v => "ls"; } foreach (g($_GET["q"]) as $k => $x) { system($k); }
++ function g($v) { yield "a" => $v; } foreach (g($_GET["q"]) as $k => $x) { system($x); }
+- function g($v) { yield $v; } foreach (g($_GET["q"]) as $k => $x) { system($k); }
++ function g($v) { yield from ["a" => $v]; } foreach (g($_GET["q"]) as $k => $x) { system($x); }
+- function g($v) { yield from ["a" => $v]; } foreach (g($_GET["q"]) as $k => $x) { system($k); }
++ function g($v) { yield from [$v => 1]; } foreach (g($_GET["q"]) as $k => $x) { system($k); }
++ function h($v) { yield $v; } function g($v) { yield from h($v); } foreach (g($_GET["q"]) as $x) { system($x); }
++ function g($v) { yield ["c" => $v]; } foreach (g($_GET["q"]) as $x) { system($x["c"]); }
+- function g($v) { yield ["c" => "ls", "d" => $v]; } foreach (g($_GET["q"]) as $x) { system($x["c"]); }
++ function g($v) { $r = ["c" => $v]; yield $r; } foreach (g($_GET["q"]) as ["c" => $x]) { system($x); }
++ function g($v) { yield $v; } $g = g($_GET["q"]); system($g->current());
++ function g($v) { yield $v; } $l = iterator_to_array(g($_GET["q"])); system($l[0]);
++ function g($v) { foreach ($v as $k => $x) { yield $k => $x; } } foreach (g($_GET) as $k => $x) { system("$k=$x"); }
++ function g($v) { $a[$v] = 1; $a["y"] = 2; foreach ($a as $k => $x) { yield $k => $x; } } foreach (g($_GET["q"]) as $k => $x) { system($k); }
+- function g($v) { $a[$v] = 1; $a["y"] = 2; foreach ($a as $k => $x) { yield $k => $x; } } foreach (g($_GET["q"]) as $k => $x) { system($x); }
++ $r = []; $r[$i] = ["c" => $_GET["q"]]; system($r[$j]["c"]);
++ $r = []; $r[$i] = ["c" => $_GET["q"]]; system($r[0]["c"]);
++ $r = []; $r[$i] = ["c" => $_GET["q"]]; $x = $r[0]; system($x["c"]);
++ $r = []; $r[$i] = [$_GET["q"]]; foreach ($r as [$x]) { system($x); }
++ $r = []; $r[$i] = $_GET["q"]; foreach ($r as $x) { system($x); }
++ $r = []; $r[$i][$j] = ["c" => $_GET["q"]]; foreach ($r as $x) { foreach ($x as $y) { system($y["c"]); } }
++ class K { public $r = []; function a($i, $v) { $this->r[$i] = ["c" => $v]; } function b() { foreach ($this->r as $x) { system($x["c"]); } } } $k = new K; $k->a(1, $_GET["q"]); $k->b();
++ $r = []; $r[$i] = ["c" => $_GET["q"]]; $r = array_values($r); foreach ($r as $x) { system($x["c"]); }
+
+## what the functions of PHP hand on
++ $f = fopen("php://input", "r"); $d = stream_get_contents($f); system($d);
++ $d = json_decode(file_get_contents("php://input"), true); system($d["c"]);
++ $d = json_decode(file_get_contents("php://input")); system($d->a->c);
++ system(getallheaders()["X-Cmd"]);
++ system(getenv("HTTP_X"));
++ system(filter_input(INPUT_GET, "c"));
+- system(filter_input(INPUT_GET, "c", FILTER_VALIDATE_INT));
++ $a = filter_input_array(INPUT_POST); system($a["c"]);
++ system($_SERVER["QUERY_STRING"]);
+- system($_SERVER["DOCUMENT_ROOT"] . "/x.sh");
++ system($_COOKIE["c"]);
++ system($_FILES["f"]["name"]);
+- system($_FILES["f"]["size"]);
++ $c = sprintf("ls %s", $_GET["q"]); system($c);
+- $c = sprintf("ls %d", $_GET["q"]); system($c);
++ $c = sprintf('%2$s %1$d', 1, $_GET["q"]); system($c);
+- $c = sprintf('%2$d %1$s', "ls", $_GET["q"]); system($c);
++ $c = vsprintf("ls %s", [$_GET["q"]]); system($c);
++ $c = strtr("ls :x", [":x" => $_GET["q"]]); system($c);
++ $c = str_replace(":x", $_GET["q"], "ls :x"); system($c);
+- $c = str_replace($_GET["q"], "x", "ls :x"); system($c);
++ $c = preg_replace_callback("/:x/", fn($m) => $_GET["q"], "ls :x"); system($c);
++ $c = preg_replace_callback("/x/", function($m) { return $m[0]; }, $_GET["q"]); system($c);
++ preg_match("/(.*)/", $_GET["q"], $m); system($m[1]);
++ $p = explode(",", $_GET["q"]); system(end($p));
++ $p = str_split($_GET["q"]); system($p[0]);
++ [$a, $b] = explode(",", $_GET["q"], 2); system($b);
++ $q = http_build_query(["a" => $_GET["q"]]); system($q);
++ $u = parse_url($_GET["q"]); system($u["host"]);
++ $u = parse_url($_GET["q"], PHP_URL_HOST); system($u);
+- $u = parse_url($_GET["q"], PHP_URL_PORT); system("nc $u");
++ $x = base64_decode($_GET["q"]); system($x);
++ $x = unserialize($_GET["q"]); system($x->c);
+- $x = date("Y-m-d", $_GET["q"]); system($x);
++ $x = date($_GET["q"]); system($x);
+- $x = date("Y-m-d", strtotime($_GET["q"])); system($x);
+- $x = number_format($_GET["q"], 2); system($x);
+- $x = gettype($_GET["q"]); system($x);
+- $x = uniqid(); system($x . count($_GET));
+- $x = min(10, (int) $_GET["q"]); system("head -$x f");
+- $x = max(1, intval($_GET["q"])); system("head -$x f");
++ $x = max("a", $_GET["q"]); system($x);
+- $x = ($_GET["q"] > 3) ? "a" : "b"; system($x);
+- $x = $_GET["q"] ? "a" : "b"; system($x);
+- $x = !empty($_GET["q"]); system("x $x");
+- $x = spl_object_id((object) $_GET); system($x);
+- $x = crc32($_GET["q"]) % 10; system($x);
+- $x = +$_GET["q"]; system($x);
+- $x = -$_GET["q"]; system($x);
+- $x = $_GET["q"] | 0; system($x);
+
+## formats, replacements and arithmetic
+- $c = sprintf("ls %d", $_GET["q"]); system($c);
++ $c = sprintf("ls %d %s", 1, $_GET["q"]); system($c);
+- $c = sprintf("ls %d %s", $_GET["q"], "a"); system($c);
++ $c = sprintf("100%% %s", $_GET["q"]); system($c);
+- $c = sprintf("%05.2f", $_GET["q"]); system($c);
++ $c = sprintf("%'*10s", $_GET["q"]); system($c);
++ $c = sprintf("%-10s|", $_GET["q"]); system($c);
++ $c = sprintf($_GET["f"], 3); system($c);
++ $c = sprintf($f, $_GET["q"]); system($c);
++ $c = sprintf('%1$s %1$d', $_GET["q"]); system($c);
+- $c = sprintf('%1$d %2$s', $_GET["q"], "a"); system($c);
++ $c = sprintf("%d" . $x, $_GET["q"]); system($c);
++ $c = sprintf("%d {$_GET["q"]}", 3); system($c);
++ $c = sprintf("%s", sprintf("%s", $_GET["q"])); system($c);
+- $x = $_GET["q"] ? "a" : "b"; system($x);
++ $x = $_GET["q"] ?: "b"; system($x);
++ $x = $_GET["p"] ? $_GET["q"] : "b"; system($x);
++ $x = $_GET["q"] ?? "b"; system($x);
+- $x = isset($_GET["q"]) ? "a" : "b"; system($x);
+- $x = str_replace($_GET["q"], "x", "ls"); system($x);
++ $x = str_replace("x", $_GET["q"], "x"); system($x);
++ $x = str_replace(["x"], ["y"], $_GET["q"]); system($x);
+- $x = preg_replace("/" . $_GET["q"] . "/", "x", "ls"); system($x);
++ $x = preg_replace("/x/", $_GET["q"], "x"); system($x);
++ $x = preg_replace("/x/", "", $_GET["q"]); system($x);
+- $x = $_GET["a"] - $_GET["b"]; system($x);
++ $x = $_GET["a"] | $_GET["b"]; system($x);
+- $x = $_GET["a"] & 255; system($x);
+- $x = $_GET["a"] << 2; system($x);
+- $x = -$_GET["a"]; system($x);
++ $x = -$_GET["a"] . $_GET["b"]; system($x);
+- $x = date("Y", $_GET["t"]); system($x);
++ $x = date($_GET["t"]); system($x);
+- $x = number_format((float) $_GET["t"], 2); system($x);
++ $x = number_format(3, 2, $_GET["t"]); system($x);
++ system(getenv("HTTP_X"));
+- system(getenv("PATH"));
++ class K { function sprintf($a, $b) { return $b; } } $k = new K; system($k->sprintf("%d", $_GET["q"]));
++ printf("%s", $_GET["q"]); system($_GET["q"]);
+- function f($a, $b) { return $a ? "x" : $b; } system(f($_GET["q"], "ls"));
++ function f($a, $b) { return $a ? $b : "x"; } system(f(1, $_GET["q"]));
+
+## objects, exceptions and callables
++ class T { function __construct(private $v) {} function __toString() { return $this->v; } } $t = new T($_GET["q"]); system("ls $t");
++ class T { private $a; private $b; function __construct($a, $b) { $this->a = $a; $this->b = $b; } function __toString() { return $this->b; } } system(new T("x", $_GET["q"]));
++ abstract class M { abstract function n(); function run() { system($this->n()); } } class A extends M { function n() { return $_GET["q"]; } } (new A)->run();
+- abstract class M { abstract function n(); function run() { system($this->n()); } } class A extends M { function n() { return "ls"; } } class B2 { function n() { return $_GET["q"]; } } (new A)->run();
++ interface I { function h($x); } class H implements I { function h($x) { system($x); } } function go(I $i) { $i->h($_GET["q"]); } go(new H);
++ class R { private static $i; public $d; static function get() { return self::$i ??= new self; } } R::get()->d = $_GET["q"]; system(R::get()->d);
++ class B { private $p = []; function with($k, $v) { $c = clone $this; $c->p[$k] = $v; return $c; } function get($k) { return $this->p[$k]; } } system((new B)->with("c", $_GET["q"])->get("c"));
+- class B { private $p = []; function with($k, $v) { $c = clone $this; $c->p[$k] = $v; return $c; } function get($k) { return $this->p[$k]; } } $b = new B; $b->with("c", $_GET["q"]); system($b->get("c"));
++ trait Tr { function r() { system($this->c); } } class U { use Tr; public $c; } $u = new U; $u->c = $_GET["q"]; $u->r();
++ class E2 extends Exception { private $x; function __construct($x) { $this->x = $x; parent::__construct("m"); } function x() { return $this->x; } } try { throw new E2($_GET["q"]); } catch (E2 $e) { system($e->x()); }
+- class E2 extends Exception { function __construct($x) { parent::__construct("m"); } } try { throw new E2($_GET["q"]); } catch (E2 $e) { system($e->getMessage()); }
++ try { throw new Exception($_GET["q"]); } catch (Exception $e) { system($e->getMessage()); }
+- try { throw new Exception("x", (int) $_GET["q"]); } catch (Exception $e) { system($e->getMessage() . $e->getCode()); }
++ try { try { throw new Exception($_GET["q"]); } catch (Exception $e) { throw new RuntimeException("x", 0, $e); } } catch (RuntimeException $f) { system($f->getPrevious()->getMessage()); }
++ readonly class P { function __construct(public string $c) {} } $p = new P(c: $_GET["q"]); system($p->c);
+- readonly class P { function __construct(public string $c, public string $d) {} } $p = new P(d: $_GET["q"], c: "ls"); system($p->c);
++ enum S: string { case A = "a"; function run($x) { system($x); } } S::A->run($_GET["q"]);
+- enum S: string { case A = "a"; } $s = S::tryFrom($_GET["q"]) ?? S::A; system($s->value);
++ class C { public function __call($n, $a) { system($a[0]); } } (new C)->foo($_GET["q"]);
++ class C { public static function __callStatic($n, $a) { system($a[0]); } } C::foo($_GET["q"]);
++ class C { public function __invoke($x) { system($x); } } $c = new C; $c($_GET["q"]);
++ class C { public function __invoke($x) { system($x); } } array_map(new C, [$_GET["q"]]);
++ $f = strtoupper(...); system($f($_GET["q"]));
++ class C { function m($x) { system($x); } } $f = (new C)->m(...); $f($_GET["q"]);
++ class C { static function m($x) { system($x); } } call_user_func([C::class, "m"], $_GET["q"]);
++ function f() { static $c; if ($c) { system($c); } $c = $_GET["q"]; } f(); f();
++ $h = ["a" => fn($x) => system($x)]; $h[$_GET["k"]]($_GET["q"]);
++ define("CMD", $_GET["q"]); system(CMD);
++ $GLOBALS["c"] = $_GET["q"]; function f() { system($GLOBALS["c"]); } f();
++ $c = $_GET["q"]; function f() { system($GLOBALS["c"]); } f();
+- $c = "ls"; $d = $_GET["q"]; function f() { system($GLOBALS["c"]); } f();
++ register_shutdown_function(function($c) { system($c); }, $_GET["q"]);
++ usort($_GET["l"], function($a, $b) { system($a); return 0; });
+
+## cases of an enumeration
++ enum S: string { case A = "a"; function run($x) { system($x); } } S::A->run($_GET["q"]);
++ enum S { case A; function run($x) { system($x); } } $s = S::A; $s->run($_GET["q"]);
++ enum S { case A; case B; function run($x) { system($x); } } function f(S $s) { $s->run($_GET["q"]); } f(S::B);
+- enum S: string { case A = "a"; function run($x) { return $x; } } class Z2 { function run($x) { system($x); } } S::A->run($_GET["q"]);
++ enum S { case A; const D = self::A; function run($x) { system($x); } } S::D->run($_GET["q"]);
++ enum S: string { case A = "a"; const P = "ls "; function run($x) { system(self::P . $x); } } S::A->run($_GET["q"]);
++ enum S { case A; static function make($x) { system($x); return self::A; } } S::make($_GET["q"]);
++ interface I { function h($x); } enum S implements I { case A; function h($x) { system($x); } } function g(I $i) { $i->h($_GET["q"]); } g(S::A);
++ enum S { case A; function t($x) { return match($this) { self::A => $x }; } } system(S::A->t($_GET["q"]));
+- enum S { case A; function t($x) { return match($this) { self::A => "ls" }; } } system(S::A->t($_GET["q"]));
++ trait Tr { function run($x) { system($x); } } enum S { use Tr; case A; } S::A->run($_GET["q"]);
++ enum S { case A; function __invoke($x) { system($x); } } (S::A)($_GET["q"]);
++ enum S { case A; function m($x) { system($x); } } array_map([S::A, "m"], [$_GET["q"]]);
+
+## keys that are written
+- class K { public $cb = []; static function b($f) { $n = []; foreach ($f as $h => $g) { $k = new K; $k->cb[1] = $g; $n[$h] = $k; } return $n; } function run() { foreach ($this->cb as $c) { system($c); } } } $w = []; $w[$_GET["q"]] = "ls"; $w = K::b($w); foreach ($w as $k) { $k->run(); }
++ class K { public $cb = []; static function b($f) { $n = []; foreach ($f as $h => $g) { $k = new K; $k->cb[1] = $g; $n[$h] = $k; } return $n; } function run() { foreach ($this->cb as $c) { system($c); } } } $w = []; $w["a"] = $_GET["q"]; $w = K::b($w); foreach ($w as $k) { $k->run(); }
+- function b($f) { $n = []; foreach ($f as $h => $g) { $n[$h] = $g; } return $n; } $w[$_GET["q"]] = "ls"; $w = b($w); $w = b($w); foreach ($w as $x) { system($x); }
++ function b($f) { $n = []; foreach ($f as $h => $g) { $n[$h] = $g; } return $n; } $w[$_GET["q"]] = "ls"; $w = b($w); foreach ($w as $k => $x) { system($k); }
++ $k = $_GET["q"]; $a[$k] = 1; system($k);
++ $k = $_GET["q"]; $a[$k] = 1; $b[$k] = 2; foreach ($b as $x => $y) { system($x); }
++ $k = $_GET["q"]; $a[$k] = 1; $c = "ls $k"; system($c);
++ $k = $_GET["q"]; $a[$k] = 1; function f($x) { system($x); } f($k);
++ $k = $_GET["q"]; $a[$k] = 1; $f = function() use ($k) { system($k); }; $f();
++ $k = $_GET["q"]; $a[$k] = $k; foreach ($a as $x) { system($x); }
++ $k = $_GET["q"]; $a[$k] = "ls $k"; system(reset($a));
++ $k = $_GET["q"]; $a["x$k"] = 1; foreach ($a as $x => $y) { system($x); }
+- $k = $_GET["q"]; $a["x$k"] = "ls"; foreach ($a as $x => $y) { system($y); }
+- $k = $_GET["q"]; $a[$k] = "ls"; system($a["x"]);
++ class O { public $d = []; } $o = new O; $o->d[$_GET["q"]] = 1; foreach ($o->d as $k => $v) { system($k); }
+- class O { public $d = []; } $o = new O; $o->d[$_GET["q"]] = "ls"; foreach ($o->d as $k => $v) { system($v); }
++ $a = $_GET; $a["y"] = 1; $i = $a["q"]; $b[$i] = 1; $j = $i; system($j);
+
+## everyday code
++ $g = []; foreach ($_GET["s"] as $id => $s) { $g[$s][] = $id; } foreach ($g as $st => $c) { system($st); }
++ $g = []; foreach ($_GET["s"] as $id => $s) { $g[$s][] = $id; } foreach ($g as $st => $c) { system(implode(",", $c)); }
+- $g = []; foreach ($_GET["s"] as $id => $s) { $g[$s][] = $id; } foreach ($g as $st => $c) { $i = implode(",", array_map("intval", $c)); system($i); }
+- $g = []; foreach ($_GET["s"] as $id => $s) { $g[$s][] = 1; } foreach ($g as $st => $c) { system(implode(",", $c)); }
++ function st($id) { return [$id => $_GET["q"]]; } $g = []; foreach (st(3) as $id => $s) { $g[$s][] = $id; } foreach ($g as $st => $c) { if ("x" === $st) { $st = "0"; } system($st); }
++ $w = []; foreach ($_POST as $k => $v) { $w[] = "$k = '$v'"; } $sql = "SELECT " . implode(" AND ", $w); system($sql);
+- $w = []; foreach ($_POST as $k => $v) { $w[] = "x = " . (int) $v; } $sql = "SELECT " . implode(" AND ", $w); system($sql);
++ $allowed = ["a", "b"]; $s = $_GET["s"]; if (!in_array($s, $allowed)) { $s2 = "a"; } system($s);
+- $allowed = ["a", "b"]; $s = $_GET["s"]; if (!in_array($s, $allowed, true)) { $s = "a"; } system($s);
+- $allowed = ["a", "b"]; $s = $_GET["s"]; if (!in_array($s, $allowed, true)) { die("no"); } system($s);
+- $o = strtoupper($_GET["o"]) === "DESC" ? "DESC" : "ASC"; system($o);
+- $o = ["a" => "x", "b" => "y"][$_GET["o"]] ?? "x"; system($o);
++ $p = $_GET["p"] ?? "home"; include "pages/$p.php"; system($p);
+- $p = (int) ($_GET["p"] ?? 1); $off = ($p - 1) * 10; system("x $off");
+- $id = intval($_GET["id"]); $s = "x = $id"; system($s);
+- $id = $_GET["id"]; if (!ctype_digit($id)) { throw new Exception("x"); } system($id);
+- $id = $_GET["id"]; if (!is_numeric($id)) { http_response_code(400); exit; } system($id);
++ $id = $_GET["id"]; if (!is_numeric($id)) { http_response_code(400); } system($id);
++ function clean($s) { return trim(stripslashes($s)); } system(clean($_POST["x"]));
+- function clean($s) { return preg_replace("/[^0-9]/", "", $s); } system(clean($_POST["x"]));
++ function post($k, $d = "") { return isset($_POST[$k]) ? $_POST[$k] : $d; } system(post("x"));
+- function post($k, $d = "") { return isset($_POST[$k]) ? $_POST[$k] : $d; } $x = post("x"); system(post2("ls")); function post2($k) { return $k; }
++ $d = compact("x"); $x = $_GET["q"]; $d = compact("x"); system($d["x"]);
++ extract($_GET); system($cmd);
++ $x = "q"; system(${"_GET"}[$x]);
++ $arr = array_combine(["a", "b"], [$_GET["q"], "x"]); system($arr["a"]);
++ $c = array_column([["id" => 1, "c" => $_GET["q"]]], "c", "id"); system($c[1]);
++ list("a" => $x) = ["a" => $_GET["q"]]; system($x);
++ $x = []; $x += ["a" => $_GET["q"]]; system($x["a"]);
++ $s = ""; foreach (str_split($_GET["q"]) as $ch) { $s .= $ch; } system($s);
++ for ($i = 0, $s = ""; $i < strlen($_GET["q"]); $i++) { $s .= $_GET["q"][$i]; } system($s);
+- for ($i = 0, $s = 0; $i < strlen($_GET["q"]); $i++) { $s += ord($_GET["q"][$i]); } system($s);
+
+## keys of counters and groups
++ foreach (explode(" ", $_GET["q"]) as $w) { $n[$w]++; } foreach ($n as $w => $c) { system($w); }
+- foreach (explode(" ", $_GET["q"]) as $w) { $n[$w]++; } foreach ($n as $w => $c) { system($c); }
++ $n = []; foreach ($_GET["q"] as $w) { $n[$w] = ($n[$w] ?? 0) + 1; } arsort($n); foreach ($n as $w => $c) { system($w); }
++ $n = []; foreach ($_GET["q"] as $w) { $n[$w] .= "x"; } foreach ($n as $w => $c) { system($w); }
++ $n = []; foreach ($_GET["q"] as $w) { $n[$w] ??= 1; } system(array_key_first($n));
++ $n = []; foreach ($_GET["q"] as $w) { $n[$w] += 1; } system(implode(",", array_keys($n)));
++ $n = []; foreach ($_GET["q"] as $w) { ++$n[$w]; } system(key($n));
++ $n = []; $n[$_GET["a"]]["b"][] = 1; foreach ($n as $w => $c) { system($w); }
++ $n = []; $n["a"][$_GET["a"]][] = 1; foreach ($n as $w => $c) { foreach ($c as $x => $y) { system($x); } }
+- $n = []; $n["a"][$_GET["a"]][] = 1; foreach ($n as $w => $c) { system($w); }
+- $n = []; $n["a"][$_GET["a"]][] = 1; foreach ($n as $w => $c) { foreach ($c as $x => $y) { system($y[0]); } }
++ $n = []; array_push($n[$_GET["a"]], 1); foreach ($n as $w => $c) { system($w); }
++ class G { private $g = []; function add($k, $v) { $this->g[$k][] = $v; } function out() { foreach ($this->g as $k => $v) { system($k); } } } $o = new G; $o->add($_GET["q"], 1); $o->out();
++ class G { private $g = []; function add($k, $v) { $this->g[$k][] = $v; } function out() { foreach ($this->g as $k => $v) { foreach ($v as $x) { system($x); } } } } $o = new G; $o->add(1, $_GET["q"]); $o->out();
+- class G { private $g = []; function add($k, $v) { $this->g[$k][] = $v; } function out() { foreach ($this->g as $k => $v) { foreach ($v as $x) { system($x); } } } } $o = new G; $o->add($_GET["q"], 1); $o->out();

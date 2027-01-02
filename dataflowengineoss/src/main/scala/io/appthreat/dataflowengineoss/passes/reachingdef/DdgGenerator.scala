@@ -295,9 +295,13 @@ class DdgGenerator(
             }
         }
 
-    /** `$name` in `$o->$name` is the name of a property or method, and read like any variable. */
+    /** `$name` in `$o->$name` is the name of a property or method, and read like any variable. So
+      * is the key in `$a[$k] = 1`, which a `foreach` over the array hands out again.
+      */
     def addEdgesToNamesOfMembers(): Unit =
-        method._callViaContainsOut.filter(_.name == Operators.fieldAccess).foreach { access =>
+        method._callViaContainsOut.filter(access =>
+            access.name == Operators.fieldAccess || PhpDefUse.isWrittenElement(access)
+        ).foreach { access =>
             access.argumentOption(2).collect { case name: Identifier => name }.foreach { name =>
                 addDefinitionsOf(name, name, at = access)
             }

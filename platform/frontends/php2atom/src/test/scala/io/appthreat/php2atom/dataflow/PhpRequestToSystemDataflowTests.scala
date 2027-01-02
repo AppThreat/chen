@@ -1,10 +1,13 @@
 package io.appthreat.php2atom.dataflow
 
 import io.appthreat.dataflowengineoss.language.*
-import io.appthreat.php2atom.testfixtures.PhpCode2CpgFixture
+import io.appthreat.php2atom.testfixtures.{PhpCode2CpgFixture, PhpTestCpg}
 import io.shiftleft.codepropertygraph.generated.nodes.Call
 import io.shiftleft.semanticcpg.language.*
 
+import java.util.concurrent.Executors
+import scala.concurrent.duration.Duration
+import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.io.Source
 import scala.util.Using
 
@@ -26,15 +29,28 @@ class PhpRequestToSystemDataflowTests extends PhpCode2CpgFixture(runOssDataflow 
     }._2.reverse
 
   private def hasFlow(body: String): Boolean =
-    val cpg = code(s"<?php\n$body\n")
-    val sources = cpg.call.where(_.tag.nameExact("framework-input")).l ++
-        cpg.identifier.where(_.tag.nameExact("framework-input")).l
-    cpg.call.name("system").reachableByFlows(sources.iterator).nonEmpty
+    val cpg = new PhpTestCpg(runOssDataflow = true).moreCode(s"<?php\n$body\n")
+    try
+      val sources = cpg.call.where(_.tag.nameExact("framework-input")).l ++
+          cpg.identifier.where(_.tag.nameExact("framework-input")).l
+      cpg.call.name("system").reachableByFlows(sources.iterator).nonEmpty
+    finally cpg.close()
+
+  // Each program has a graph of its own, and a few of them are built at the same time.
+  private lazy val wrong: List[Program] =
+    val pool               = Executors.newFixedThreadPool(4)
+    given ExecutionContext = ExecutionContext.fromExecutorService(pool)
+    try
+        Await.result(
+          Future.traverse(programs)(p => Future(Option.when(hasFlow(p.body) != p.hasFlow)(p))),
+          Duration.Inf
+        ).flatten
+    finally pool.shutdown()
 
   programs.map(_.section).distinct.foreach { section =>
       s"request data is followed exactly where it goes: $section" in {
-          val wrong = programs.filter(p => p.section == section && hasFlow(p.body) != p.hasFlow)
-          wrong.map(p => s"${if p.hasFlow then "missed" else "false"}: ${p.body}") shouldBe Nil
+          wrong.filter(_.section == section)
+              .map(p => s"${if p.hasFlow then "missed" else "false"}: ${p.body}") shouldBe Nil
       }
   }
 

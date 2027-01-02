@@ -1,7 +1,7 @@
 package io.appthreat.dataflowengineoss.queryengine
 
 import io.appthreat.dataflowengineoss.passes.reachingdef.{PhpDefUse, RubyDefUse}
-import io.shiftleft.codepropertygraph.generated.Operators
+import io.shiftleft.codepropertygraph.generated.{ControlStructureTypes, Operators}
 import io.shiftleft.codepropertygraph.generated.nodes.*
 import io.shiftleft.semanticcpg.language.*
 import io.shiftleft.semanticcpg.utils.ArgumentBinding
@@ -17,7 +17,8 @@ import scala.annotation.tailrec
   *
   * In PHP an element with a literal key counts as well, `[text` for `$options["text"]`. An array is
   * a value there, so that no other name can write it and [[ObjectUses]] has nothing to say. What is
-  * asked of an array by `array_keys($options)` are its keys, which is no element with a known key.
+  * asked of an array by `array_keys($options)` are its keys, which is no element with a known key,
+  * and a `foreach` asks for any element.
   */
 object FieldAsked:
 
@@ -27,8 +28,23 @@ object FieldAsked:
   private val DotInKey = '\u0001'
   // no key is written like this
   private val KeysOnly     = s"$ElementMark\u0002"
-  private val KeyFunctions = Set("array_keys", "array_key_first", "array_key_last")
-  private val Transparent  = Set(Operators.cast, Operators.notNullAssert, "<operator>.await")
+  private val KeyFunctions = Set("array_keys", "array_key_first", "array_key_last", "key")
+  private val KeepsKeys = Set(
+    "array_diff",
+    "array_diff_assoc",
+    "array_diff_key",
+    "array_filter",
+    "array_intersect",
+    "array_intersect_assoc",
+    "array_intersect_key",
+    "array_unique"
+  )
+  private val JoinsArrays = Set("array_replace")
+  private val AnyName     = "\u0003"
+  private val AnyElement  = s"$ElementMark$AnyName"
+  private val ElementFunctions =
+      Set("array_pop", "array_shift", "current", "end", "next", "prev", "reset")
+  private val Transparent = Set(Operators.cast, Operators.notNullAssert, "<operator>.await")
 
   /** The fields read off the object `node`, in order and joined with a dot. The path goes on from
     * `node` with the elements of `rest` that come before `end`, a part of `rest`. `context` is the
@@ -66,7 +82,86 @@ object FieldAsked:
       asked.map(_.takeWhile(_ != '.')) match
         case Some(element) if isElement(element) && ArgumentBinding.isRuby(node) =>
             RubyElements.narrow(node, parents, element)
-        case _ => withoutOtherFields(node, withoutOtherElements(node, parents, asked), asked)
+        case _ => withoutOtherParts(node, parents, asked)
+
+  private def withoutOtherParts(
+    node: AstNode,
+    parents: Vector[PathElement],
+    asked: Option[String]
+  ): Vector[PathElement] =
+    val kept = withoutOtherFields(
+      node,
+      withoutOtherElements(
+        node,
+        withoutOtherPart(node, parents.filterNot(p => isKeyOfWrite(p.node, node)), asked),
+        asked
+      ),
+      asked
+    )
+    asked.filter(_.endsWith(KeysOnly)).fold(kept) { fields =>
+      val depth = fields.count(_ == '.')
+      kept.flatMap(keyWritten(node, _, depth))
+    }
+
+  /** `yield $k => $v` hands out `$k` to who asks for the keys and `$v` to who asks for an element.
+    */
+  private def withoutOtherPart(
+    node: AstNode,
+    parents: Vector[PathElement],
+    asked: Option[String]
+  ): Vector[PathElement] =
+      (node, asked) match
+        case (HandsOut(parts), Some(fields)) if isElement(fields) =>
+            val other =
+                if fields == KeysOnly then parts.lastOption else parts.dropRight(1).lastOption
+            parents.filterNot(p => other.contains(p.node))
+        case _ => parents
+
+  /** The value that a PHP generator hands out with `yield`, after its key if it has one. */
+  private object HandsOut:
+    def unapply(node: AstNode): Option[List[AstNode]] =
+        node match
+          case c: ControlStructure
+              if isYield(c) && !c.code.startsWith("yield from") =>
+              Some(c.astChildren.l)
+          case _ => None
+
+  private def isYield(statement: ControlStructure): Boolean =
+      statement.controlStructureType == ControlStructureTypes.YIELD &&
+          ArgumentBinding.isPhp(statement)
+
+  /** `$k` for the array in `$a[$k] = $v`, or for what is read of it. `keyWritten` alone goes to the
+    * key, because what the array holds is not its keys. Another use of `$k` has it still.
+    */
+  private def isKeyOfWrite(key: AstNode, node: AstNode): Boolean =
+      key match
+        case k: Expression if PhpDefUse.isWrittenKey(k) =>
+            (k, node) match
+              case (a: Identifier, b: Identifier) => a.name != b.name
+              case _                              => true
+        case _ => false
+
+  /** Where the keys of an array are asked for, `$k` stands for the write `$a[$k] = $v`. The array
+    * is `node` or a part of it, `depth` fields down.
+    */
+  private def keyWritten(node: AstNode, parent: PathElement, depth: Int): Option[PathElement] =
+      (pathOfObject(node), parent.node) match
+        case (Some(array), access: Call)
+            if access.argumentIndex == 1 && !isUnpacked(access) && !inOneCall(access, node) =>
+            partsOf(access, array, Nil).lift(depth) match
+              case Some(element) if element.name == Operators.indexAccess =>
+                  element.argumentOption(2).filterNot(_.isInstanceOf[Literal])
+                      .map(key => parent.copy(node = key))
+              case _ => Some(parent)
+        case _ => Some(parent)
+
+  /** `$a["x"]` and `$a["x"]["y"]` for the second one and `$a` */
+  @tailrec
+  private def partsOf(access: Call, array: PhpDefUse.Path, inner: List[Call]): List[Call] =
+      access.argumentOption(1) match
+        case Some(base) if PhpDefUse.pathOf(base).contains(array) => access :: inner
+        case Some(base: Call) => partsOf(base, array, access :: inner)
+        case _                => Nil
 
   /** Whether the field is the element of a PHP array, or of a Ruby hash, see [[RubyElements]]. */
   def isElement(field: String): Boolean = field.headOption.contains(ElementMark)
@@ -108,7 +203,8 @@ object FieldAsked:
       PhpDefUse.pathOf(access).exists { path =>
           path.variable == of.variable && path.keys.startsWith(of.keys) &&
           path.keys.drop(of.keys.size).zip(wanted).dropWhile((key, name) =>
-              key.exists(k => k.stripPrefix("->").replace('.', DotInKey) == name)
+              if name == AnyName then !key.exists(_.startsWith("->"))
+              else key.exists(k => k.stripPrefix("->").replace('.', DotInKey) == name)
           ).headOption.flatMap(_._1).exists(!_.startsWith("->")) && !isUnpacked(access)
       }
 
@@ -235,6 +331,28 @@ object FieldAsked:
             else read
         case next: Call if readsKeys(next, here) =>
             if inside.isEmpty then read :+ KeysOnly else read
+        case next @ HandsOut(parts) if parts.contains(here) =>
+            val part = if parts.last == here then AnyElement else KeysOnly
+            walk(next, after, end, None, part :: inside, read, beyond, Nil)
+        case next: Call if isUnknownElementSetTo(next, here) =>
+            walk(next, after, end, baseCode(next), AnyElement :: inside, read, beyond, stands)
+        case next: Call if readsAnyElement(next, here) =>
+            if inside.isEmpty then
+              walk(next, after, end, None, Nil, read :+ AnyElement, beyond, Nil)
+            else if isElement(inside.head) then
+              walk(next, after, end, None, inside.tail, read, beyond, Nil)
+            else read
+        case next: Call if keepsKeys(next, here) =>
+            walk(next, after, end, None, inside, read, beyond, stands)
+        // an element with a number gets another one
+        case next: Call if numbersAnew(next, here) =>
+            val fields = walkOn(next, after, end, inside, read, beyond, stands)
+            val isNumber = fields.lift(read.size).exists(f =>
+                isElement(f) && f.drop(1).forall(_.isDigit)
+            )
+            if isNumber || inside.headOption.exists(!isElement(_)) then read else fields
+        case next: Expression if isPutInto(next, here) =>
+            walk(next, after, end, nameOf(next), AnyElement :: inside, read, beyond, stands)
         case next: Expression if isAssignedFrom(next, here) && nameOf(next).isDefined =>
             walk(next, after, end, nameOf(next), inside, read, beyond, stands)
         case next: Identifier if name.contains(next.name) =>
@@ -245,6 +363,8 @@ object FieldAsked:
         // from the object into the rest element that takes its other fields
         case next: Identifier if next.argumentIndex == 2 && isRestOf(next, here) =>
             walk(next, after, end, Some(next.name), inside, read, beyond, stands)
+        // `call_user_func([$o, "get"])` has the object in an array
+        case next: MethodParameterIn if isObjectOfCallback(next, here) => read
         case next: MethodParameterIn if here.isInstanceOf[Expression] =>
             walk(next, after, end, Some(next.name), inside, read, beyond, stands)
         case next: MethodParameterOut if name.contains(next.name) =>
@@ -269,6 +389,30 @@ object FieldAsked:
     end if
   end walk
 
+  private def walkOn(
+    here: Call,
+    rest: SharedPath,
+    end: SharedPath,
+    inside: List[String],
+    read: List[String],
+    beyond: List[String],
+    stood: List[(AstNode, List[String])]
+  ): List[String] = walk(here, rest, end, None, inside, read, beyond, stood)
+
+  /** `array_filter($a)` has elements of `$a` under the keys they have there. */
+  private def keepsKeys(call: Call, array: AstNode): Boolean =
+      ArgumentBinding.isPhp(call) && (
+        KeepsKeys.contains(call.name) && call.methodFullName == call.name &&
+            call.argumentOption(1).contains(array) ||
+            (JoinsArrays.contains(call.name) && call.methodFullName == call.name ||
+                call.name == Operators.addition || call.name == Operators.plus) &&
+            call.argument.exists(_ == array)
+      )
+
+  private def numbersAnew(call: Call, array: AstNode): Boolean =
+      call.name == "array_merge" && call.methodFullName == call.name &&
+          ArgumentBinding.isPhp(call) && call.argument.exists(_ == array)
+
   /** `array_keys($a)`, and the `$k` of `foreach ($a as $k => $v)`. */
   private def readsKeys(call: Call, array: AstNode): Boolean =
       ArgumentBinding.isPhp(call) && (
@@ -276,6 +420,35 @@ object FieldAsked:
             call.argumentOption(1).contains(array) ||
             call.name == "key" && call.methodFullName == "Iterator.key" &&
             call.argumentOption(0).contains(array)
+      )
+
+  /** The `$v` of `foreach ($a as $k => $v)`, and `reset($a)`. */
+  private def readsAnyElement(call: Call, array: AstNode): Boolean =
+      ArgumentBinding.isPhp(call) && (
+        ElementFunctions.contains(call.name) && call.methodFullName == call.name &&
+            call.argumentOption(1).contains(array) ||
+            call.name == "current" && call.methodFullName == "Iterator.current" &&
+            call.argumentOption(0).contains(array)
+      )
+
+  /** `$a[$i] = $value` */
+  private def isUnknownElementSetTo(element: Call, value: AstNode): Boolean =
+      element.name == Operators.indexAccess && isAssignedFrom(element, value) &&
+          ArgumentBinding.isPhp(element) && elementKey(element).isEmpty &&
+          element.argumentOption(1).exists(_.isInstanceOf[Identifier])
+
+  /** `array` has got `value` as an element by `$array[] = $value` or `array_push($array, $value)`.
+    */
+  private def isPutInto(array: Expression, value: AstNode): Boolean =
+      array.argumentIndex == 1 && nameOf(array).isDefined && ArgumentBinding.isPhp(array) &&
+          array.inCall.exists(c =>
+              c.name == "array_push" && c.argument.exists(a => a.argumentIndex > 1 && a == value)
+          )
+
+  private def isObjectOfCallback(param: MethodParameterIn, argument: AstNode): Boolean =
+      param.index == 0 && ArgumentBinding.isPhp(param) && (argument match
+        case e: Expression => e.argumentIndex > 0
+        case _             => false
       )
 
   private def isRestOf(rest: Identifier, source: AstNode): Boolean =
@@ -377,7 +550,9 @@ object FieldAsked:
 
   private def isAssignedFrom(target: Expression, here: AstNode): Boolean =
       target.argumentIndex == 1 && target.inCall.exists(c =>
-          c.name == Operators.assignment && c.argumentOption(2).contains(here)
+          (c.name == Operators.assignment ||
+              c.name == Operators.assignmentPlus && ArgumentBinding.isPhp(c)) &&
+              c.argumentOption(2).contains(here)
       )
 
   /** `here` is a member of the object `next` stands for, as `options.title` is of `options`. */
@@ -391,7 +566,11 @@ object FieldAsked:
   private def standsFor(next: AstNode, here: AstNode): Boolean =
       next match
         case returned: Return => returned.astChildren.exists(_ == here)
-        case _: MethodReturn  => here.isInstanceOf[Return]
+        // `yield from $a` hands out the keys and the elements of `$a`
+        case yielded: ControlStructure => isYield(yielded) && yielded.astChildren.exists(_ == here)
+        case _: MethodReturn => here match
+              case yielded: ControlStructure => isYield(yielded)
+              case _                         => here.isInstanceOf[Return]
         case call: Call =>
             here.isInstanceOf[MethodReturn] ||
             Transparent.contains(call.name) && call.argument.exists(_ == here)

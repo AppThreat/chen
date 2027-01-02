@@ -1,4 +1,4 @@
-## framework-input to framework-output: 68 flows
+## framework-input to framework-output: 67 flows
 bookshop.php:26:CALL:$_GET["id"] => src/Http/Controller.php:20:CALL:echo $row
   bookshop.php:26:CALL:$_GET["id"]
   src/Http/Controller.php:17:METHOD_PARAMETER_IN:$id
@@ -1793,13 +1793,6 @@ templates/list.php:10:IDENTIFIER:$_POST => templates/list.php:14:CALL:echo $issu
   src/Model/Book.php:28:METHOD_RETURN:RET of Bookshop\Model\Magazine->label
   templates/list.php:14:CALL:$issue->label()
   templates/list.php:14:CALL:echo $issue->label()
-templates/list.php:10:IDENTIFIER:$_POST => templates/list.php:20:CALL:echo $second
-  templates/list.php:10:IDENTIFIER:$_POST
-  templates/list.php:10:IDENTIFIER:$list_tmp0
-  templates/list.php:10:CALL:$list_tmp0["second"]
-  templates/list.php:10:IDENTIFIER:$second
-  templates/list.php:20:IDENTIFIER:$second
-  templates/list.php:20:CALL:echo $second
 ## framework-input to sql: 28 flows
 bookshop.php:26:CALL:$_GET["id"] => src/Storage/BookRepository.php:25:CALL:$wpdb->get_results("SELECT * FROM books WHERE id = " . $id)
   bookshop.php:26:CALL:$_GET["id"]
