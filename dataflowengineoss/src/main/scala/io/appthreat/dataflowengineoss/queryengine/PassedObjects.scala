@@ -79,7 +79,9 @@ private[queryengine] object PassedObjects:
     end match
   end followed
 
-  private def firstOf(asked: Option[String]): Option[String] = asked.map(_.takeWhile(_ != '.'))
+  /** The property that is read next. What a method does to the elements of a hash is not known. */
+  private def firstOf(asked: Option[String]): Option[String] =
+      asked.map(_.takeWhile(_ != '.')).filterNot(FieldAsked.isElement)
 
   /** Whether the PHP method is known to change the property that is read next. */
   private def isChanged(param: MethodParameterOut, property: Option[String]): Boolean =

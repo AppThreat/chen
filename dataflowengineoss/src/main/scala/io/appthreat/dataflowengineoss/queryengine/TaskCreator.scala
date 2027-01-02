@@ -86,11 +86,14 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
           ArgumentBinding.isKeywordVariadic(param) &&
               !inCallee.exists(_.isInstanceOf[MethodParameterOut])
         )(inCallee.headOption.flatMap(ArgumentBinding.keyRead(_, inCallee.lift(1)))).flatten
+        val element = Option.when(ArgumentBinding.isRuby(param) && !param.code.contains(":"))(
+          RubyElements.of(param, result.path.tail, SharedPath.Empty, None)
+        ).flatten
         def readByKey(args: List[Expression]): List[Expression] =
             args.filter(arg =>
                 key.forall(k =>
                     arg.argumentName.forall(n => n == k || n == ArgumentBinding.MappingUnpackName)
-                )
+                ) && element.forall(RubyElements.canHold(arg, _))
             )
         result.callSiteStack match
           case callSite :: tail if !isReachedBySharing(param, callSite) =>

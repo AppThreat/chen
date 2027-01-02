@@ -319,7 +319,7 @@ private[dataflowengineoss] object RubyDefUse:
           name != "find_by_sql"
 
   /** The name of what a call calls: a call without arguments is written as a field access. */
-  private def nameOf(call: Call): String =
+  def nameOf(call: Call): String =
       if call.name != Operators.fieldAccess then call.name
       else
         call.argumentOption(2).collect {

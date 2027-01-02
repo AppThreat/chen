@@ -31,11 +31,23 @@ object FieldAsked:
     context: Option[String]
   ): Option[String] =
       if rest eq end then context
-      else
-        val beyond = context.map(_.split('.').toList).getOrElse(Nil)
-        val fields = walk(node, rest, end, nameOf(node), Nil, Nil, beyond, Nil)
-            .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
-        Option.when(fields.nonEmpty)(fields.mkString("."))
+      else if ArgumentBinding.isRuby(node) then
+        RubyElements.of(node, rest, end, context).orElse(ofFields(node, rest, end, context))
+      else ofFields(node, rest, end, context)
+
+  private def ofFields(
+    node: AstNode,
+    rest: SharedPath,
+    end: SharedPath,
+    context: Option[String]
+  ): Option[String] =
+    val beyond = context.filterNot(isElement).map(_.split('.').toList).getOrElse(Nil)
+    val fields = walk(node, rest, end, nameOf(node), Nil, Nil, beyond, Nil)
+        .takeWhile(!FieldAccessors.isWholeView(_)).take(MaxFields)
+    Option.when(fields.nonEmpty)(fields.mkString("."))
+
+  /** Whether the field is the element of a Ruby hash, which [[RubyElements]] follows. */
+  def isElement(field: String): Boolean = field.startsWith("[")
 
   /** Leaves out of `parents` the accesses to another field of the object `node` than `asked`. */
   def narrow(
@@ -44,6 +56,7 @@ object FieldAsked:
     asked: Option[String]
   ): Vector[PathElement] =
       (asked.map(_.takeWhile(_ != '.')), nameOf(node)) match
+        case (Some(element), _) if isElement(element) => RubyElements.narrow(node, parents, element)
         case (Some(wanted), _) if restSource(node, wanted).isDefined =>
             val source = restSource(node, wanted)
             parents.filterNot(parent => source.contains(parent.node))
