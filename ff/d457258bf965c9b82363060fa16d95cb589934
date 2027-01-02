@@ -1,0 +1,16 @@
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.jsonl
+  h_6a4cc5cdf68def 3785-3843
+platform/frontends/ruby2atom/src/test/resources/dataflow/programs.txt
+  h_6a4cc5cdf68def 4646-4705
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ffd457258bf965c9b82363060fa16d95cb589934",
+  "prompts": {},
+  "humans": {
+    "h_6a4cc5cdf68def": {
+      "author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
