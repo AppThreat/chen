@@ -1896,7 +1896,12 @@ class RubyJsonToNodeCreator(
     WhileExpression(condition, body)(obj.toTextSpan)
 
   private def visitYield(obj: Obj): RubyExpression =
-    val arguments = obj.visitArray(ParserKeys.Arguments)
+    val arguments = obj.visitArray(ParserKeys.Arguments).flatMap {
+        // `yield(name: x)` has keywords and `yield({ name: x })` a hash
+        case hash: HashLiteral if !hash.text.startsWith("{") => keywordsApart(hash :: Nil)
+        case list: AssociationList                           => keywordsApart(list :: Nil)
+        case argument                                        => argument :: Nil
+    }
     ownBlock.filter(_ => isInBlock) match
       case Some(block) =>
           val name = SimpleIdentifier()(obj.toTextSpan.spanStart(block.call()))
