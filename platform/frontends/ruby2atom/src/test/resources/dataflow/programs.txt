@@ -4546,3 +4546,17 @@
 - class C1; def a; y = params[:q]; x = Time.now.to_s; system(x); end; end
 - class C1; def a; x = params[:q].class.name; system(x); end; end
 - class C1; def a; x = Date.parse(params[:q]).iso8601; system(x); end; end
+## methods defined by a name from a list
++ class C1; %w[aa bb].each { |n| define_method(n) { |x| system(x) } }; def a; aa(params[:q]); end; end
++ class C1; %i[aa bb].each { |n| define_method(n) { |x| system(x) } }; def a; bb(params[:q]); end; end
++ class C1; %w[aa bb].each { |n| define_method("#{n}") { |x| system(x) } }; def a; aa(params[:q]); end; end
++ class C1; N = %w[aa bb].freeze; N.each do |n| define_method(n) { |x| system(x) } end; def a; aa(params[:q]); end; end
++ class C1; {aa: 1}.each { |n, z| define_method(n) { |x| system(x) } }; def a; aa(params[:q]); end; end
+- class C1; %w[aa].each { |n| define_method(n) { |x| x.to_i } }; def a; system(aa(params[:q])); end; end
+- class C1; %w[aa].each { |n| define_method(n) { |x| system(x) } }; def bb(x); x; end; def a; bb(params[:q]); end; end
++ class C1; %w[aa].each { |n| define_method(n) { params[n] } }; def a; system(aa); end; end
++ class C1; %w[aa].each { |n| define_singleton_method(n) { |x| system(x) } }; end; class D1; def a; C1.aa(params[:q]); end; end
++ class C1; %w[aa].each { |n| define_method("do_#{n}") { |x| system(x) } }; def a; do_aa(params[:q]); end; end
++ class C1; N = {aa: 1}.freeze; N.each_pair { |n, z| define_method(n) { |x| system(x) } }; def a; aa(params[:q]); end; end
++ class C1; {z: :aa}.each { |n, t| define_method(t) { |x| system(x) } }; def a; aa(params[:q]); end; end
++ class C1; %w[aa].each_with_index { |n, i| define_method(n) { |x| system(x) } }; def a; aa(params[:q]); end; end

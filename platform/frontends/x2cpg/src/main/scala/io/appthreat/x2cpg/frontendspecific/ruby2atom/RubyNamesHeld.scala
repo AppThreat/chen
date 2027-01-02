@@ -26,9 +26,14 @@ private[ruby2atom] class RubyNamesHeld(cpg: Cpg):
           case b: Block => b.astChildren.collectAll[Expression].lastOption
                   .fold(Set.empty)(namesIn(_, depth + 1))
           case i: Identifier => valuesOf(i).flatMap(namesIn(_, depth + 1)) ++
-                  handedTo(i).flatMap(itemsIn(_, None, depth + 1))
+                  handedTo(i).flatMap { (items, isKey) =>
+                      if isKey then keysOf(items, depth + 1) else itemsIn(items, None, depth + 1)
+                  }
           case c: Call if c.name == Operators.conditional =>
               c.argument.filter(_.argumentIndex > 1).flatMap(namesIn(_, depth + 1)).toSet
+          // `"#{name}"`
+          case c: Call if Formats.contains(c.name) && c.argument.size == 1 =>
+              c.argument.flatMap(namesIn(_, depth + 1)).toSet
           case c: Call if c.name == Operators.indexAccess =>
               c.argumentOption(1).fold(Set.empty)(itemsIn(_, keyOf(c), depth + 1))
           case c: Call if TakesItem.contains(c.name) =>
@@ -73,14 +78,38 @@ private[ruby2atom] class RubyNamesHeld(cpg: Cpg):
           }
       ).flatMap(_.argumentOption(2)).toSet
 
-  /** The list that a block is called for, when `i` is its parameter. */
-  private def handedTo(i: Identifier): Set[Expression] =
+  /** `:start` in `{start: 1}`, also where the hash is a constant */
+  private def keysOf(hash: Expression, depth: Int): Set[String] =
+      if depth > MaxDepth then Set.empty
+      else
+        hash match
+          case b: Block =>
+              b.astChildren.collectAll[Call].flatMap(_.argumentOption(1)).collect {
+                  case element: Call if element.name == Operators.indexAccess => element
+              }.flatMap(_.argumentOption(2)).flatMap(namesIn(_, depth + 1)).toSet
+          case c: Call if c.name == Operators.assignment =>
+              c.argumentOption(2).fold(Set.empty)(keysOf(_, depth + 1))
+          case i: Identifier => valuesOf(i).flatMap(keysOf(_, depth + 1))
+          case c: Call if c.name == Operators.fieldAccess && Keeps.contains(fieldOf(c)) =>
+              c.argumentOption(1).fold(Set.empty)(keysOf(_, depth + 1))
+          case c: Call if c.name == Operators.fieldAccess =>
+              assignedTo(fieldOf(c)).flatMap(keysOf(_, depth + 1))
+          case _ => Set.empty
+
+  /** The list or hash that a block is called for, when `i` is its parameter, and whether `i` is the
+    * key: `|name, step|`.
+    */
+  private def handedTo(i: Identifier): Set[(Expression, Boolean)] =
       (for
         param <- i.method.parameter.filter(_.name == i.name)
         ref   <- blocks.getOrElse(i.method.fullName, Nil)
         call  <- ref.inCall
         item  <- RubyBlocks.handedTo(call, param)
-      yield item).toSet
+      yield (
+        item,
+        param.index == 1 && !WithIndex.contains(call.name) &&
+            i.method.parameter.exists(_.index == 2)
+      )).toSet
 
   // the references are not linked to their methods yet
   private lazy val blocks: Map[String, List[MethodRef]] =
@@ -106,7 +135,10 @@ private object RubyNamesHeld:
 
   private val MaxDepth = 8
 
+  private val Formats = Set(Operators.formatString, "<operator>.formattedValue")
+
   private val TakesItem = Set("fetch", "dig", "first", "last", "sample")
+  private val WithIndex = Set("each_with_index", "each_with_object")
   private val Keeps     = Set("freeze", "dup", "with_indifferent_access")
 
   private val MethodName = """:?["']?([a-z_]\w*[?!]?)["']?""".r

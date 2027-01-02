@@ -46,7 +46,8 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
   import RubyCallLinker.*
 
   override def run(builder: DiffGraphBuilder): Unit =
-    val index = new MethodIndex(cpg)
+    val namesHeld = new RubyNamesHeld(cpg)
+    val index     = new MethodIndex(cpg, namesHeld)
 
     def addOverrides(call: Call, name: String, method: String): Unit =
         index.overridesOf(call, name).filter(_.fullName != method)
@@ -71,7 +72,6 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
     }
 
     // `send(STEPS[key], x)`, where the program writes down the names that it can call
-    val namesHeld = new RubyNamesHeld(cpg)
     cpg.call.nameExact(SendCalls.toSeq*).foreach { call =>
         call.argumentOption(1).filterNot(_.isInstanceOf[Literal]).foreach { name =>
           val passed = call.argument.filterNot(_ == name).l
@@ -296,14 +296,17 @@ object RubyCallLinker:
       case _       => false
   }
 
-  private class MethodIndex(cpg: Cpg):
+  private class MethodIndex(cpg: Cpg, namesHeld: RubyNamesHeld):
     private val internal = cpg.method.isExternal(false).l
 
-    /** `define_method(:name) { ... }` and `scope :name, -> { ... }`, by the class it is written in
+    /** `define_method(:name) { ... }` and `scope :name, -> { ... }`, by the class it is written in.
+      * In `%w[start stop].each { |name| define_method(name) { ... } }` the block has each name.
       */
     private val defined: List[((String, String), String)] =
         definitions.flatMap { (call, ref, scope) =>
-            nameIn(call.argumentOption(1)).map(name => (scope, name) -> ref.methodFullName)
+          val names = nameIn(call.argumentOption(1)).map(Set(_))
+              .getOrElse(call.argumentOption(1).fold(Set.empty)(namesHeld.in))
+          names.map(name => (scope, name) -> ref.methodFullName)
         }
 
     /** `define_method("run_#{step}") { ... }`: the pattern of its names */
