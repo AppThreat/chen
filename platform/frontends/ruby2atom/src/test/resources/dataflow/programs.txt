@@ -5338,3 +5338,25 @@
 + class C1; class << self; attr_accessor :x; end; end; class D1; def a; C1.instance_variable_set(:@x, params[:q]); end; def b; system(C1.x); end; end
 - class C1; def a; self.class.instance_variable_set(:@x, params[:q]); end; def b; system(self.class.instance_variable_get(:@y)); end; end
 - class C1; def a; self.class.instance_variable_set(:@x, params[:q]); end; def b; system(instance_variable_get(:@x)); end; end
+## Filters of a controller that run for some actions only
+- class C1 < ApplicationController; before_action :s9, only: [:no]; def no; end; def go; system(@x); end; def s9; @x = params[:q]; end; end
+- class C1 < ApplicationController; before_action :s9, only: :no; def no; end; def go; system(@x); end; private; def s9; @x = params[:q]; end; end
+- class C1 < ApplicationController; before_action :s9, except: %i[go]; def go; system(@x); end; private def s9; @x = params[:q]; end; end
+- class C1 < ApplicationController; before_filter :s9, :only => ["no"]; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: %i[no go]; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, except: [:no]; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: LIST; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no, *LIST]; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; before_action :s9, only: [:go]; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; def no; h9; end; def h9; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; def go; s9; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; helper_method :h9; def h9; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, :h9, only: [:no]; def h9; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; after_action :h9; def h9; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; before_action { s9 }; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, if: :z; def go; system(@x); end; def s9; @x = params[:q]; end; end
++ class B < ApplicationController; before_action :s9; def s9; @x = params[:q]; end; end; class C1 < B; before_action :s9, only: [:no]; def go; system(@x); end; end
+- class C1 < ApplicationController; before_action :s9, only: [:no]; def no; end; def go; [1].each { system(@x) }; end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, only: [:no]; def no; end; def go; x = params[:q]; system(x); end; def s9; @x = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, except: :go; def go; system(session[:o]); end; def s9; session[:o] = params[:q]; end; end
++ class C1 < ApplicationController; before_action :s9, except: :go; def go; system(cookies[:p]); end; def s9; cookies[:p] = params[:q]; end; end

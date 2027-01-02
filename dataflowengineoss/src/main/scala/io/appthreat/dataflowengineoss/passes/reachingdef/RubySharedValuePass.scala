@@ -730,6 +730,9 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
               if write.at != read.at && near(write, read) && write.overlaps(read)
               if !isOfClass(write) || read.at != read.variable
               if !areOfClassAndObject(write, read) && !areOfClassAndObject(read, write)
+              // `session[:user]` is kept for the next request
+              if !write.variable.code.startsWith("self.@") ||
+                  mayRunBefore(write.method, read.method)
               if write.key.isDefined || !read.variable.isInstanceOf[TypeRef]
               // what `@user.tags << x` changes is read through an element of `@user`
               if !isInside(write) || read.at != read.variable
@@ -1416,6 +1419,52 @@ class RubySharedValuePass(cpg: Cpg) extends CpgPass(cpg):
     case c: Call => c.argumentOption(1).exists(_.code == "self")
     case _       => false
 
+  /** False for `before_action :find_post, only: :show` and the action `edit`, when nothing else
+    * calls the two methods.
+    */
+  private def mayRunBefore(setter: Method, reader: Method): Boolean =
+      filters.isEmpty || {
+          val filter = methodsAround(setter).last._1
+          val action = methodsAround(reader).last._1
+          filters.get(filter.name).forall { registered =>
+            val inClass = registered.filter(f => isShared("@", classOf(f.method), classOf(filter)))
+            filter == action || inClass.isEmpty || inClass.exists(runsFor(_, action.name)) ||
+            filters.contains(action.name) || usedAsNames(action.name) ||
+            usedAsNames(filter.name) || isCalled(filter) || isCalled(action)
+          }
+      }
+
+  private def isCalled(method: Method): Boolean =
+      method._callIn.hasNext || method._refIn.exists(_.isInstanceOf[MethodRef])
+
+  /** Whether the filter runs for an action, also when its lists are not written out. */
+  private def runsFor(filter: Call, action: String): Boolean =
+    def listed(name: String): Option[Option[List[String]]] =
+        filter.argument.find(_.argumentName.contains(name)).map {
+            case l: Literal => Some(nameIn(l) :: Nil)
+            case list: Call if list.name == Operators.arrayInitializer =>
+                val names = list.argument.collectAll[Literal].map(nameIn).l
+                Option.when(names.size == list.argument.size)(names)
+            case _ => None
+        }
+    listed("only").forall(_.forall(_.contains(action))) &&
+    listed("except").forall(_.forall(!_.contains(action)))
+
+  /** `before_action :find_post`, by the name of the method. */
+  private lazy val filters: Map[String, List[Call]] =
+      cpg.call.nameExact(RunsBefore.toSeq*).flatMap(c =>
+          c.argument.collect { case l: Literal if l.argumentName.isEmpty => nameIn(l) -> c }
+      ).toList.groupMap(_._1)(_._2)
+
+  /** `:current_post` in `helper_method :current_post`, which then runs from elsewhere. */
+  private lazy val usedAsNames: Set[String] =
+      cpg.literal.filter(l =>
+          l.code.startsWith(":") && l.argumentName.isEmpty && l.inCall.exists(c =>
+              !c.name.startsWith("<operator>") && !RunsBefore.contains(c.name) &&
+                  !KeepsFromRunning.contains(c.name)
+          )
+      ).map(nameIn).toSet
+
   /** `self.class.instance_variable_get(:@x)` and the `@x` of an object of the class. A method that
     * `attr_accessor` declares may be one of the class.
     */
@@ -1981,6 +2030,21 @@ object RubySharedValuePass:
 
   private val RecordCallback =
       "(?:before|after|around)_(?:validation|save|create|update|commit|(?:create|update|save)_commit)"
+
+  /** Calls that have a method run in front of the actions of a controller. */
+  private val RunsBefore = Set(
+    "before_action",
+    "prepend_before_action",
+    "append_before_action",
+    "around_action",
+    "before_filter",
+    "prepend_before_filter",
+    "append_before_filter",
+    "around_filter"
+  )
+
+  private val KeepsFromRunning =
+      Set("skip_before_action", "skip_before_filter", "skip_around_action", "private", "protected")
 
   /** Calls on a model, or on records of it, whose block is given one record. */
   private val YieldsRecord = Set(
