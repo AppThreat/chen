@@ -264,9 +264,14 @@ class RubyInputs(atom: Cpg):
       )
 
   private lazy val typesWithMethod: Map[String, Set[String]] =
-      atom.method.isExternal(false)
+      (atom.method.isExternal(false)
           .filter(m => RequestMethods.contains(m.name) || InputReads.contains(m.name))
-          .map(m => m.name -> m.astParentFullName).l
+          .map(m => m.name -> m.astParentFullName) ++
+          // `attribute :session` of CurrentAttributes, `belongs_to :session`
+          atom.call.nameExact("attribute", "belongs_to", "has_one").flatMap(c =>
+              c.argument.isLiteral.code.map(_.stripPrefix(":")).filter(RequestMethods.contains)
+                  .map(_ -> c.method.astParentFullName)
+          )).l
           .groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
 
   /** Whether the class a call is in has a method of that name of its own. */

@@ -36,7 +36,34 @@ class RubySinks(atom: Cpg):
         xml,
         directories,
         patterns
-      ).flatten
+      ).flatten.filterNot(sink => isOwnMethod(sink.call))
+
+  /** `eval(tree)` in a class with a method `eval` of its own. The methods of Kernel that the own
+    * one calls are sinks themselves. What a library does with a value is not always seen, so that a
+    * `redirect_to` of the project is left out only when it hands the value to nothing.
+    */
+  private def isOwnMethod(call: Call): Boolean =
+      isOnPart(call) || call.name != "initialize" && !call.name.startsWith("<operator>") && {
+          val own = call._callOut.collect { case m: Method if !m.isExternal => m }.toList
+          own.nonEmpty &&
+          RubyReceiver.textOf(call, call.name).matches("|self|[A-Z]\\w*\\.new.*") &&
+          own.forall { m =>
+            val calls = m.ast.isCall.l
+            m.name == call.name && !calls.exists(_.name == "super") &&
+            (OfKernel.contains(call.name) ||
+                !calls.exists(c =>
+                    c.name == Operators.assignment || c.argument.exists(_.argumentIndex > 0) &&
+                        !c.name.startsWith("<operator>")
+                ))
+          }
+      }
+
+  /** `@left.eval(scope)` in the `eval` of a tree, which the parts of the tree have as well */
+  private def isOnPart(call: Call): Boolean =
+      call.name == "eval" && call.method.name == call.name && call.method.parameter.size > 1 &&
+          !RubyReceiver.textOf(call, call.name).matches("|self|Kernel|(?i).*(binding|context|vm).*")
+
+  private val OfKernel = Set("eval", "system", "exec", "spawn", "open", "load", "require")
 
   private def whole(calls: Iterator[Call], tags: String*): Iterator[Sink] =
       calls.map(Sink(_, Nil, tags))
@@ -163,9 +190,36 @@ class RubySinks(atom: Cpg):
         case hash: Block if hash.code.startsWith("{") => Nil
         case hash: Block
             if hash.astChildren.isCall.argument.isCall.nameExact(HashInitializer).nonEmpty => Nil
+        // `exists?(user.id)`, and `find_by(params.permit(:name))`, which is a hash of plain values
+        case id: Call if id.name == Operators.fieldAccess && id.code.endsWith(".id") => Nil
+        case values: Call if isPermitted(values)                                     => Nil
         // `User.arel_table[:name].eq(name)` binds its argument
         case predicate: Call if ArelPredicates.contains(predicate.name) => Nil
         case _                                                          => List(value)
+
+  /** `params.require(:user).permit(:name)`, and a method that ends with it */
+  private def isPermitted(values: Call): Boolean =
+      values.name == "permit" || values._callOut.collect { case m: Method if !m.isExternal => m }
+          .toList.match
+            case single :: Nil =>
+                val returned = single.ast.isReturn.astChildren.l
+                returned.nonEmpty && returned.forall {
+                    case c: Call => c.name == "permit"
+                    case _       => false
+                }
+            case _ => false
+
+  /** `names.count(name)` after `names = text.split(",")` */
+  private def isOnList(c: Call): Boolean =
+    val values = valuesOf(c, RubyReceiver.textOf(c))
+    values.nonEmpty && values.forall {
+        case list: Call =>
+            list.name == Operators.arrayInitializer || MakesList.contains(list.name) ||
+            list.name == Operators.fieldAccess && list.argumentOption(2).exists(f =>
+                MakesList.contains(f.code)
+            )
+        case _ => false
+    }
 
   // ---- the families ----
 
@@ -243,7 +297,8 @@ class RubySinks(atom: Cpg):
         (called(QueryBuilders) ++ called(Statements)).filterNot(c =>
             isTemplate(c.method.filename) && c.argument.exists(a =>
                 a.argumentIndex == 0 && a.code == "self"
-            ) || isOfProject(c) || NoTable.findPrefixOf(RubyReceiver.textOf(c)).isDefined ||
+            ) || isOfProject(c) || NoTable.findPrefixOf(RubyReceiver.textOf(c))
+                .isDefined || isOnList(c) ||
                 c.name == "execute" && isPrepared(c)
         ),
         "sql"
@@ -517,12 +572,12 @@ class RubySinks(atom: Cpg):
             keywords(MailFields)
           ) ++
           byArgument(called(Seq("redirect_to", "redirect_back", "redirect")), "framework-output")(
-            first(_).filterNot(a =>
-                RouteHelper.matches(a.code) || isRecord(a) || isOwnAddress(a)
-            )
+            first(_).filterNot(isPageOfOwn)
           ) ++
           // `head :found, location: url`
-          byArgument(onSelf("head"), "framework-output")(keywords(Set("location"))) ++
+          byArgument(onSelf("head"), "framework-output")(
+            keywords(Set("location"))(_).filterNot(isPageOfOwn)
+          ) ++
           byArgument(called(Seq("redirect_back", "redirect_back_or_to")), "framework-output")(
             keywords(Set("fallback_location"))
           ) ++
@@ -535,6 +590,10 @@ class RubySinks(atom: Cpg):
                 c.argument.filter(_.argumentIndex == 2).l
               else Nil
           )
+
+  /** An address that the application makes itself. */
+  private def isPageOfOwn(e: Expression): Boolean =
+      RouteHelper.matches(e.code) || isRecord(e) || isOwnAddress(e)
 
   /** `url_for(action: :show, id: id)` is an address of the application, unless it is told another
     * host.
@@ -705,6 +764,27 @@ object RubySinks:
   val SinkArgument = "sink-argument"
 
   final case class Sink(call: Call, arguments: List[Expression], tags: Seq[String])
+
+  /** Methods that give a list, and no query. */
+  private val MakesList = Set(
+    "map",
+    "collect",
+    "flat_map",
+    "filter_map",
+    "split",
+    "lines",
+    "chars",
+    "scan",
+    "keys",
+    "values",
+    "to_a",
+    "sort",
+    "sort_by",
+    "each_slice",
+    "zip",
+    "compact",
+    "flatten"
+  )
 
   private val HashInitializer = "<operator>.hashInitializer"
 

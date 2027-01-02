@@ -1422,10 +1422,28 @@ class RubyJsonToNodeCreator(
   private def visitResBody(obj: Obj): RubyExpression =
     val exceptionClassList = obj.visitOption(ParserKeys.ExecList)
     val variables          = obj.visitOption(ParserKeys.ExecVar)
-    val body = obj.visitOption(ParserKeys.Body) match
+    val handler = obj.visitOption(ParserKeys.Body) match
       case Some(stmt: StatementList) => stmt
       case Some(expr)                => StatementList(expr :: Nil)(expr.span)
       case None                      => StatementList(Nil)(obj.toTextSpan)
+    // `rescue *errors_of(name)` calls the method before the handler runs
+    val calls = exceptionClassList.toList.flatMap {
+        case list: ArrayLiteral => list.elements
+        case other              => other :: Nil
+    }.map {
+        case splat: SplattingRubyNode => splat.target
+        case other                    => other
+    }.collect { case call: RubyCall => call }
+    val body =
+        if calls.isEmpty then handler
+        else
+          val statements =
+              if handler.statements.nonEmpty then handler.statements
+              else
+                StaticLiteral(Defines.getBuiltInType(Defines.NilClass))(
+                  handler.span.spanStart("nil")
+                ) :: Nil
+          StatementList(calls ++ statements)(handler.span)
     variables match
       // `rescue => @error` and `rescue => self.error` assign the exception
       case Some(target) if !target.isInstanceOf[SimpleIdentifier] =>

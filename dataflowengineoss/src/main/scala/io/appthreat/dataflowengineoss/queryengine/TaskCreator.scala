@@ -129,7 +129,10 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
                   else if stack.isEmpty || !ArgumentBinding.isRuby(param) then result.callDepth + 1
                   else result.callDepth
               val arguments = parameterArguments.atAllCallSites(param)
-                  .filter(PhpReceivers.canPass(_, result.path))
+                  .filter(arg =>
+                      PhpReceivers.canPass(arg, result.path) &&
+                          RubyObjects.canPass(arg, result.path)
+                  )
               readByKey(arguments).map { arg =>
                   ReachableByTask(
                     result.taskStack :+ TaskFingerprint(

@@ -83,14 +83,10 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
     cpg.call.nameExact(SendCalls.toSeq*).foreach { call =>
         call.argumentOption(1).filterNot(_.isInstanceOf[Literal]).foreach { name =>
           val passed = call.argument.filterNot(_ == name).l
-          val callees = namesHeld.in(name).toList.sorted.flatMap(n =>
-              index.calleesOf(Called(call, n, passed)) match
-                case single :: Nil => index.method(single)
-                case _             => None
-          ).distinct
-          callees.headOption.foreach { first =>
-            builder.setNodeProperty(call, PropertyNames.NAME, first.name)
-            builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, first.fullName)
+          val names  = namesHeld.in(name).toList.sorted
+          def becomes(calledName: String, fullName: String): Unit =
+            builder.setNodeProperty(call, PropertyNames.NAME, calledName)
+            builder.setNodeProperty(call, PropertyNames.METHOD_FULL_NAME, fullName)
             builder.setNodeProperty(name, PropertyNames.ARGUMENT_INDEX, -1: Integer)
             passed.filter(_.argumentIndex > 1).foreach(a =>
                 builder.setNodeProperty(
@@ -99,9 +95,66 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
                   (a.argumentIndex - 1): Integer
                 )
             )
-            callees.tail.foreach(builder.addEdge(call, _, EdgeTypes.CALL))
-          }
+          val callees = names.flatMap(n =>
+              index.calleesOf(Called(call, n, passed)) match
+                case single :: Nil => index.method(single)
+                case _             => None
+          ).distinct
+          callees match
+            case first :: others =>
+                becomes(first.name, first.fullName)
+                others.foreach(builder.addEdge(call, _, EdgeTypes.CALL))
+            case Nil =>
+                // `name = :system; send(name, x)`. Of several methods the call is named after the
+                // one that runs what it is given.
+                val onKernel = index.isOnSelf(call) || call.code.contains("Kernel")
+                names.find(n => onKernel && RunsText.contains(n)) match
+                  case Some(n) => becomes(n, s"$KernelPrefix$n")
+                  case _ if names.sizeIs == 1 =>
+                      becomes(names.head, XDefines.DynamicCallUnknownFullName)
+                  case _ =>
         }
+    }
+
+    // `user.attributes = values` is `user.assign_attributes(values)`, unless the program has a
+    // writer of that name
+    if !index.declares("attributes=") then
+      cpg.call.nameExact(Operators.assignment).foreach { call =>
+          for
+            case target: Call <- call.argumentOption(1)
+            if target.name == Operators.fieldAccess && target.code.endsWith(".attributes")
+            receiver <- target.argumentOption(1)
+            value    <- call.argumentOption(2)
+          do
+            builder.setNodeProperty(call, PropertyNames.NAME, "assign_attributes")
+            builder.setNodeProperty(
+              call,
+              PropertyNames.METHOD_FULL_NAME,
+              XDefines.DynamicCallUnknownFullName
+            )
+            builder.setNodeProperty(
+              call,
+              PropertyNames.DISPATCH_TYPE,
+              DispatchTypes.DYNAMIC_DISPATCH
+            )
+            builder.addEdge(call, receiver, EdgeTypes.AST)
+            builder.addEdge(call, receiver, EdgeTypes.ARGUMENT)
+            builder.setNodeProperty(receiver, PropertyNames.ARGUMENT_INDEX, 0: Integer)
+            builder.setNodeProperty(value, PropertyNames.ARGUMENT_INDEX, 1: Integer)
+            target.argumentOption(2).foreach(builder.removeNode)
+            builder.removeNode(target)
+      }
+    end if
+
+    // `super` in a method `system` that no class above has is the method of Kernel
+    cpg.call.nameExact("super").filter(c => RunsText.contains(c.method.name)).foreach { call =>
+        if index.calleesOf(Called(call, call.name, call.argument.l)).isEmpty then
+          builder.setNodeProperty(call, PropertyNames.NAME, call.method.name)
+          builder.setNodeProperty(
+            call,
+            PropertyNames.METHOD_FULL_NAME,
+            s"$KernelPrefix${call.method.name}"
+          )
     }
 
     // `User.new(attributes)` of a class that leaves its constructor to `ActiveRecord::Base`
@@ -245,13 +298,48 @@ class RubyCallLinker(cpg: Cpg) extends CpgPass(cpg):
   private def callsNamedLikeKernel(index: MethodIndex): Iterator[Call] =
       cpg.call.filter(call =>
           isOfKernel(call) && index.declares(call.name) && index.isOnSelf(call) &&
-              index.isMethodAround(call)
+              index.isMethodAround(call) && !isAliasBefore(call)
       )
+
+  /** `alias run_program system` in front of `def system(x)` is still the method of Kernel. */
+  private def isAliasBefore(call: Call): Boolean =
+    val method = call.method
+    method.name != call.name && method.code.endsWith("(*args, &block)") &&
+    method.code.startsWith("def ") && call.code.startsWith(s"${call.name}(") &&
+    cpg.method.nameExact(call.name).filter(m =>
+        m.astParentFullName == method.astParentFullName && m.filename == method.filename
+    ).forall(_.lineNumber.exists(line => method.lineNumber.exists(line.intValue >= _.intValue)))
 end RubyCallLinker
 
 object RubyCallLinker:
 
-  private def isOfKernel(call: Call): Boolean = call.methodFullName.startsWith("__core.Kernel.")
+  private val KernelPrefix = "__core.Kernel."
+
+  private def isOfKernel(call: Call): Boolean = call.methodFullName.startsWith(KernelPrefix)
+
+  /** The methods of Kernel that run what they are given as a program or as code. */
+  private val RunsText = Set("system", "exec", "spawn", "eval")
+
+  /** Methods of a model and of its queries that give one record. */
+  private val GivesRecord = Set(
+    "find",
+    "find_by",
+    "find_by!",
+    "first",
+    "first!",
+    "last",
+    "last!",
+    "take",
+    "take!",
+    "create",
+    "create!",
+    "find_or_create_by",
+    "find_or_create_by!",
+    "find_or_initialize_by",
+    "first_or_create",
+    "first_or_create!",
+    "first_or_initialize"
+  )
 
   private val SendCalls = Set("send", "public_send", "__send__")
 
@@ -930,15 +1018,33 @@ object RubyCallLinker:
       def grouped(made: List[((String, String), List[String])]) =
           made.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
       val direct = grouped(assigned.map((name, value) => name -> newOf(value).getOrElse(Nil)))
+      // `report` in `Report.new.tap { |report| ... }`, unless another block has such a parameter
+      val tapped = cpg.call.nameExact("tap", "then", "yield_self").flatMap { call =>
+          for
+            receiver <- call.argumentOption(0).map(valueOf).iterator
+            made <- newOf(receiver).orElse(variableName(receiver).flatMap(v =>
+                direct.get((fileOf(call), v))
+            ).filter(_.sizeIs == 1).map(_.head)).iterator
+            block <- call.argument.collectAll[MethodRef].flatMap(r => methods.get(r.methodFullName))
+            parameter <- block.parameter.filter(_.index == 1)
+          yield parameter -> made
+      }.toList
+      val ofTapped = tapped.map((p, _) => (fileOf(p), p.name)).toSet
+      val others = if tapped.isEmpty then Nil
+      else
+        cpg.parameter.filterNot(p => tapped.exists(_._1 == p))
+            .map(p => (fileOf(p), p.name)).filter(ofTapped.contains).map(_ -> Nil).l
       // `def initialize(mailer = Mailer.new); @mailer = mailer; end`
-      grouped(assigned.map { case (name @ (file, _), value) =>
-          val made = newOf(value).orElse(
-            variableName(value).flatMap(v => direct.get((file, v))).filter(_.sizeIs == 1).map(
-              _.head
-            )
-          )
-          name -> made.getOrElse(Nil)
+      grouped(tapped.map((p, made) => (fileOf(p), p.name) -> made) ++ others ++ assigned.map {
+          case (name @ (file, _), value) =>
+              val made = newOf(value).orElse(
+                variableName(value).flatMap(v => direct.get((file, v))).filter(_.sizeIs == 1).map(
+                  _.head
+                )
+              )
+              name -> made.getOrElse(Nil)
       })
+    end madeIn
 
     /** `Report` for `report_class`, a variable that is only assigned this class itself. */
     private def classIn(file: String, name: String): Option[List[String]] =
@@ -1044,8 +1150,20 @@ object RubyCallLinker:
       // the one object of a class that includes `Singleton`
       case c: Call => Instance.findFirstMatchIn(c.code)
               .map(m => resolved(m.group(1).split("::").toList, c))
-              .orElse(ofChain(c, newOf))
+              .orElse(ofChain(c, newOf)).orElse(recordOf(c))
       case _ => None
+
+    /** `User` for `User.find(id)` and `User.where(a).first`, which give one of the records. */
+    private def recordOf(query: Call): Option[List[String]] =
+      val (name, receiver) =
+          if query.name == Operators.fieldAccess then (nameRead(query), query.argumentOption(1))
+          else (Some(query.name), query.argumentOption(0))
+      receiver.filter(_ => name.exists(GivesRecord.contains)).map(valueOf).flatMap(chainIn)
+          .filter(path =>
+              typesAt(path).flatMap(ancestorsOf).exists(
+                _.inheritsFromTypeFullName.exists(n => Model.matches(n))
+              )
+          )
 
     /** The class of `query.where(a)` where `where` ends with `self`, as the methods of a builder
       * do. `classOf` tells the class of the receiver.
