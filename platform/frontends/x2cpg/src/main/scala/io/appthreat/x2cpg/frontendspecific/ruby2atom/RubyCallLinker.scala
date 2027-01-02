@@ -243,6 +243,12 @@ object RubyCallLinker:
     anyArguments: Boolean = false
   )
 
+  // what they make is given its methods by the program
+  private val MadeInPlace =
+      Set("Object", "BasicObject", "Class", "Module", "Struct", "OpenStruct", "Data")
+
+  private val AssignedConstant = """(?:^|\.|::)([A-Z]\w*)$""".r
+
   private val MethodName = "[a-z_]\\w*[?!]?".r
 
   /** `a.b` or `b` where it is a value of its own: not the callee of a call and not assigned to. The
@@ -396,10 +402,29 @@ object RubyCallLinker:
         receiver.flatMap(constantOf).exists(!holdsObject(_))
       then found
       else
-        theOnly(called, onSelf) match
+        theOnly(called, onSelf).filter(m =>
+            onSelf || !methodsAround(called.call).contains(m) &&
+                !receiver.exists(isOfLibrary) || methods.get(m).exists(isOnObject)
+        ) match
           case Nil if !RubyCoreMethods.contains(called.name) => missing(receiver, called.call)
           case only                                          => only
     end candidatesOf
+
+    /** `Redcarpet.new(text)`, where the program has no such class. Its methods are not those of the
+      * program that have the same name.
+      */
+    private def isOfLibrary(receiver: Expression): Boolean =
+      val classes = madeTypes(receiver)
+      classes.nonEmpty && classes.forall(path =>
+          typesAt(path).isEmpty && !assignedConstants.contains(path.last) &&
+              !MadeInPlace.contains(path.last)
+      )
+
+    /** `Point` in `Point = Struct.new(:x) do ... end` */
+    private lazy val assignedConstants: Set[String] =
+        cpg.call.nameExact(Operators.assignment).flatMap(_.argumentOption(1)).flatMap(target =>
+            AssignedConstant.findFirstMatchIn(target.code).map(_.group(1))
+        ).toSet
 
     /** A query is made of calls, each on the result of the one before: in `User.active.named(x)`
       * and `account.users.named(x)` the last one is a method, or a scope, of the class `User`.
