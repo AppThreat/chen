@@ -443,6 +443,21 @@ private[dataflowengineoss] object PhpDefUse:
             e.inCall.find(_.name == Operators.assignment).flatMap(_.argumentOption(2))
         case _ => None
 
+  /** `$k` in `$a[$k] = v` */
+  def isWrittenKey(node: Expression): Boolean =
+      node.argumentIndex == 2 && !node.isInstanceOf[Literal] &&
+          node.inCall.exists(isWrittenElement) && ArgumentBinding.isPhp(node)
+
+  /** `$a[$k]` in `$a[$k] = v` and in `$a[$k]["x"] = v` */
+  @tailrec
+  def isWrittenElement(access: Call): Boolean =
+      access.name == Operators.indexAccess && access.argumentIndex == 1 &&
+          (access._argumentIn.nextOption() match
+            case Some(outer: Call) if outer.name == Operators.assignment => true
+            case Some(outer: Call)                                       => isWrittenElement(outer)
+            case _                                                       => false
+          )
+
   /** `$o->p = v`, also of a part of the property, and of an object in an array: `$a[0]->p = v`. */
   def isPropertyWrite(target: StoredNode): Boolean =
       pathOf(target).exists(_.keys.flatten.exists(_.startsWith("->")))
@@ -474,12 +489,13 @@ private[dataflowengineoss] object PhpDefUse:
                   param.exists(p => ArrayTypes.contains(p.typeFullName.toLowerCase))
               case _ => false
         // `sort($p)` sorts the array of the callee
-        case i: Identifier =>
-            i.inCall.exists(c =>
-                c.methodFullName == c.name &&
-                    WritesVariable.get(c.name).exists(_ == i.argumentIndex)
-            )
-        case _ => false
+        case i: Identifier => i.inCall.exists(isWrittenBy(_, i))
+        case _             => false
+
+  /** Whether a function of PHP gives the argument, a variable, another value. */
+  def isWrittenBy(call: Call, argument: Expression): Boolean =
+      call.methodFullName == call.name &&
+          WritesVariable.get(call.name).exists(_ == argument.argumentIndex)
 
   /** The functions of PHP that give one of their arguments, a variable, another value, and that do
     * not change an object.

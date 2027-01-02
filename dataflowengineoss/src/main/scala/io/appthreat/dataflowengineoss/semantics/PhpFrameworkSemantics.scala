@@ -274,8 +274,11 @@ object PhpFrameworkSemantics:
       "array_chunk"   -> List(1),
       "array_pad"     -> List(1, 3),
       "array_slice"   -> List(1),
+      "date"          -> List(1),
+      "gmdate"        -> List(1),
       "mb_strimwidth" -> List(1, 4),
       "mb_substr"     -> List(1),
+      "number_format" -> List(3, 4),
       "str_pad"       -> List(1, 3),
       "str_repeat"    -> List(1),
       "substr"        -> List(1),
@@ -294,14 +297,14 @@ object PhpFrameworkSemantics:
       array_merge array_merge_recursive array_product array_rand array_replace
       array_replace_recursive array_reverse array_search array_sum array_unique
       array_values base64_decode base64_encode base_convert basename bin2hex checkdate
-      chr chunk_split convert_uuencode crypt ctype_alnum ctype_alpha ctype_digit date
+      chr chunk_split convert_uuencode crypt ctype_alnum ctype_alpha ctype_digit
       date_default_timezone_set define dirname error_log explode fdiv
-      file_put_contents filter_var fmod gmdate hash hash_equals hash_hmac header
+      file_put_contents filter_var fmod hash hash_equals hash_hmac header
       hex2bin html_entity_decode htmlspecialchars_decode http_build_query iconv
       implode in_array intdiv join json_decode json_encode key_exists lcfirst
       levenshtein ltrim max mb_convert_case mb_convert_encoding mb_detect_encoding
       mb_str_pad mb_str_split mb_stripos mb_strpos mb_strrpos mb_strstr mb_strtolower
-      mb_strtoupper mb_substr_count md5 min mktime money_format nl2br number_format
+      mb_strtoupper mb_substr_count md5 min mktime money_format nl2br
       parse_url password_hash password_verify pathinfo pow preg_grep preg_quote
       preg_split printf quotemeta range rawurldecode rawurlencode round rtrim
       serialize setcookie setrawcookie sprintf str_contains str_ends_with str_getcsv

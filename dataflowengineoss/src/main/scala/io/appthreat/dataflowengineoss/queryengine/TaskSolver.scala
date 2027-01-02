@@ -160,6 +160,8 @@ class TaskSolver(
     /** Determine results for the current node
       */
     val res = curNode match
+      // a check before this read leaves the value no choice of a user
+      case x if PhpCheckedValues.isChecked(x) => Vector.empty
       // Case 1: we have reached a source => return result and continue traversing (expand into parents)
       case x if sources.contains(x) =>
           if x.isInstanceOf[MethodParameterIn] then

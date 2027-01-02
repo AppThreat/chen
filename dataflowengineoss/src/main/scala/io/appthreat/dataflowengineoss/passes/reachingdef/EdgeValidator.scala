@@ -50,10 +50,10 @@ object EdgeValidator:
               childNode
             ) && childNode.isDefined && parentNode.isUsed =>
             parentNode.hasDefinedFlowTo(childNode)
-        case (_: Expression, _: Expression)                  => true
-        case (childNode: Expression, _) if !childNode.isUsed => false
-        case (_: Expression, _)                              => true
-        case (_, parentNode)                                 => !isCallRetval(parentNode)
+        case (_: Expression, _: Expression)                   => true
+        case (childNode: Expression, _) if !isRead(childNode) => false
+        case (_: Expression, _)                               => true
+        case (_, parentNode)                                  => !isCallRetval(parentNode)
 
   /** The target of an assignment whose value is a statement, PHP's `$x = yield` and `$x = match
     * (...)`: what the statement evaluates to reaches the target from outside the call.
@@ -99,9 +99,17 @@ object EdgeValidator:
         case parentNode: Expression =>
             val sameCallSite = parentNode.inCall.l == curNode.start.inCall.l
             !(sameCallSite && isOutputArgOfInternalMethod(parentNode)) &&
-            (sameCallSite && parentNode.isUsed && curNode.isDefined || !sameCallSite && curNode.isUsed)
+            (sameCallSite && parentNode.isUsed && curNode.isDefined || !sameCallSite && isRead(
+              curNode
+            ))
         case _ =>
-            curNode.isUsed
+            isRead(curNode)
+
+  /** An access is said to use its object only. The key of a PHP element that is written is asked
+    * for as well, by a `foreach` over the keys.
+    */
+  private def isRead(node: Expression)(implicit semantics: Semantics): Boolean =
+      node.isUsed || PhpDefUse.isWrittenKey(node)
 
   private def isCallRetval(parentNode: StoredNode)(implicit semantics: Semantics): Boolean =
       parentNode match

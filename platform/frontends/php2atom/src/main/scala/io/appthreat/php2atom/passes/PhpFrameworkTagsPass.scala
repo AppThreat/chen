@@ -194,6 +194,10 @@ class PhpFrameworkTagsPass(atom: Cpg) extends CpgPass(atom):
                 case l: Literal => unquote(l.code).equalsIgnoreCase(Php.requestBodyStream)
                 case _          => false
             }
+          else if call.name == "getenv" then
+            // the web server hands on the request headers as `HTTP_...`
+            call.argumentOption(1).collect { case l: Literal => unquote(l.code) }
+                .exists(isTaintedServerKey)
           else Php.requestHeaderNames.contains(call.name)
       }
 
