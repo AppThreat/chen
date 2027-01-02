@@ -419,13 +419,10 @@ class RubySinks(atom: Cpg):
     * Sinatra and ERB itself do not.
     */
   private def templateOutput: Iterator[Sink] =
-    val oldRails = atom.call.nameExact(Operators.assignment).filter(c =>
-        c.argumentOption(1).exists(_.code.endsWith("RAILS_GEM_VERSION")) &&
-            c.argumentOption(2).exists(_.code.matches("['\"][12]\\..*"))
-    ).map(_.method.filename.split("config/").head).toSet
+    val oldRails = new OldRails(atom)
     def isEscaped(file: String) =
         HanamiTemplate.findFirstIn(file).isDefined ||
-            file.contains("app/views/") && !oldRails(file.split("app/views/").head)
+            file.contains("app/views/") && !oldRails.has(file)
     val escapes = called(Seq("set")).exists(c =>
         c.code.contains("escape_html") && !c.code.contains("false")
     )
