@@ -54,10 +54,16 @@ class TaskCreator(context: EngineContext, parameterArguments: ParameterArguments
   private def isTooDeep(callDepth: Int): Boolean =
       context.config.maxCallDepth != -1 && callDepth > context.config.maxCallDepth
 
-  /** Whether the walk went into the Ruby block that has the parameter by what the block returns. */
+  /** Whether the walk went into the Ruby block that has the parameter by what the block returns. A
+    * walk that left the block by this parameter before, and is back in another way, did not: each
+    * entry is made up for once, or the walk would have no bound.
+    */
   private def cameThroughValueOf(param: MethodParameterIn, path: SharedPath): Boolean =
-      ArgumentBinding.isRuby(param) && param.method.name.startsWith("<lambda>") &&
-          path.exists(_.node == param.method.methodReturn)
+      ArgumentBinding.isRuby(param) && param.method.name.startsWith("<lambda>") && {
+          val returned = param.method.methodReturn
+          path.iterator.drop(1).map(_.node).find(n => n == returned || n == param)
+              .contains(returned)
+      }
 
   /** Create new tasks from all results that start in a parameter. In essence, we want to traverse
     * to corresponding arguments of call sites, but we need to be careful here not to create
