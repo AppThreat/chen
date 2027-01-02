@@ -1,0 +1,26 @@
+platform/frontends/php2atom/src/test/resources/safetynet/graph.txt
+  s_0cb376f166bfad::t_395ac04f7076e5 43,271
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_5f76ccc1c7c854 20,449-451,453-455,457,471-472,474-475,478,480,501,517-530,532-535,537-542,555-556,565,614,734,856,858-861,863-876,1125
+  s_0cb376f166bfad::t_a4cd06ea06edee 481,505-509,548-554
+  s_0cb376f166bfad::t_133990c87700df 460-464,473,476-477,479,482-500,502-504,510-516,531,536,543-547,857,862
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_a4cd06ea06edee 2049,2051-2095
+  s_0cb376f166bfad::t_395ac04f7076e5 2050
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64fb8428cd20dcfa24dd36f2caf8a83b03bc40e9",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
