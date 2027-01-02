@@ -4615,3 +4615,31 @@
   <%= simple_format(params[:q], {}, :sanitize => false) %>
 - @app/views/posts/show.html.erb
   <%= simple_format params[:q] %>
+## conditions inside of calls
++ class C1; def a; x = params[:q]; puts(system(x) ? 1 : 2); end; end
++ class C1; def a; x = params[:q]; y = system(x) ? 1 : 2; end; end
++ class C1; def a; x = params[:q]; y = (system(x) ? 1 : 2); puts y; end; end
++ class C1; def a; x = params[:q]; puts(if system(x) then 1 else 2 end); end; end
++ class C1; def a; x = params[:q]; puts(system(x) && 2); end; end
++ class C1; def a; x = params[:q]; puts(z ? system(x) : 2); end; end
++ class C1; def a; x = params[:q]; puts(case system(x) when true then 1 end); end; end
++ class C1; def a; x = params[:q]; puts [system(x) ? 1 : 2]; end; end
++ class C1; def a; x = params[:q]; puts "#{system(x) ? 1 : 2}"; end; end
++ class C1; def a; puts(system(params[:q]) ? 1 : 2); end; end
++ class C1; def a; x = params[:q]; puts(!system(x)); end; end
++ class C1; def a; x = params[:q]; foo(system(x) ? 1 : 2); end; end
++ class C1; def a; x = params[:q]; puts(1, system(x) ? 1 : 2); end; end
++ class C1; def a; x = params[:q]; puts(system(x) == nil ? 1 : 2); end; end
++ class C1; def a; self.class.instance_variable_set(:@x, params[:q]); system(self.class.instance_variable_get(:@x)); end; end
++ class C1; def a; instance_variable_set(:@x, params[:q]); end; def b; system(instance_variable_get(:@x)); end; end
++ class C1; class << self; attr_accessor :x; end; def a; self.class.x = params[:q]; end; def b; system(self.class.x); end; end
++ class C1; def a; x = params[:q]; y = `ls #{x}` ? 1 : 2; end; end
++ class C1; def a; x = params[:q]; y = File.read(x) ? 1 : 2; end; end
++ class C1; def a; x = params[:q]; y = User.where("a = #{x}") ? 1 : 2; end; end
++ class C1; def a; x = params[:q]; y = system("ls " + x) ? 1 : 2; end; end
+- class C1; def a; x = params[:q]; y = foo(x) ? "a" : "b"; system(y); end; end
+- class C1; def a; x = params[:q]; y = x.strip ? "a" : "b"; system(y); end; end
+- class C1; def a; x = params[:q]; y = system("ls", "b") ? x : 2; end; end
++ class C1; def a; x = params[:q]; y = foo(x) ? x : "b"; system(y); end; end
+- class C1; def a; x = params[:q]; y = x ? system("a") : system("b"); end; end
++ class C1; def a; x = params[:q]; y = (system(x) ? 1 : 2) ? 3 : 4; end; end

@@ -379,6 +379,16 @@ private[dataflowengineoss] object RubyDefUse:
           case _         => false
       }
 
+  /** `system(command) ? 1 : 2` takes nothing of the result of the call, which is given `command`
+    * all the same.
+    */
+  def isGivenItsArguments(node: StoredNode): Boolean = node match
+    case call: Call =>
+        (!call.name.startsWith("<operator>") || call.argumentIndex == 1 && call.inCall.exists(
+          _.name == Operators.conditional
+        )) && ArgumentBinding.isRuby(call)
+    case _ => false
+
   /** Whether the result of the call holds nothing of its receiver and arguments. */
   def holdsNothing(node: StoredNode): Boolean = node match
     case call: Call =>
