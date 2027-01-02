@@ -125,9 +125,16 @@ object RubyFlowProgramsTests:
         case e: Expression => e.tag.name.l
         case _             => Nil
     }.toSet
-    path.exists(_.inAst.takeWhile(!_.isInstanceOf[Method]).collectAll[Call].exists(c =>
-        !call.contains(c) && c.tag.name.exists(t =>
-            t.startsWith("sanitizer-") && kinds.contains(t.stripPrefix("sanitizer-"))
-        )
-    ))
+    def isListed(node: AstNode) = node match
+      case e: Expression =>
+          val tags = e.tag.name.l
+          tags.contains("sanitizer") && !tags.exists(_.startsWith("sanitizer-"))
+      case _ => false
+    path.exists(_.inAst.takeWhile(!_.isInstanceOf[Method]).exists(isListed)) || path.exists(
+      _.inAst.takeWhile(!_.isInstanceOf[Method]).collectAll[Call].exists(c =>
+          !call.contains(c) && c.tag.name.exists(t =>
+              t.startsWith("sanitizer-") && kinds.contains(t.stripPrefix("sanitizer-"))
+          )
+      )
+    )
 end RubyFlowProgramsTests
