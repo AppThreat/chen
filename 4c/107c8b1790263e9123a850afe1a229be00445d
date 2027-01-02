@@ -1,0 +1,34 @@
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/passes/PhpCallLinkerTests.scala
+  s_0cb376f166bfad::t_bcd8a286d179d7 89-107
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpCallLinker.scala
+  s_0cb376f166bfad::t_bcd8a286d179d7 747-748
+  s_0cb376f166bfad::t_42e8e5acb69877 183-185,193,195-198,201-203,573-576
+  s_0cb376f166bfad::t_9a437a5ce91c24 713-738,740,744,766-772
+  s_0cb376f166bfad::t_a4cd06ea06edee 739
+  s_0cb376f166bfad::t_64b94185a0c141 741-743,745-746,749-753,783-787
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/PhpCallbacks.scala
+  s_0cb376f166bfad::t_9a437a5ce91c24 133-142
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/PhpConstants.scala
+  s_0cb376f166bfad::t_0ec1a3d199e5e7 20-21
+  s_0cb376f166bfad::t_dcfe6e1d6d23ff 24
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_0cb376f166bfad::t_e1fb26665ebc1b 352-354
+  s_0cb376f166bfad::t_8357dc7e28e3c2 351
+  s_0cb376f166bfad::t_0ec1a3d199e5e7 450-451,468-481,618-620,668-681,683,999
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4c107c8b1790263e9123a850afe1a229be00445d",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
