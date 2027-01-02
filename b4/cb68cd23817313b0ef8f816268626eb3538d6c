@@ -1,0 +1,25 @@
+semanticcpg/src/main/scala/io/shiftleft/semanticcpg/utils/PhpConstants.scala
+  s_0cb376f166bfad::t_921c59820b7340 1-28
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/PhpSharedValuePass.scala
+  s_0cb376f166bfad::t_921c59820b7340 16,883,897-906
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/passes/callgraph/PhpValues.scala
+  s_0cb376f166bfad::t_921c59820b7340 7,612-614
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/dataflow/PhpConstantsDataflowTests.scala
+  s_0cb376f166bfad::t_b703443a204135 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4cb68cd23817313b0ef8f816268626eb3538d6c",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
