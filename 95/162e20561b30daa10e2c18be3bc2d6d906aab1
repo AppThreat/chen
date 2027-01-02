@@ -1,0 +1,42 @@
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpReceivers.scala
+  s_0cb376f166bfad::t_4a8377e969dd0b 124-125
+  s_0cb376f166bfad::t_36f9d05502cf76 64
+  s_0cb376f166bfad::t_6d17b9031de102 50-55,69-100,128-132
+platform/frontends/php2atom/src/test/resources/safetynet/flows.txt
+  s_0cb376f166bfad::t_a1aef50e90bb26 1471-1472,1537-1538,1587-1588,2679-2680
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/TaskSolver.scala
+  s_0cb376f166bfad::t_c5c14d3b9c0503 132,134-139,141
+  s_0cb376f166bfad::t_6d62d3692a82dd 130
+  s_0cb376f166bfad::t_bbb31c2d47c3f4 131
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/FieldAsked.scala
+  s_0cb376f166bfad::t_99ac1a5be8f18c 87-91
+  s_0cb376f166bfad::t_312e36a7515d3c 100-113,421-425
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/DefaultSemantics.scala
+  s_0cb376f166bfad::t_ab5150c8c8cd8f 581-582
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/ObjectUses.scala
+  s_0cb376f166bfad::t_1b107193f59fea 310,323-324,338-340,346-360
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpPlainValues.scala
+  s_0cb376f166bfad::t_85441878de1249 308-313
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/queryengine/PhpTexts.scala
+  s_0cb376f166bfad::t_a24fc765071df1 1-90
+platform/frontends/php2atom/src/test/resources/dataflow/request-to-system.txt
+  s_0cb376f166bfad::t_a534c960dc3239 1968-2025
+platform/frontends/php2atom/src/test/scala/io/appthreat/php2atom/testfixtures/PhpCode2CpgFixture.scala
+  s_0cb376f166bfad::t_d9921b7328116f 3,5,10,40-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "95162e20561b30daa10e2c18be3bc2d6d906aab1",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
