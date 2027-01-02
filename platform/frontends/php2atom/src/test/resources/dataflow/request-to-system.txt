@@ -1784,3 +1784,18 @@
 + function u(...$h) { return $h[0]; } function a($q) { return u($q, "ls"); } function b($q) { return a($q); } system(b($_GET["q"]));
 + class A2 { function m($h) { return "ls"; } } class B2 extends A2 { function m($h) { return $h; } } function u(A2 $o, $q) { return $o->m($q); } function b($q) { return u(new B2, $q); } system(b($_GET["q"]));
 + class W { public $c; function add_filter($h, $c) { $this->c = $c; } } $w = new W; $w->add_filter("x", $_GET["q"]); system($w->c);
+
+## parameters that only an overriding method reads
++ class B { public function m($t, $r) { return "x"; } } class S extends B { public function m($t, $r) { return $r; } } class A { /** @var B */ private $p; function __construct(B $p) { $this->p = $p; } function u($r) { return $this->p->m("a", $r); } function v($r) { return $this->u($r); } function w($r) { return $this->v($r); } } system((new A(new S))->w($_GET["q"]));
++ class B { public function m($t, $r) { return "x"; } } class M extends B { } class S extends M { public function m($t, $r) { return $r; } } class A { /** @var B */ private $p; function __construct(B $p) { $this->p = $p; } function u($r) { return $this->p->m("a", $r); } function v($r) { return $this->u($r); } } system((new A(new S))->v($_GET["q"]));
+- class B { public function m($t, $r) { return "x"; } } class S extends B { public function m($t, $r) { return "y"; } } class A { /** @var B */ private $p; function __construct(B $p) { $this->p = $p; } function u($r) { return $this->p->m("a", $r); } function v($r) { return $this->u($r); } } system((new A(new S))->v($_GET["q"]));
+- class B { public function m($r) { return "x"; } } class Other { public function m($r) { return $r; } } function a(B $b, $q) { return $b->m($q); } function b($q) { return a(new B, $q); } function c($q) { return b($q); } system(c($_GET["q"]));
+
+## identifiers that are cast before the request is handed on
++ class R { public $d; function get($k) { return $this->d[$k]; } } function t($id) { return (int) $id; } function h($r) { $x = t($r["id"]); p($x, $r); } function p($t, $r) { system($r["c"]); } h($_GET);
++ function t($id) { if ((int) $id <= 0) { return null; } return "a"; } function h($r) { $x = t($r["id"]); p($x, $r); } function p($t, $r) { q($t, $r); } function q($t, $r) { system($r["c"]); } h($_GET);
++ class C { function t($id) { return look((int) $id); } function h($r) { $x = $this->t($r["id"]); return $this->p($x, $r); } function p($t, $r) { return $this->q($t, $r); } function q($t, $r) { system($r["c"]); } } (new C)->h($_GET);
++ function u($r) { return 1; } function h($r) { u($r); system($r); } h($_GET["q"]);
++ function u(&$r) { } function h($r) { u($r); system($r); } h($_GET["q"]);
++ class C { function u($r) { } function h($r) { $this->u($r["a"]); $this->p($r); } function p($r) { $this->u($r["b"]); $this->q($r); } function q($r) { $this->u($r["b"]); system($r["c"]); } } (new C)->h($_GET);
+- function t($id) { return (int) $id; } function h($r) { $x = t($r["id"]); p($x); } function p($t) { system($t); } h($_GET);

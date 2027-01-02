@@ -11,7 +11,8 @@ import scala.collection.concurrent.TrieMap
   *
   * A call that is nested too deep is not entered, and then its result and its object count as
   * holding every argument. An argument whose parameter is not read, or is only tested or handed to
-  * another parameter that is not read, can be in neither.
+  * another parameter that is not read, can be in neither. A method of a class that inherits from
+  * the one the call is linked to may run as well.
   */
 private[queryengine] object PhpUnusedParameters:
 
@@ -40,8 +41,10 @@ private[queryengine] object PhpUnusedParameters:
   private def isUnused(argument: Expression, call: Call, depth: Int): Boolean =
       depth < MaxDepth && ArgumentBinding.isPhp(call) && argument.argumentIndex > 0 &&
           PhpCallbacks.of(call).isEmpty && {
-              val callees = methodsForCall(call)
-              callees.nonEmpty && callees.forall { callee =>
+              val linked  = methodsForCall(call)
+              val callees = linked.flatMap(m => m :: PhpReceivers.overriding(m).getOrElse(Nil))
+              linked.nonEmpty && linked.forall(PhpReceivers.overriding(_).isDefined) &&
+              callees.distinct.forall { callee =>
                   !callee.isExternal && MethodExplorability.isExplorable(callee) && {
                       val parameters =
                           ArgumentBinding.parametersBound(argument, callee.parameter.l)

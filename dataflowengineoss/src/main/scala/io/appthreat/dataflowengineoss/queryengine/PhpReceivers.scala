@@ -42,6 +42,27 @@ private[queryengine] object PhpReceivers:
           }.toMap
       )
 
+  /** The methods of classes, by name. */
+  private val methodsByGraph = java.util.Collections.synchronizedMap(
+    new java.util.WeakHashMap[overflowdb.Graph, Map[String, List[Method]]]()
+  )
+
+  /** The methods that may run in place of `method`, since a class that inherits from the class of
+    * it has its own, or nothing where the classes are not known.
+    */
+  def overriding(method: Method): Option[List[Method]] =
+      if !method.fullName.contains("->") && !method.fullName.contains("::") then Some(Nil)
+      else
+        val known = parents(method.graph)
+        classOf(method).filter(known.contains).map { cls =>
+            methodsByGraph.computeIfAbsent(
+              method.graph,
+              g => new Cpg(g).typeDecl.isExternal(false).method.l.groupBy(_.name)
+            ).getOrElse(method.name, Nil).filter(other =>
+                classOf(other).exists(c => c != cls && known.get(c).forall(_.contains(cls)))
+            )
+        }
+
   /** Whether one object can be an instance of both, as far as is known. */
   private def mayShareObject(graph: overflowdb.Graph, a: String, b: String): Boolean =
     val known = parents(graph)
