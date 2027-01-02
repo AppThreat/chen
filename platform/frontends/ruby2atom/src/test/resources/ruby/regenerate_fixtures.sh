@@ -50,13 +50,14 @@ programs.each_with_index do |files, number|
 end
 SPLIT
 bundle exec ruby exe/ruby_ast_gen -i "$WORK_DIR_PROGRAMS/in" -o "$WORK_DIR_PROGRAMS/out" -e ZZZNOMATCH
-# the path of a source is put in when a test reads it
+# the path of a source is put in when a test reads it, and `__FILE__` holds no temporary folder
 bundle exec ruby -rjson -e '
   out = File.join(ARGV[0], "out")
   Dir[File.join(out, "[0-9]*")].sort.each do |program|
     files = Dir[File.join(program, "**", "*.json")].sort.map do |file|
       path = file.delete_prefix("#{program}/").delete_suffix(".json")
-      ast = JSON.parse(File.read(file)).merge("file_path" => path, "rel_file_path" => path)
+      text = File.read(file).gsub("#{ARGV[0]}/in/#{File.basename(program)}/", "/program/")
+      ast = JSON.parse(text).merge("file_path" => path, "rel_file_path" => path)
       {path: path, ast: ast}
     end
     puts JSON.generate(files)

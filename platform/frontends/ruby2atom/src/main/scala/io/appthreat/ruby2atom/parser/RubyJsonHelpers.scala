@@ -5,11 +5,16 @@ import io.appthreat.ruby2atom.astcreation.RubyIntermediateAst.{
     ArrayLiteral,
     ClassFieldIdentifier,
     DefaultMultipleAssignment,
+    ElsIfClause,
+    ElseClause,
+    IfExpression,
     IndexAccess,
     LiteralExpr,
     FieldsDeclaration,
     MemberAccess,
     MethodDeclaration,
+    MultipleAssignment,
+    OperatorAssignment,
     ProcedureDeclaration,
     RubyExpression,
     RubyFieldIdentifier,
@@ -22,6 +27,7 @@ import io.appthreat.ruby2atom.astcreation.RubyIntermediateAst.{
     SplattingRubyNode,
     StatementList,
     StaticLiteral,
+    UnlessExpression,
     TextSpan,
     TypeDeclBodyCall,
     UnaryExpression
@@ -260,7 +266,7 @@ object RubyJsonHelpers:
           val fields =
               (fieldStmts.flatMap(x => getFields(x)) ++ otherTypeDeclStmts.flatMap(x =>
                   getFields(x)
-              ))
+              ) ++ bodyStmts.flatMap(constantsAssignedIn).map(c => ClassFieldIdentifier()(c.span)))
                   .distinctBy(_.text)
           val body = stmtList.copy(statements =
               bodyMethod(
@@ -274,6 +280,22 @@ object RubyJsonHelpers:
       case None => (StatementList(bodyMethod(Nil) :: Nil)(obj.toTextSpan.spanStart("<empty>")), Nil)
     end match
   end createClassBodyAndFields
+
+  /** The constants that a statement of a class body assigns in another way than by `A = x`: `A ||=
+    * x`, `A, B = x, y` and `A = x unless defined?(A)`.
+    */
+  def constantsAssignedIn(stmt: RubyExpression): List[SimpleIdentifier] = stmt match
+    case SingleAssignment(name: SimpleIdentifier, _, _)   => List(name).filter(isConstant)
+    case OperatorAssignment(name: SimpleIdentifier, _, _) => List(name).filter(isConstant)
+    case multiple: MultipleAssignment      => multiple.assignments.flatMap(constantsAssignedIn)
+    case StatementList(stmts)              => stmts.flatMap(constantsAssignedIn)
+    case IfExpression(_, body, more, last) => (body :: more ++ last).flatMap(constantsAssignedIn)
+    case ElsIfClause(_, body)              => constantsAssignedIn(body)
+    case ElseClause(body)                  => constantsAssignedIn(body)
+    case UnlessExpression(_, body, last)   => (body :: last.toList).flatMap(constantsAssignedIn)
+    case _                                 => Nil
+
+  private def isConstant(name: SimpleIdentifier): Boolean = name.text.headOption.exists(_.isUpper)
 
   def createBodyMemberCall(name: String, textSpan: TextSpan): TypeDeclBodyCall =
       TypeDeclBodyCall(

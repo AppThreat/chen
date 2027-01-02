@@ -109,7 +109,7 @@ object EdgeValidator:
     * for as well, by a `foreach` over the keys.
     */
   private def isRead(node: Expression)(implicit semantics: Semantics): Boolean =
-      node.isUsed || PhpDefUse.isWrittenKey(node)
+      node.isUsed || PhpDefUse.isWrittenKey(node) || RubyDefUse.isGivenItsArguments(node)
 
   private def isCallRetval(parentNode: StoredNode)(implicit semantics: Semantics): Boolean =
       parentNode match

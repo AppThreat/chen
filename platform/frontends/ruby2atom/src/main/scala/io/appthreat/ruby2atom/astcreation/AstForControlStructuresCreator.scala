@@ -298,9 +298,9 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
               val target            = expr.getOrElse(inClause.pattern)
               val (conds, bindings) = destructureMatchPattern(inClause.pattern, target)
               val patternCondition  = conjunction(conds, inClause.span)
-              val guardedCondition  = applyGuard(patternCondition, inClause.guard)
+              val guardedCondition  = applyGuard(patternCondition, inClause.guard, bindings)
               val body =
-                  if bindings.nonEmpty then
+                  if bindings.nonEmpty && inClause.guard.isEmpty then
                     StatementList(
                       bindings ++ inClause.body.asStatementList.statements
                     )(inClause.body.span)
@@ -346,14 +346,22 @@ trait AstForControlStructuresCreator(implicit withSchemaValidation: ValidationMo
           BinaryExpression(cond, "&&", acc)(span)
       }
 
-  private def applyGuard(condition: RubyExpression, guard: Option[RubyExpression]): RubyExpression =
+  /** `in {path:} if run(path)`: the guard sees the variables that the pattern has bound. */
+  private def applyGuard(
+    condition: RubyExpression,
+    guard: Option[RubyExpression],
+    bindings: List[RubyExpression]
+  ): RubyExpression =
       guard match
         case Some(GuardClause(guardCondition, isUnless)) =>
             val guarded =
                 if isUnless then
                   UnaryExpression("!", guardCondition)(guardCondition.span)
                 else guardCondition
-            BinaryExpression(condition, "&&", guarded)(condition.span)
+            val bound =
+                if bindings.isEmpty then guarded
+                else StatementList(bindings :+ guarded)(guarded.span)
+            BinaryExpression(condition, "&&", bound)(condition.span)
         case _ => condition
 
   private def matchVariableAssignment(

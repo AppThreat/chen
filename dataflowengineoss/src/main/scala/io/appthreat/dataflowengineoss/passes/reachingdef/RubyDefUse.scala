@@ -275,12 +275,11 @@ private[dataflowengineoss] object RubyDefUse:
     "=="
   )
 
-  /** Calls whose first argument is the name of a method, or a size. */
-  private val TakesNameOrSize = Set(
-    "send",
-    "public_send",
-    "__send__",
-    "try",
+  /** Calls whose first argument is the name of a method. */
+  private val TakesName = Set("send", "public_send", "__send__", "try")
+
+  /** Calls on a text or a list whose first argument is a size. */
+  private val TakesSize = Set(
     "ljust",
     "rjust",
     "center",
@@ -380,6 +379,16 @@ private[dataflowengineoss] object RubyDefUse:
           case _         => false
       }
 
+  /** `system(command) ? 1 : 2` takes nothing of the result of the call, which is given `command`
+    * all the same.
+    */
+  def isGivenItsArguments(node: StoredNode): Boolean = node match
+    case call: Call =>
+        (!call.name.startsWith("<operator>") || call.argumentIndex == 1 && call.inCall.exists(
+          _.name == Operators.conditional
+        )) && ArgumentBinding.isRuby(call)
+    case _ => false
+
   /** Whether the result of the call holds nothing of its receiver and arguments. */
   def holdsNothing(node: StoredNode): Boolean = node match
     case call: Call =>
@@ -394,11 +403,27 @@ private[dataflowengineoss] object RubyDefUse:
         ) ||
         // a date, whatever text it is read from
         name != Operators.fieldAccess && ReadsDate.findPrefixOf(call.code).isDefined ||
+        writesNumbers(call, name) && !isResolved(call) ||
+        // `post.created_at.strftime("%d.%m.%Y")`
+        name == "strftime" && call.argumentOption(1).exists(_.isInstanceOf[Literal]) &&
+        !isResolved(call) ||
         // the response of a Rack application
         name == "call" && call.argument.exists(a => a.argumentIndex == 1 && a.code == "env") &&
         !isResolved(call) ||
         (HoldsNothing.contains(name) || name.length > 1 && name.endsWith("?")) && !isResolved(call)
     case _ => false
+
+  /** `format("%05d", id)` and `"%d" % id` write digits or fail. */
+  private def writesNumbers(call: Call, name: String): Boolean =
+      (name == "format" || name == "sprintf" || name == Operators.modulo) &&
+          call.argumentOption(1).exists {
+              case text: Literal =>
+                  val written = Directive.findAllMatchIn(text.code).map(_.group(1)).toList
+                  written.nonEmpty && written.forall("dixXobfeEgG%".contains(_))
+              case _ => false
+          }
+
+  private val Directive = """%(?:<\w+>)?[-+ #0-9.*$]*(?:<\w+>)?([a-zA-Z%{])""".r
 
   /** `request.env["warden"]`: the environment of Rack also holds objects of the application and its
     * middleware.
@@ -493,6 +518,10 @@ private[dataflowengineoss] object RubyDefUse:
       // `a && b` is `b`, or else nothing
       case first: Expression
           if to == call && call.name == Operators.logicalAnd && first.argumentIndex == 1 => false
+      // `a ? b : c` is `b` or `c`
+      case condition: Expression
+          if to == call && call.name == Operators.conditional && condition.argumentIndex == 1 =>
+          false
       // a record comes from the database, whoever chose its key
       case key: Expression
           if to == call && key.argumentIndex != 0 &&
@@ -502,7 +531,9 @@ private[dataflowengineoss] object RubyDefUse:
       case key: Expression if to == call && ReadsByKey.get(call.name).exists(_(key)) =>
           isResolved(call)
       case first: Expression
-          if to != first && first.argumentIndex == 1 && (TakesNameOrSize.contains(call.name) ||
+          if to != first && first.argumentIndex == 1 && (TakesName.contains(call.name) ||
+              // `truncate(text)` of a view is given the text
+              TakesSize.contains(call.name) && !call.argumentOption(0).forall(isSelf) ||
               // `Shellwords.split(text)` is given the text
               LooksFor.contains(call.name) &&
               !call.argumentOption(0).exists(RubyBlocks.isConstant)) =>

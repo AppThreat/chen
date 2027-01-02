@@ -14,6 +14,8 @@ class RubySanitizers(atom: Cpg):
 
   import RubySanitizers.*
 
+  private val oldRails = new OldRails(atom)
+
   def all: Iterator[(Call, String)] =
       atom.call.filterNot(isOfProject).flatMap { call =>
         val isAccess = call.name == Operators.fieldAccess
@@ -22,6 +24,11 @@ class RubySanitizers(atom: Cpg):
               call.argumentOption(2).collect { case f: FieldIdentifier => f.code }.getOrElse("")
             else call.name
         OnAnything.get(name).map(call -> _) ++
+            Option.when(
+              OfView.contains(name) && !isAccess && RubyReceiver.textOf(call, name).isEmpty &&
+                  !keepsMarkup(call) &&
+                  !(SafeSinceRails3.contains(name) && oldRails.has(call.method.filename))
+            )(call -> Output) ++
             OnConstant.getOrElse(name, Nil).collect {
                 case (receiver, category) if receiver.matches(RubyReceiver.textOf(call, name)) =>
                     call -> category
@@ -55,7 +62,37 @@ private[taggers] object RubyReceiver:
 
   def textOf(call: Call): String = textOf(call, call.name)
 
+/** The applications of a program that run on Rails 1 or 2, whose views escape nothing by
+  * themselves. Only these set `RAILS_GEM_VERSION` in their `config/environment.rb`.
+  */
+private[taggers] class OldRails(atom: Cpg):
+  private val roots = atom.call.nameExact(Operators.assignment).filter(c =>
+      c.argumentOption(1).exists(_.code.endsWith("RAILS_GEM_VERSION")) &&
+          c.argumentOption(2).exists(v => OldRails.Version.matches(v.code))
+  ).map(c => OldRails.above("config", c.method.filename)).toSet
+
+  def has(file: String): Boolean = roots.contains(OldRails.above("app", file))
+
+private object OldRails:
+  // `'2.3.5'` and `'>= 2.1.0'`
+  private val Version = "['\"][~>=\\s]*[12]\\..*".r
+
+  /** The folder that `app/views/a.erb` or `config/environment.rb` is in */
+  private def above(folder: String, file: String): String = s"/$file".split(s"/$folder/").head
+
 object RubySanitizers:
+
+  /** Helpers of a view that escape a text or leave only harmless tags in it, unless told not to. */
+  private val OfView = Set("debug", "truncate", "simple_format", "highlight", "json_escape")
+
+  /** These leave the tags of a text in Rails 2. */
+  private val SafeSinceRails3 = Set("truncate", "simple_format", "highlight")
+
+  /** `truncate(text, escape: false)` */
+  private[taggers] def keepsMarkup(call: Call): Boolean = call.argument.exists(a =>
+      a.code == "false" && a.argumentName.exists(n => n == "escape" || n == "sanitize")
+  )
+
   private val Shell   = "shell-exec"
   private val Output  = "framework-output"
   private val Sql     = "sql"

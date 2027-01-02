@@ -419,13 +419,10 @@ class RubySinks(atom: Cpg):
     * Sinatra and ERB itself do not.
     */
   private def templateOutput: Iterator[Sink] =
-    val oldRails = atom.call.nameExact(Operators.assignment).filter(c =>
-        c.argumentOption(1).exists(_.code.endsWith("RAILS_GEM_VERSION")) &&
-            c.argumentOption(2).exists(_.code.matches("['\"][12]\\..*"))
-    ).map(_.method.filename.split("config/").head).toSet
+    val oldRails = new OldRails(atom)
     def isEscaped(file: String) =
         HanamiTemplate.findFirstIn(file).isDefined ||
-            file.contains("app/views/") && !oldRails(file.split("app/views/").head)
+            file.contains("app/views/") && !oldRails.has(file)
     val escapes = called(Seq("set")).exists(c =>
         c.code.contains("escape_html") && !c.code.contains("false")
     )
@@ -436,8 +433,11 @@ class RubySinks(atom: Cpg):
               (target.code == "__" || !escapes && !isEscaped(file))
       )
     }.filterNot(_.argumentOption(2).exists {
-        case made: Call => EscapingHelper.matches(made.name)
-        case _          => false
+        case made: Call =>
+            EscapingHelper.matches(made.name) ||
+            // `f.error_messages` is written like the read of an attribute
+            made.name == Operators.fieldAccess && made.code.endsWith(".error_messages")
+        case _ => false
     }).toList.partition(_.argumentOption(2).exists {
         case made: Call => made.name == "link_to"
         case _          => false
@@ -473,6 +473,16 @@ class RubySinks(atom: Cpg):
       templateOutput ++
           whole(named("html_safe"), "framework-output") ++
           byArgument(onSelf("link_to"), "framework-output")(linkAddress) ++
+          byArgument(
+            onSelf("truncate", "simple_format", "highlight").filter(RubySanitizers.keepsMarkup),
+            "framework-output"
+          )(first) ++
+          // `content_tag(:p, text, nil, false)` and `content_tag(:p, text, escape: false)`
+          byArgument(onSelf("content_tag"), "framework-output")(c =>
+              if RubySanitizers.keepsMarkup(c) || positional(c).drop(3).exists(_.code == "false")
+              then positional(c).slice(1, 2)
+              else Nil
+          ) ++
           byArgument(onSelf("raw") ++ called(Seq("safe_concat")), "framework-output")(first) ++
           byArgument(
             called(Seq("render", "render_to_string")),

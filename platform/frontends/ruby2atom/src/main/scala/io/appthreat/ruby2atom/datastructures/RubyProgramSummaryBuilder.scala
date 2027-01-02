@@ -166,7 +166,15 @@ object RubyProgramSummaryBuilder:
           constants += name
           solid += (if prefix.isEmpty then "" else s"$prefix.") + name
           solid += name
-      case _ =>
+      case other =>
+          RubyJsonHelpers.constantsAssignedIn(other).map(_.text).filter(isConstantTarget)
+              .foreach { name =>
+                val path = (if prefix.isEmpty then "" else s"$prefix.") + name
+                addWithPrefixes(constants, path)
+                constants += name
+                solid += path
+                solid += name
+              }
 
     program.statements.foreach(go("", _))
   end collectConstants
