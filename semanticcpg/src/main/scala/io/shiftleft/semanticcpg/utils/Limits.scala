@@ -36,10 +36,10 @@ object Limits:
   /** The calls that are looked at for what a PHP parameter holds. */
   val PhpCallers: Int = limit("php-callers", 500)
 
-  /** The methods one PHP call is linked to. A data-flow query does not go into a call with more
-    * callees than `maxOutputArgsExpansion` of its configuration, which is 100.
+  /** The methods one PHP call is linked to. A call on an object of unknown class can mean the
+    * method of every class that has one, and with more of them most of the links are wrong.
     */
-  val PhpTargets: Int = limit("php-targets", 100)
+  val PhpTargets: Int = limit("php-targets", 32)
 
   /** The functions linked to a PHP call that calls functions back, such as a WordPress hook. */
   val PhpCallbacks: Int = limit("php-callbacks", 2000)
