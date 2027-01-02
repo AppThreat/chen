@@ -1,0 +1,31 @@
+platform/frontends/x2cpg/src/main/scala/io/appthreat/x2cpg/frontendspecific/ruby2atom/RubyCallLinker.scala
+  s_e2efdd49f2b559::t_690cf46f812786 119-148,323-343,1153,1156-1167
+dataflowengineoss/src/main/scala/io/appthreat/dataflowengineoss/passes/reachingdef/RubySharedValuePass.scala
+  s_0cb376f166bfad::t_a81d67f5aec666 1973-1991
+  s_0cb376f166bfad::t_f491cb946870f7 1971-1972
+  s_0cb376f166bfad::t_c68481f2b5c341 1992-1994
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "67c0b248f30f76ab00f56090aafa4a35f6a9808e",
+  "prompts": {},
+  "sessions": {
+    "s_0cb376f166bfad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe27f5f6-4694-4b85-b55d-421de68e0181",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    },
+    "s_e2efdd49f2b559": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37b9288b-9568-4149-9642-87554adec5cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Team AppThreat <cloud@appthreat.com>"
+    }
+  }
+}
